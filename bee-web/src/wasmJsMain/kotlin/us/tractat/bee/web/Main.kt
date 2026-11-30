@@ -351,6 +351,7 @@ private fun startBoard(http: HttpClient, actor: PeerIdentity, viewer: Viewer, sc
             clock = clock,
             timeSource = TimeSource.Monotonic,
             initial = initial,
+            random = Random.Default,
         )
         val onProblem: (String) -> Unit = { problem.textContent = it }
         val inputs = LiveInputs(root, client, author, scope, onProblem)

@@ -166,7 +166,7 @@ class BoardRelay(
             replica: ReplicaId,
             clock: () -> Instant,
             timeSource: TimeSource,
-            random: Random = Random.Default,
+            random: Random,
             initial: BoardState = BoardState.EMPTY,
             config: QuilterConfig = BEE_QUILTER_CONFIG,
         ): BoardRelay {

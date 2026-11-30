@@ -201,6 +201,7 @@ class BridgeJoinLinkTest {
             scope,
             clock,
             TimeSource.Monotonic,
+            random = Random.Default,
         ).also { it.connect() }
 
         /** The first refusal the claims connection hears, from the gate. */

@@ -83,7 +83,7 @@ class HostCore private constructor(
             raftConfig: RaftConfig,
             clock: () -> Instant,
             timeSource: TimeSource,
-            random: Random = Random.Default,
+            random: Random,
             quilterConfig: QuilterConfig = BEE_QUILTER_CONFIG,
             waitingForClient: () -> Set<PeerIdentity> = { emptySet() },
             closedKeptFor: Duration = ClosedSurfaces.KEPT_FOR,

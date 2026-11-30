@@ -73,6 +73,7 @@ class BridgePeer private constructor(val bridge: BeeBridge, val board: BoardClie
                 scope,
                 clock,
                 TimeSource.Monotonic,
+                random = Random.Default,
             )
             // TODO(kuilt#3110): one refused dial ends clusterClient's reconnect loop for good, so the
             // connection rebuilds a failed link, under a fresh node each time (kuilt keeps a NodeId unique).
