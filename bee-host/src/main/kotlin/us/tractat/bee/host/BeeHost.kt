@@ -34,6 +34,7 @@ import us.tractat.kuilt.identity.InMemoryDeviceKeyStore
 import us.tractat.kuilt.raft.RaftConfig
 import java.security.SecureRandom
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.random.Random
 import kotlin.random.asKotlinRandom
 import kotlin.time.Clock
 import kotlin.time.Duration
@@ -212,6 +213,7 @@ class BeeHost private constructor(
                     RaftConfig(),
                     clock,
                     TimeSource.Monotonic,
+                    Random.Default,
                     waitingForClient = kept::waitingIdentities,
                     closedKeptFor = config.closedKeptFor,
                 )

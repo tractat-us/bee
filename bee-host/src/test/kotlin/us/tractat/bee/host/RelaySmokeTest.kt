@@ -63,6 +63,7 @@ class RelaySmokeTest {
                     scope,
                     clock,
                     TimeSource.Monotonic,
+                    random = Random.Default,
                 )
                 val alex = client(ReplicaId("web-alex"))
                 val sam = client(ReplicaId("web-sam"))

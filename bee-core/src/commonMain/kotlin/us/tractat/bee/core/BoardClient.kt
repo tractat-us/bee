@@ -138,7 +138,9 @@ val BEE_QUILTER_CONFIG: QuilterConfig = QuilterConfig(antiEntropyInterval = 30.s
  *   and eviction: [TimeSource.Monotonic] in production, the test scheduler's under virtual time.
  *   It has no default, so a test on virtual time can't leave a Quilter reading the wall clock.
  * @param random the redial backoff's jitter, and the seed of each connection Quilter's own random,
- *   which draws its anti-entropy peer: seeded in a test, the replication replays exactly.
+ *   which draws its anti-entropy peer: seeded in a test, the replication replays exactly. Like
+ *   [timeSource] it has no default: the Quilter gets a random seeded from this one, so kuilt can't
+ *   tell a test that left it on [Random.Default].
  * @param dialTimeout how long one [Loom.weave] may take. A dial that never answers (a socket
  *   accepted and never upgraded, or one closed mid-handshake) is cancelled at this bound, recorded
  *   as a [DialTimeoutException], and redialled on the backoff, so it can't leave the client
@@ -158,7 +160,7 @@ class BoardClient(
     private val timeSource: TimeSource,
     initial: BoardState = BoardState.EMPTY,
     private val config: QuilterConfig = BEE_QUILTER_CONFIG,
-    private val random: Random = Random.Default,
+    private val random: Random,
     private val dialTimeout: Duration = 5.seconds,
     val maxPayloadBytes: Int = BOARD_PAYLOAD_BYTES,
     private val settleAfter: Duration = 5.seconds,

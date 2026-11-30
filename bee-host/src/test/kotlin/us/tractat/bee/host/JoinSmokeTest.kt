@@ -79,6 +79,7 @@ class JoinSmokeTest {
                     bridgeScope,
                     clock,
                     TimeSource.Monotonic,
+                    random = Random.Default,
                 ).also { it.connect() }
                 // The bridge's own connection, as bee-mcp builds it: links under fresh nodes, presence naming each.
                 val claims = ClaimsConnection(

@@ -41,6 +41,7 @@ import java.nio.file.Path
 import java.security.SecureRandom
 import kotlin.io.path.deleteIfExists
 import kotlin.io.path.writeText
+import kotlin.random.Random
 import kotlin.random.asKotlinRandom
 import kotlin.system.exitProcess
 import kotlin.coroutines.cancellation.CancellationException
@@ -92,6 +93,7 @@ fun main(args: Array<String>) {
         scope,
         clock,
         TimeSource.Monotonic,
+        random = Random.Default,
     )
     // TODO(kuilt#3110): one refused dial ends clusterClient's reconnect loop, so the connection
     // rebuilds a failed link under a fresh node, as the bridge's does.

@@ -91,7 +91,7 @@ private suspend fun seed(host: URI, fixtures: List<String>, flags: Map<String, S
     )
     val board = BoardPin.learnedFrom { http.askBoardId(HostAddress.parse("http://${host.host}:${host.port}")) }
     fun client(author: ReplicaId) =
-        BoardClient(author, SpokeLoom(http, Dispatchers.Default, scope, author.value, Random.Default, clock).pinnedTo(board), rendezvous, scope, clock, TimeSource.Monotonic)
+        BoardClient(author, SpokeLoom(http, Dispatchers.Default, scope, author.value, Random.Default, clock).pinnedTo(board), rendezvous, scope, clock, TimeSource.Monotonic, random = Random.Default)
     try {
         val author = ReplicaId("e2e-seeder-${Uuid.random()}")
         val writer = client(author).apply { connect() }

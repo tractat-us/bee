@@ -82,6 +82,7 @@ class WipedHostTest {
             scope,
             clock,
             TimeSource.Monotonic,
+            random = Random.Default,
         )
         tab.connect()
         tab.mutate { it.openSurface(author, OLD_SURFACE, meta(), listOf(root), JsonObject(emptyMap())) }
