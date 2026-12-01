@@ -99,7 +99,10 @@ is a `KtorConnectionSource` feeding a `hostedOverlay` hub ([`BoardRelay.kt`](../
 which runs no admission of its own. Both sit behind the same key gate. On kuilt `0.7.0-dev.2084`, with
 key-bound admission since [#280](https://github.com/tractat-us/bee/pull/280), each claims link
 proves a fresh in-memory device key and names its node as its device id, the host's key is in memory too, and the room's policy is
-`AdmissionPolicy.open()` with nothing revoked, so the gate alone decides. A page with no WebCrypto, a LAN page over plain
+`BeePolicy` with nothing revoked, so the gate alone decides. `BeePolicy` answers bee's own
+`NewcomerTerms`, which has no reach, so each newcomer's pass is `ThisRoom` and dies with its
+connection ([`BeePolicy.kt`](../../bee-host/src/main/kotlin/us/tractat/bee/host/BeePolicy.kt),
+`BeePolicyTest`, [#283](https://github.com/tractat-us/bee/issues/283)). A page with no WebCrypto, a LAN page over plain
 HTTP, opens no claims link ([#282](https://github.com/tractat-us/bee/issues/282)).
 
 **Who is who is declared, not known.** A person is `human:<name>` from the page's `?name=`, an
