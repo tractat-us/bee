@@ -10,7 +10,7 @@ import io.ktor.server.response.header
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.post
-import io.ktor.utils.io.readRemaining
+import io.ktor.utils.io.readBuffer
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -65,7 +65,7 @@ private fun device(call: ApplicationCall, peers: PeerAddress) =
  */
 internal suspend fun ApplicationCall.receiveAtMost(max: Int): String? {
     if ((request.contentLength() ?: 0) > max) return null
-    val body = receiveChannel().readRemaining(max + 1L).readByteArray()
+    val body = receiveChannel().readBuffer(max + 1L).readByteArray()
     return body.takeIf { it.size <= max }?.decodeToString()
 }
 
