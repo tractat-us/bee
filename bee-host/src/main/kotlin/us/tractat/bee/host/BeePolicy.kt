@@ -38,8 +38,9 @@ value class NewcomerTerms(val readmitFor: Duration) {
  * second connection is a newcomer again, asked about afresh.
  *
  * A device coming back on a good `AnyRoomOfIssuer` pass is let in by kuilt without asking this.
- * Once kuilt's admission request carries the link's principal (tractat-us/kuilt#3750), this refuses
- * a newcomer whose proven key isn't the one the gate saw.
+ * kuilt's admission request already carries the link's principal (tractat-us/kuilt#3750), but
+ * [mountEndpoints]' `KtorRoomHost` passes no `principalExtractor`, so it is always null. Once it
+ * does, this refuses a newcomer whose proven key isn't the one the gate saw.
  */
 class BeePolicy(terms: NewcomerTerms = NewcomerTerms.DEFAULT) : AdmissionPolicy {
     private val admit = AdmissionDecision.Admit(terms.grant)

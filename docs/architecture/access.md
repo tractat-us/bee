@@ -168,8 +168,9 @@ naming the kuilt issue.
 **The claims room.** A device back on a good `AnyRoomOfIssuer` pass is let in by kuilt without
 the policy. A newcomer there (a loopback page, a device the join link let in, a bridge on a token)
 is admitted by `BeePolicy` on `ThisRoom` terms. Each connection is its own room, so such a pass
-dies with the connection. Once kuilt's admission request carries the link's principal (tractat-us/kuilt#3750),
-the policy refuses a newcomer whose proven key isn't the one the gate saw.
+dies with the connection. kuilt's admission request carries the link's principal
+(tractat-us/kuilt#3750), but bee's claims room passes no `principalExtractor`, so it is always null.
+Once bee attests the link, the policy refuses a newcomer whose proven key isn't the one the gate saw.
 
 **Bee#159's ruling, kept whole.** Iain: "only a session on a paired device's own key, or with no
 key on the host's own machine, under a name someone chose. The join link's key never resumes,
