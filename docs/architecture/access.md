@@ -142,7 +142,7 @@ secret of the device's at all: its own key, which signs every pass, and a `Revoc
 | `--forget-devices` | Moves `identity/` aside, so every pass is `UntrustedIssuer`, as well as what it does today | Losing the host key is the safe direction (kuilt-identity) |
 | Revoking one device ([#164](https://github.com/tractat-us/bee/issues/164)) | `HostAdmission.revocations.revoke`, over `RevocationList.open` on `dataDir/revocations/` | One list, read by the gate and the claims room alike |
 | The key in the "Bring your Claude" line | A **Claude token**: a 256-bit bearer the page mints for its Claude, by proving its own key. The host keeps its hash and the `DidKey` that minted it | Claude Code holds only a URL, and a page's key can't leave the page. Stays bee's until #149's OAuth |
-| Kept HTTP sessions, keyed by the hash of `?k=` | `KeptIdentities` stays bee's, keyed by the Claude token's hash. The host holds a `DeviceKey` per token, and each bridge dials with that key, holding no pass: each claims link of its is a newcomer, and revoking its key evicts it | kuilt keeps a device's key and passes, never an app's identities. A key per token makes each Claude its own device in the claims room, so #164 can evict it |
+| Kept HTTP sessions, keyed by the hash of `?k=` | `KeptIdentities` stays bee's, keyed by the Claude token's hash. The host holds a `DeviceKey` per token, and each bridge dials with that key, holding no pass: each claims link of its is a newcomer, and forgetting its token evicts it ([below](#hosts-and-eviction)) | kuilt keeps a device's key and passes, never an app's identities. A key per token makes each Claude its own device in the claims room, so #164 can evict it |
 | Who is who | Stays bee's. `Member.key` gives the host a proven key per claims link | Attested authors are tractat-us/kuilt#3149 |
 
 **The gate.** Every board, claims and MCP call shows the gate exactly one of four things, and the
@@ -224,6 +224,130 @@ doesn't know, so one written into `keys` would stop an older host from booting.
 - A Claude token never reaches the board: `ClaudeToken` lives in bee-host, as bee's bearer
   `DeviceKey` does (invariant 4), and `KeptIdentities` keys on its hash.
 
+### Hosts and eviction
+
+[#164](https://github.com/tractat-us/bee/issues/164): a host's menu on a bubble, with **Make
+host** and **Evict**. It's a later step of the device keys and passes above, and needs
+[#284](https://github.com/tractat-us/bee/issues/284)'s `Keyed` gate,
+[#285](https://github.com/tractat-us/bee/issues/285) and [#286](https://github.com/tractat-us/bee/issues/286)'s
+passes and [#287](https://github.com/tractat-us/bee/issues/287)'s Claude tokens. It revokes
+through [#290](https://github.com/tractat-us/bee/issues/290)'s `RevocationList`. It folds into
+[`setup.md` § Cutting a device off](../setup.md#cutting-a-device-off) when it lands, and the
+menu into [`product.md`](product.md).
+
+**Who is a host.** A role belongs to a principal the gate proved, never to a name, because a name
+is whatever `?name=` says.
+
+| Principal, from the gate's `Admitted` | Host? | Evict |
+|---|---|---|
+| **Root**: `Local` on a local or LAN board; on a hosted board, each `DidKey` that traded the owner key | always | no |
+| **A person on a pass** (`Keyed`): in by an invite, or paired by code once [#289](https://github.com/tractat-us/bee/issues/289) lands | if a host made them one | revokes their key |
+| **A Claude** on its Claude token | never | forgets its token, and its person stays |
+| **A legacy token**, and a code-paired device's bearer key until #289 | never | forgets its hash |
+| **The join link**, on a LAN board | never | mints a new link |
+| **The owner key**, held as a bearer, the way a Claude given it gets in | never | none (§ Open) |
+
+Roles live in `hosts`, a file of its own in the data dir, since new state goes in new files
+(above). It has a `root <did>` line for each device that traded the owner key, and a `host <did>`
+line for each person a host made one. The owner key's trade writes its `root` line before it
+answers the pass, and a trade whose line can't be saved answers no pass. A device that traded
+before `hosts` existed opens the board with the owner key once more. A role names a `DidKey` and
+never a bearer: a legacy token may sit in its person's Claude config too, so a role on it would
+make that Claude a host. So until #289, a device paired by code can't be made a host, and on a
+LAN board root is the only host. `--forget-devices` forgets `hosts` and `seen` (below) with every
+pass, and `invite-uses` with every invite.
+
+**Why a client can't make itself host.** The board is a CRDT every replica writes, so nothing on it
+is authority. The host never reads a role back from the board. A page learns who is a host from an
+**access mirror**, a host-written list of host identities on the board, like the claims mirror.
+Forging it only shows a menu the host then refuses, and the host rewrites the mirror when another
+replica changes it.
+
+**Which principal a bubble is.** Every gated socket names the identity it serves in `?as=`, and the
+gate records it against the principal its verdict names. A bridge redials its claims link under
+each new identity, so a `/clear` declares the new one. The table is kept in memory. `seen`, a file
+of its own, keeps the names each `DidKey` declared, so a person's device that's off when they're
+evicted is found too, and a key's line goes when it is evicted. A socket adds only its own
+principal to an identity, so nobody can aim an eviction at someone else's key. A writer who declares another person's name adds only their own
+key, and is evicted with them. One who declares one name and shows another on the board hides
+from the menu, which is the disguised writer of § Settled.
+
+**A host's command is an HTTP call the gate checks, not a record on the board.** The page calls
+`POST /access` with its proof and `{"do": "host" | "unhost" | "evict", "peer": "<identity>"}`. The
+site gate checks its `Origin` first, as on every call.
+
+An eviction takes five steps, in this order.
+
+1.  **Void its invites, then revoke, under the invites' lock**, so no redemption slips between.
+    `Invites` voids every live invite the principal minted (`mintedBy`) and the one it came in by.
+    Then a `DidKey` is revoked with `HostAdmission.revocations.revoke(did, now + 1)`, on the one
+    list the gate's `GrantTrust` and the claims room both read, so every pass it holds is
+    `Revoked`, and its `host` line goes. A bearer's hash is forgotten: a legacy token's `device`
+    line, or a Claude token's entry. A person's eviction also forgets every Claude token their
+    `DidKey` minted.
+2.  **Close live sockets.** Revoking stops a return on an old pass, not a device in the room now.
+    The gate keeps each live gated call under its principal and ends them. kuilt can't close one
+    principal's links (tractat-us/kuilt#3158), so until it can, bee cancels the Ktor call behind a
+    comment naming that issue.
+3.  **End HTTP MCP sessions.** `HttpBridges` closes every session on a forgotten Claude token, and
+    `KeptIdentities` drops them.
+4.  **Depart its agents.** The voter departs each agent identity declared on the principal, with a
+    new `DepartReason.Evicted`, so its later claims are refused. That reason is a wire change.
+5.  **Clear the strip.** The host drops the evicted presence entries and updates the mirror. The
+    strip leaves out an `Evicted` departure, so they leave it at once.
+
+**What lasts across a restart is what was written.** Each cut holds in memory before it's saved.
+A save that fails is answered as an error: `revoke` throws, or a file doesn't write. The menu says,
+in one line, that the eviction holds only until the host restarts. Pressing Evict again writes it
+again, and `revoke` writes the whole list each time. This doesn't lean on invariant 1, which lets
+a device key whose save fails admit until the next boot.
+
+What they wrote stays on the board. Their page sees its socket drop, and the gate finds its pass
+`Revoked` on the redial, so it goes offline and offers to pair again.
+
+**An evicted person can't redeem a link they still hold (Iain, 2026-11-09).** For the invite they
+came in by, the host keeps `invite-uses`, a file of its own with a `use <invite-hash> <did>` line
+per redemption. The line is saved before the invite's count, and a use that can't be saved answers
+no pass, as a count that can't be saved does today. A line goes when its invite is forgotten, so it
+never outlives the link. A voided invite admits no one from then on, and a page that opens it hears
+it lapsed, so no new refusal crosses the wire. Everyone already in by it keeps their own pass.
+
+**Anyone on the board may let an evicted person back in (Iain, 2026-11-09).** Revoking voids
+passes, and is not a ban: a pass issued after the cutoff is `Valid`. So being admitted again, by a
+code or by a new invite, is an ordinary admission under invariant 3, and no host is needed. bee
+keeps no blocked set.
+
+**The menu warns, in one line, when Evict reaches past the person.** On a peer who came by the join
+link it says it mints a new link, since that cuts off everyone on it. On a peer who came by an
+invite that's still live, it says that invite stops working for everyone who hasn't opened it yet
+(Iain, 2026-11-09).
+
+**Make host** writes a `host` line for every `DidKey` the identity was declared on, then updates
+the mirror. A save that fails is answered as an error, and nobody becomes a host. When a name is on
+more than one key, the menu says how many devices it covers. **Not host** takes the same slot on a
+host's bubble and drops those lines. A Claude's bubble has Evict and no Make host.
+
+**Typed rules this adds**, each landing with its slice:
+
+- A role is read only from `hosts`: `HostRoles` lives in bee-host, which bee-core, and so
+  `BoardState`, can't depend on.
+- A command needs a proven host: `HostCaller`'s constructor is private, and its one factory takes
+  the gate's `Admitted` and `HostRoles`.
+- Root can't be evicted or demoted: `EvictTarget` is sealed with no case for `Local` or the owner
+  key, and `EvictTarget.of`, its only factory, reads `HostRoles` and builds none for a root
+  `DidKey`. Its `when` over `Admitted` is exhaustive, so a new way on can't be evicted, or spared,
+  until someone says which, as with `HttpBridges.resumable`.
+- A role is never on a bearer: `HostRoles.grant` takes a `DidKey`.
+- An eviction closes live sockets within one round trip and survives a restart: a test that evicts,
+  checks the socket closes and the redial is refused, restarts, and checks again.
+- An evicted person can't redeem a link they hold: a test that evicts a key which came in by one
+  invite and minted another, checks both secrets are refused while an invite someone else minted
+  still admits, and checks that a code typed by a member who isn't a host admits them again.
+- Evicting a Claude leaves its person: a test that evicts one Claude token, and checks its person's
+  page and their other Claude still write.
+- Agents never hold the menu: the bridge offers no access tool. That's `review`, since a peer's
+  kind is self-declared and no new gate may rest on it (spec §5.7).
+
 ## Settled — don't reopen
 
 - **Granting the join link: issuing a pass to one key every holder of the link shares.** Everyone
@@ -263,6 +387,44 @@ doesn't know, so one written into `keys` would stop an older host from booting.
 - **Closing the disguised writer in this migration.** An admitted writer can declare one identity
   and show another, since presence is self-declared. It waits on attested authors,
   tractat-us/kuilt#3149, and `--forget-devices` is the backstop. (Iain, 2026-11-26)
+- **A role on a `device` line in `keys`, `device <hash> host`.** `KeyFile.load` refuses a line it
+  doesn't know, so a host rolled back would not boot, and `device` lines become legacy tokens.
+  Roles go in `hosts`. ([#173](https://github.com/tractat-us/bee/pull/173), 2026-12-01)
+- **A revoke list of bee's own, `HostKeys.revoke`.** The gate and the claims room would read two
+  lists. One `RevocationList` serves both. ([#173](https://github.com/tractat-us/bee/pull/173), 2026-12-01)
+- **Root as whoever holds the owner key.** A Claude given the owner key would be root, and could
+  never be evicted. Root is each `DidKey` that traded it. ([#173](https://github.com/tractat-us/bee/pull/173), 2026-12-01)
+- **A role on a bearer token.** A legacy token may sit in its person's Claude config, so the Claude
+  would be a host too. ([#173](https://github.com/tractat-us/bee/pull/173), 2026-12-01)
+- **Evicting a Claude evicts its person, as sharers of one key.** Each Claude has its own token
+  ([#287](https://github.com/tractat-us/bee/issues/287)), so a host can evict one Claude alone.
+  ([#173](https://github.com/tractat-us/bee/pull/173), 2026-12-01)
+- **The invite a key came in by, kept in `invites`.** `InviteFile` reads a line of exactly five
+  fields, so a host rolled back would move the file aside and lose every invite. It goes in
+  `invite-uses`. ([#173](https://github.com/tractat-us/bee/pull/173), 2026-12-01)
+- **Refusing the evicted key on the invites it used, instead of voiding them.** The link would
+  stay live for others, but a fresh browser profile is a fresh key, so it would admit the evicted
+  person too. ([#173](https://github.com/tractat-us/bee/pull/173), 2026-12-01)
+- **A blocked set of evicted keys.** Iain's call is that anyone may let an evicted person back in,
+  and revoking already voids every pass issued before the cutoff. ([#173](https://github.com/tractat-us/bee/pull/173), 2026-12-01)
+- **A host's command as an action record on the board, the shape Admit uses.** Admit works as a
+  record because any writer may admit, so a forged one gains nothing. Make host and Evict are
+  privileged, and a record's actor is declared, not attested. Reopen when tractat-us/kuilt#3149
+  gives records an attested author. ([#173](https://github.com/tractat-us/bee/pull/173), 2026-11-08)
+- **A role written to the board.** Any replica writes the board, so any writer could make itself a
+  host. The board carries a mirror for display only. ([#173](https://github.com/tractat-us/bee/pull/173), 2026-11-08)
+- **A role held by name.** Anyone who opens the page with that `?name=` would hold it. ([#173](https://github.com/tractat-us/bee/pull/173), 2026-11-08)
+- **"The last host can't be removed."** The root rule covers it, and it also stops a host someone
+  made from evicting the board's owner. ([#173](https://github.com/tractat-us/bee/pull/173), 2026-11-08)
+- **Finding a bubble's key through its presence entry's claims node.** Presence is self-declared,
+  so a forged entry could aim an eviction at someone else's key. ([#173](https://github.com/tractat-us/bee/pull/173), 2026-11-08)
+- **Refusing a revoked key's new sockets but leaving its live ones.** An evicted page would keep
+  writing until it dropped. ([#173](https://github.com/tractat-us/bee/pull/173), 2026-11-08)
+- **An eviction that leaves the evicted person's invites live.** They could redeem a link they
+  still hold until it lapsed or ran out. (Iain, [#173](https://github.com/tractat-us/bee/pull/173#issuecomment-6755901751), 2026-11-09)
+- **Only a host may let an evicted person back in.** Eviction would become a ban that only a host
+  can lift, and every other admission needs no host (invariant 3). Iain's call: anyone on the board
+  may re-admit, by code or a new invite. (Iain, [#173](https://github.com/tractat-us/bee/pull/173), 2026-11-09)
 
 ## Open
 
@@ -272,4 +434,14 @@ doesn't know, so one written into `keys` would stop an older host from booting.
 - **When the owner key stops admitting `/mcp`.** It stays a `Token`, so the owner's Claude keeps
   working through the migration. Recommendation: not in this migration; once the owner's page
   can mint a Claude token ([#287](https://github.com/tractat-us/bee/issues/287)),
-  [`deploy.md`](../deploy.md) tells the owner to use one instead.
+  [`deploy.md`](../deploy.md) tells the owner to use one instead. Until it stops, a Claude on the
+  owner key has no Evict ([§ Hosts and eviction](#hosts-and-eviction)), and only a new
+  `BEE_OWNER_KEY` cuts it off.
+- **A legacy token a page traded still admits after its person is evicted.** Trading doesn't
+  spend it, since the same key may sit in that person's Claude config, and the host can't tie it
+  to the `DidKey` it went to. A Claude holding it that's on the board then is evicted from its own
+  bubble, but one that's away comes back. Recommendation: the trade writes `traded <hash> <did>` to a file of
+  its own, and evicting that `DidKey` forgets the hash. Until then `--forget-devices` is the
+  backstop. [#164](https://github.com/tractat-us/bee/issues/164), [#288](https://github.com/tractat-us/bee/issues/288)
+- **Should the strip mark hosts?** Recommendation: no, under [`product.md`](product.md)
+  invariant 1; nobody has named the need. [#164](https://github.com/tractat-us/bee/issues/164)
