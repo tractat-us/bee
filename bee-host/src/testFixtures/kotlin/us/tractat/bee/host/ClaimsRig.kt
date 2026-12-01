@@ -22,6 +22,7 @@ import us.tractat.kuilt.core.fabric.Connection
 import us.tractat.kuilt.core.fabric.identified
 import us.tractat.kuilt.identity.DeviceKeyStore
 import us.tractat.kuilt.identity.InMemoryDeviceKeyStore
+import us.tractat.kuilt.identity.RevocationList
 import us.tractat.kuilt.raft.NodeId
 import us.tractat.kuilt.raft.RaftConfig
 import us.tractat.kuilt.session.Room
@@ -44,7 +45,7 @@ import kotlin.time.Instant
 class ClaimsRig(
     private val test: TestScope,
     val store: DurableStore = InMemoryDurableStore(),
-    admission: HostAdmission = claimsAdmission(),
+    admission: HostAdmission = claimsAdmission(RevocationList.inMemory()),
 ) {
     val clock: () -> Instant = { Instant.fromEpochMilliseconds(test.testScheduler.currentTime) }
     val timeSource = test.testScheduler.timeSource
@@ -98,7 +99,7 @@ class ClaimsRig(
 class InMemoryClaimsHost(
     private val dispatcher: CoroutineContext,
     private val clock: () -> Instant,
-    private val admission: HostAdmission = claimsAdmission(),
+    private val admission: HostAdmission = claimsAdmission(RevocationList.inMemory()),
 ) : RoomHost {
     private class Link(val server: Connection, val remote: PeerId)
 

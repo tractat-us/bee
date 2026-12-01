@@ -30,7 +30,6 @@ import us.tractat.bee.mcp.Caller
 import us.tractat.bee.mcp.HttpBridges
 import us.tractat.bee.mcp.KeptIdentities
 import us.tractat.bee.mcp.KeptSessionFile
-import us.tractat.kuilt.identity.InMemoryDeviceKeyStore
 import us.tractat.kuilt.raft.RaftConfig
 import java.security.SecureRandom
 import java.util.concurrent.atomic.AtomicReference
@@ -73,6 +72,8 @@ class BeeHost private constructor(
     private val dataDir: DataDirLock,
     /** The key the host's own bridges dial with, fresh per boot and held in memory alone: a test's, to prove it never reaches a log. */
     internal val bridgeKey: DeviceKey,
+    /** The host's own key and its revocations, under [HostConfig.dataDir] ([HostIdentity]). */
+    internal val identity: HostIdentity,
 ) : AutoCloseable {
     /** The claims voter at [CLAIMS_PATH]. */
     val voter: ClaimsVoter get() = core.voter
@@ -159,6 +160,8 @@ class BeeHost private constructor(
         private suspend fun start(scope: CoroutineScope, config: HostConfig, peers: PeerAddress, lock: DataDirLock): BeeHost {
             val clock = { Clock.System.now() }
             val stores = HostStores.onDisk(config.dataDir)
+            // The host's own key, which signs every pass, and its revocations, both kept across restarts (bee#290).
+            val identity = HostIdentity.open(config.dataDir, config.keyReset, clock)
             val secrets = SecureSecrets(SecureRandom())
             // The host's own bridges' key, fresh per boot and held in memory alone: on a public host
             // their loopback sockets need one like anyone's.
@@ -190,13 +193,9 @@ class BeeHost private constructor(
             val desk = PairingDesk(pairing, joinRequests, Pairing.DWELL, clock, admitters)
             // A hosted board's invites (#215) sit beside its keys, and only a hosted board keeps any.
             val invitation = config.reach.invitation { Invites.boot(InviteFile(config.dataDir.resolve(InviteFile.NAME), clock), config.keyReset, clock, secrets, keys) }
-            // The claims voter's device key lives in memory: the claims room admits any key
-            // (claimsAdmission) and every client dials with a fresh one, so a kept key would change
-            // no admission decision. It persists in bee#290, as DeviceKeyStore.platform("identity", dataDir).
-            val deviceKeys = InMemoryDeviceKeyStore()
             lateinit var endpoints: HostEndpoints
             val server = embeddedServer(Netty, port = config.port, host = config.bind) {
-                endpoints = mountEndpoints(stores.boardId, pairing, config.siteRule(), peers, ArrivalAddress.DIRECT, desk, invitation, deviceKeys)
+                endpoints = mountEndpoints(stores.boardId, pairing, config.siteRule(), peers, ArrivalAddress.DIRECT, desk, invitation, identity)
                 bridges.mount(this)
             }
             server.start(wait = false)
@@ -224,7 +223,7 @@ class BeeHost private constructor(
                 roster.complete(LivePresence(core.board.relay.state, clock, scope) { failure -> rosterLog.warn(failure) { "admitters: the roster missed a board change" } })
                 val decisions = hostOrphanDecisions(scope, core.board.relay, clock).start(scope)
                 val unclaimed = retireUnclaimed(scope, kept, core.voter, config.mcpUnclaimedAfter, clock)
-                return BeeHost(bound, core, pairing, pairingJob, decisions, bridges, unclaimed, lock, bridgeKey)
+                return BeeHost(bound, core, pairing, pairingJob, decisions, bridges, unclaimed, lock, bridgeKey, identity)
             } catch (failure: Throwable) {
                 bridges.close()
                 server.stop(gracePeriodMillis = 0, timeoutMillis = 1_000)

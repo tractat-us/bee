@@ -62,7 +62,8 @@ enum class KeyReset {
     /**
      * No key survives: every paired device's key stops admitting, and so does the join link's. A
      * device that came by the link, and every bridge on another machine, holds the join key, so
-     * forgetting devices without a new link would leave those connected.
+     * forgetting devices without a new link would leave those connected. The host's own key is
+     * moved aside too ([HostIdentity.open]), so no pass it signed admits.
      */
     ForgetDevices,
 }

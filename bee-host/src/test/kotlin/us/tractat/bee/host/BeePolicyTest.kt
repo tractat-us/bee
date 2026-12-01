@@ -61,7 +61,7 @@ class BeePolicyTest {
     /** The host's claims room answers through [BeePolicy], not kuilt's own open policy. */
     @Test
     fun theClaimsRoomAsksBeePolicy() {
-        assertIs<BeePolicy>(claimsAdmission().policy)
+        assertIs<BeePolicy>(claimsAdmission(RevocationList.inMemory()).policy)
     }
 
     /** A learner proving [device]'s key under [node]: dialled, admitted and caught up, then dropped. */

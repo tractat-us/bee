@@ -83,8 +83,10 @@ seed. The kept HTTP sessions of [#159](https://github.com/tractat-us/bee/pull/15
   nobody who can admit it is attached is refused at once ([`product.md`](product.md) invariant 2).
 
 **The way off is a restart.** `--forget-devices` cuts off every key at once, the join link's
-included, and forgets every invite. `--new-link` cuts off the link alone, and keeps invites. The
-owner key isn't in the file, so neither touches it. A live socket isn't closed by anything else.
+included, and forgets every invite. It also moves the host's own key, `identity/`, aside, so
+every pass that key signed is `UntrustedIssuer`; the revocations stay. `--new-link` cuts off the
+link alone, and keeps invites and the host's key. The owner key isn't in the file, so neither
+touches it. A live socket isn't closed by anything else.
 
 **A Claude on HTTP holds the URL its person copied, and the key in it.** The page's "Bring your
 Claude" line carries the tab's own key ([`BringYourClaude.kt`](../../bee-web/src/wasmJsMain/kotlin/us/tractat/bee/web/BringYourClaude.kt)),
@@ -98,11 +100,15 @@ which makes each accepted connection a two-peer room of its own, under a `server
 is a `KtorConnectionSource` feeding a `hostedOverlay` hub ([`BoardRelay.kt`](../../bee-host/src/main/kotlin/us/tractat/bee/host/BoardRelay.kt)),
 which runs no admission of its own. Both sit behind the same key gate. On kuilt `0.7.0-dev.2084`, with
 key-bound admission since [#280](https://github.com/tractat-us/bee/pull/280), each claims link
-proves a fresh in-memory device key and names its node as its device id, the host's key is in memory too, and the room's policy is
-`BeePolicy` with nothing revoked, so the gate alone decides. `BeePolicy` answers bee's own
+proves a fresh in-memory device key and names its node as its device id, and the room's policy is
+`BeePolicy`, so the gate alone decides. `BeePolicy` answers bee's own
 `NewcomerTerms`, which has no reach, so each newcomer's pass is `ThisRoom` and dies with its
 connection ([`BeePolicy.kt`](../../bee-host/src/main/kotlin/us/tractat/bee/host/BeePolicy.kt),
-`BeePolicyTest`, [#283](https://github.com/tractat-us/bee/issues/283)). A page with no WebCrypto, a LAN page over plain
+`BeePolicyTest`, [#283](https://github.com/tractat-us/bee/issues/283)). The host's own key, which
+signs the room's passes, is `DeviceKeyStore.platform("identity", dataDir)`, and its
+`RevocationList` is kept in `revocations/` beside it, so both outlive a restart
+([`HostIdentity.kt`](../../bee-host/src/main/kotlin/us/tractat/bee/host/HostIdentity.kt),
+[#290](https://github.com/tractat-us/bee/issues/290)). Nothing revokes a key yet ([#164](https://github.com/tractat-us/bee/issues/164)). A page with no WebCrypto, a LAN page over plain
 HTTP, opens no claims link ([#282](https://github.com/tractat-us/bee/issues/282)).
 
 **Who is who is declared, not known.** A person is `human:<name>` from the page's `?name=`, an
