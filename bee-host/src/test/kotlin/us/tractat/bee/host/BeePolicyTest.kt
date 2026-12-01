@@ -41,13 +41,14 @@ class BeePolicyTest {
         val policy = BeePolicy()
         val watched = AdmissionPolicy { request -> policy.decide(request).also { asked += request.key } }
         val rig = ClaimsRig(this, admission = HostAdmission(watched, RevocationList.inMemory()))
-        rig.startVoter()
+        val voter = rig.startVoter()
         val device = InMemoryDeviceKeyStore()
         val key = device.deviceKey().id
 
         linkedThenDropped(rig, NodeId("page-1"), device)
         val kept = device.grants()
         linkedThenDropped(rig, NodeId("page-2"), device)
+        voter.close()
 
         assertAll(
             { assertEquals(1, kept.size, "rig: the first connection left the device one pass, $kept") },
