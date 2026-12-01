@@ -89,7 +89,7 @@ class HostCore private constructor(
             closedKeptFor: Duration = ClosedSurfaces.KEPT_FOR,
         ): HostCore {
             val board = HostBoard.open(scope, boardSource, dispatcher, stores.board, stores.boardId, clock, timeSource, random, quilterConfig)
-            val voter = ClaimsVoter.start(scope, claimsHost, stores.claims, raftConfig, boardMirror(board.relay), clock)
+            val voter = ClaimsVoter.start(scope, claimsHost, stores.claims, raftConfig, boardMirror(board.relay), clock, timeSource, Random(random.nextLong()))
             val departures = hostDepartures(voter, board.relay.state, clock, waitingForClient).start(scope)
             val compaction = ClosedSurfaces(board.relay, closedKeptFor, clock).start(scope)
             return HostCore(board, voter, departures, compaction, intake)

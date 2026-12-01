@@ -523,7 +523,7 @@ internal class JoinRig(private val test: TestScope) {
 
     suspend fun start() {
         star.start()
-        voter = ClaimsVoter.start(test.backgroundScope, claims.host, claims.store, claims.raftConfig, boardMirror(star.relay), claims.clock)
+        voter = ClaimsVoter.start(test.backgroundScope, claims.host, claims.store, claims.raftConfig, boardMirror(star.relay), claims.clock, claims.timeSource, Random(7))
     }
 
     /** Stops the voter before the test's scope ends: cancelled with it, its relay throws (spike 4 notes). */

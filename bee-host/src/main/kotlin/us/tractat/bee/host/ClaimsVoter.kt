@@ -14,6 +14,7 @@ import us.tractat.bee.core.ClaimTable
 import us.tractat.bee.core.DepartReason
 import us.tractat.bee.core.PeerIdentity
 import us.tractat.bee.core.PeerKind
+import us.tractat.bee.core.asMonotonicMillis
 import us.tractat.kuilt.cluster.ServerCluster
 import us.tractat.kuilt.cluster.serverCluster
 import us.tractat.kuilt.raft.ClusterConfig
@@ -25,9 +26,11 @@ import us.tractat.kuilt.session.RoomHost
 import us.tractat.kuilt.store.DurableStore
 import us.tractat.kuilt.store.FileChannelDurableStore
 import java.io.File
+import kotlin.random.Random
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
+import kotlin.time.TimeSource
 
 private val log = KotlinLogging.logger("us.tractat.bee.host.ClaimsVoter")
 
@@ -109,9 +112,19 @@ class ClaimsVoter private constructor(
             raftConfig: RaftConfig,
             mirror: ClaimMirror,
             clock: () -> Instant,
-        ): ClaimsVoter = start(scope, host, FileChannelDurableStore(storeDir.apply { mkdirs() }), raftConfig, mirror, clock)
+            timeSource: TimeSource,
+            random: Random,
+        ): ClaimsVoter = start(scope, host, FileChannelDurableStore(storeDir.apply { mkdirs() }), raftConfig, mirror, clock, timeSource, random)
 
-        /** Starts the voter over any [store]; tests pass an `InMemoryDurableStore`. */
+        /**
+         * Starts the voter over any [store]; tests pass an `InMemoryDurableStore`.
+         *
+         * @param timeSource the monotonic time the cluster's overlay directory replicator reads for
+         *   its peer eviction: [TimeSource.Monotonic] in production, the test scheduler's under
+         *   virtual time. kuilt throws if a test leaves it on real time (tractat-us/kuilt#3889).
+         * @param random the RNG that replicator draws its anti-entropy peer from: seeded in a test.
+         */
+        @Suppress("LongParameterList")
         suspend fun start(
             scope: CoroutineScope,
             host: RoomHost,
@@ -119,6 +132,8 @@ class ClaimsVoter private constructor(
             raftConfig: RaftConfig,
             mirror: ClaimMirror,
             clock: () -> Instant,
+            timeSource: TimeSource,
+            random: Random,
         ): ClaimsVoter {
             val booted = clock()
             val storage = DurableStoreRaftStorage.open(store)
@@ -129,6 +144,8 @@ class ClaimsVoter private constructor(
                 voterIds = listOf(HOST_NODE),
                 raftConfig,
                 learnerGrace = LEARNER_GRACE,
+                replicationClock = timeSource.asMonotonicMillis(),
+                replicationRandom = random,
                 storageFactory = { storage },
             )
             val node = cluster.voterNodes.getValue(HOST_NODE)

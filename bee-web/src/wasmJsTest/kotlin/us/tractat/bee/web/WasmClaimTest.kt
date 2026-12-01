@@ -62,6 +62,7 @@ class WasmClaimTest {
                     clusterConfig = ClusterConfig(voters = setOf(NodeId("bee-host")), learners = setOf(node)),
                     raftConfig = RaftConfig(),
                     deviceKeyStore = InMemoryDeviceKeyStore(),
+                    deviceId = { node.value },
                     clock = { Clock.System.now() },
                 )
                 val claims = ClaimsClient(cluster, node, { Clock.System.now() }, scope, Random.Default)

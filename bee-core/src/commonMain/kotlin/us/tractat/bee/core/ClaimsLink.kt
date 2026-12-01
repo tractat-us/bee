@@ -75,6 +75,7 @@ class ClaimsLink private constructor(val node: NodeId, private val cluster: Clus
          * @param deviceKeys the key this link proves to get into the claims room. Give each link a
          *   fresh `InMemoryDeviceKeyStore`: a link is a new device to the voter, as it is a new [node],
          *   so nothing about one link carries to the next. The host admits any key (`claimsAdmission()` in bee-host's `SocketGate`).
+         *   The link names its device as [node] for the same reason.
          * @param random draws the [ClaimsClient]'s incarnation; never seed it from [node].
          */
         @Suppress("LongParameterList")
@@ -95,6 +96,7 @@ class ClaimsLink private constructor(val node: NodeId, private val cluster: Clus
                 clusterConfig = ClusterConfig(voters = setOf(VOTER), learners = setOf(node)),
                 raftConfig = raftConfig,
                 deviceKeyStore = deviceKeys,
+                deviceId = { node.value },
                 clock = clock,
             )
             return ClaimsLink(node, cluster, ClaimsClient(cluster, node, clock, scope, random))
