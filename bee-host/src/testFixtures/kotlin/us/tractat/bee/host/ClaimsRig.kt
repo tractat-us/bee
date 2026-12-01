@@ -25,7 +25,7 @@ import us.tractat.kuilt.raft.NodeId
 import us.tractat.kuilt.raft.RaftConfig
 import us.tractat.kuilt.session.Room
 import us.tractat.kuilt.session.RoomHost
-import us.tractat.kuilt.session.SeamRoomFactory
+import us.tractat.kuilt.session.SeamHostRoomFactory
 import us.tractat.kuilt.store.DurableStore
 import us.tractat.kuilt.store.InMemoryDurableStore
 import us.tractat.kuilt.test.fabric.HoldableConnection
@@ -41,6 +41,7 @@ import kotlin.time.Instant
  */
 class ClaimsRig(private val test: TestScope, val store: DurableStore = InMemoryDurableStore()) {
     val clock: () -> Instant = { Instant.fromEpochMilliseconds(test.testScheduler.currentTime) }
+    val timeSource = test.testScheduler.timeSource
     val raftConfig = RaftConfig(expectVirtualTime = true, random = Random(6))
     // A test dispatcher on the test's scheduler, not the scheduler itself: `identified` runs the seam
     // loops on what it is given, and a bare scheduler has no dispatcher, so they ran on Default in real time.
@@ -49,7 +50,7 @@ class ClaimsRig(private val test: TestScope, val store: DurableStore = InMemoryD
     private var clientSeeds = 0
 
     suspend fun startVoter(scope: CoroutineScope = test.backgroundScope, host: RoomHost = this.host): ClaimsVoter =
-        ClaimsVoter.start(scope, host, store, raftConfig, { mirrored.value = it }, clock)
+        ClaimsVoter.start(scope, host, store, raftConfig, { mirrored.value = it }, clock, timeSource, Random(7))
 
     /** A learner under [node], built by the bridge's own factory, so its loom is named after [node]. */
     fun client(node: NodeId, scope: CoroutineScope = test.backgroundScope): ClaimsClient =
@@ -117,7 +118,7 @@ class InMemoryClaimsHost(private val dispatcher: CoroutineContext, private val c
             }
         }
         // One server, so one device key for every room it hosts, as `KtorRoomHost` keeps one.
-        val factory = SeamRoomFactory(loom = accept, scope = this, clock = clock, deviceKeyStore = deviceKeys)
+        val factory = SeamHostRoomFactory(loom = accept, scope = this, clock = clock, deviceKeyStore = deviceKeys)
         while (true) {
             val room = factory.host(Pattern(SESSION), admission = claimsAdmission())
             launch { onRoom(room) }

@@ -111,7 +111,7 @@ internal class CompanionRig(
 
     suspend fun start() {
         star.start()
-        voter = ClaimsVoter.start(test.backgroundScope, claims.host, claims.store, claims.raftConfig, boardMirror(star.relay), claims.clock)
+        voter = ClaimsVoter.start(test.backgroundScope, claims.host, claims.store, claims.raftConfig, boardMirror(star.relay), claims.clock, claims.timeSource, Random(7))
     }
 
     /**

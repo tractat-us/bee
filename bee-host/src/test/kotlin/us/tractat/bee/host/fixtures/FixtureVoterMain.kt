@@ -18,7 +18,9 @@ import us.tractat.kuilt.raft.RaftConfig
 import us.tractat.kuilt.websocket.KtorRoomHost
 import java.io.File
 import java.nio.file.Files
+import kotlin.random.Random
 import kotlin.time.Clock
+import kotlin.time.TimeSource
 
 /**
  * The fixture Raft voter the browser claim test dials (Task 6). bee-web's build starts it
@@ -61,6 +63,6 @@ suspend fun startFixtureVoter(
     }
     server.start(wait = false)
     val port = server.engine.resolvedConnectors().first().port
-    val voter = ClaimsVoter.start(scope, host, storeDir, RaftConfig(), mirror) { Clock.System.now() }
+    val voter = ClaimsVoter.start(scope, host, storeDir, RaftConfig(), mirror, { Clock.System.now() }, TimeSource.Monotonic, Random.Default)
     return FixtureVoter(voter, port, server)
 }

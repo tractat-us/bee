@@ -122,7 +122,7 @@ class OrphanDecisionsTest {
     private fun rig(body: suspend Rig.() -> Unit) = runTest(timeout = 120.seconds) {
         val star = BoardStar(this).apply { start() }
         val claims = ClaimsRig(this)
-        val voter = ClaimsVoter.start(backgroundScope, claims.host, claims.store, claims.raftConfig, boardMirror(star.relay), claims.clock)
+        val voter = ClaimsVoter.start(backgroundScope, claims.host, claims.store, claims.raftConfig, boardMirror(star.relay), claims.clock, claims.timeSource, Random(7))
         val roster = LivePresence(star.relay.state, star.clock, backgroundScope) { throw it }
         OrphanDecisions(star.relay, { roster.peers().keys.toList() }, star.clock).start(backgroundScope)
         star.relay.mutate { it.postPresence(ReplicaId("mcp-bo"), PresenceEntry(bo, null, null, star.clock(), waiting = false), 1) }
