@@ -99,7 +99,10 @@ is a `KtorConnectionSource` feeding a `hostedOverlay` hub ([`BoardRelay.kt`](../
 which runs no admission of its own. Both sit behind the same key gate. On kuilt `0.7.0-dev.2084`, with
 key-bound admission since [#280](https://github.com/tractat-us/bee/pull/280), each claims link
 proves a fresh in-memory device key and names its node as its device id, the host's key is in memory too, and the room's policy is
-`AdmissionPolicy.open()` with nothing revoked, so the gate alone decides. A page with no WebCrypto, a LAN page over plain
+`BeePolicy` with nothing revoked, so the gate alone decides. `BeePolicy` answers bee's own
+`NewcomerTerms`, which has no reach, so each newcomer's pass is `ThisRoom` and dies with its
+connection ([`BeePolicy.kt`](../../bee-host/src/main/kotlin/us/tractat/bee/host/BeePolicy.kt),
+`BeePolicyTest`, [#283](https://github.com/tractat-us/bee/issues/283)). A page with no WebCrypto, a LAN page over plain
 HTTP, opens no claims link ([#282](https://github.com/tractat-us/bee/issues/282)).
 
 **Who is who is declared, not known.** A person is `human:<name>` from the page's `?name=`, an
@@ -165,8 +168,9 @@ naming the kuilt issue.
 **The claims room.** A device back on a good `AnyRoomOfIssuer` pass is let in by kuilt without
 the policy. A newcomer there (a loopback page, a device the join link let in, a bridge on a token)
 is admitted by `BeePolicy` on `ThisRoom` terms. Each connection is its own room, so such a pass
-dies with the connection. Once kuilt's admission request carries the link's principal (tractat-us/kuilt#3750),
-the policy refuses a newcomer whose proven key isn't the one the gate saw.
+dies with the connection. kuilt's admission request carries the link's principal
+(tractat-us/kuilt#3750), but bee's claims room passes no `principalExtractor`, so it is always null.
+Once bee attests the link, the policy refuses a newcomer whose proven key isn't the one the gate saw.
 
 **Bee#159's ruling, kept whole.** Iain: "only a session on a paired device's own key, or with no
 key on the host's own machine, under a name someone chose. The join link's key never resumes,

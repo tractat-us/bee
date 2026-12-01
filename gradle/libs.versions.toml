@@ -18,7 +18,7 @@ logback = "1.6.8"
 # (kuilt#3599), the claims host asks an AdmissionPolicy about each newcomer (#3699) and hands it a
 # pass back (#3701), so clusterClient and KtorRoomHost each take a DeviceKeyStore. A device can
 # return on the last pass its host signed (#3748), which no bee link does yet: each
-# dials with a fresh in-memory key under AdmissionPolicy.open().
+# dials with a fresh in-memory key, admitted by BeePolicy on ThisRoom terms.
 kuilt = "0.7.0-dev.2084"
 mcp = "0.16.0"
 kotlinx-browser = "0.6.1"
