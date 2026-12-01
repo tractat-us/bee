@@ -1,0 +1,23 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "local>tractat-us/renovate-config"
+  ],
+  "packageRules": [
+    {
+      "description": "Kotlin, coroutines, serialization and atomicfu follow kuilt's version catalog (see gradle/libs.versions.toml), and kuilt is bumped by hand to its newest dev build (the org preset skips us.tractat.**). Move these by hand in the same PR as a kuilt bump, to whatever kuilt's catalog names at that commit. Ktor is deliberately not here: bee runs it ahead of kuilt until tractat-us/kuilt#3150.",
+      "matchPackageNames": [
+        "/^org\\.jetbrains\\.kotlin(\\.|:)/",
+        "/^org\\.jetbrains\\.kotlinx:kotlinx-coroutines-/",
+        "/^org\\.jetbrains\\.kotlinx:kotlinx-serialization-/",
+        "/^org\\.jetbrains\\.kotlinx:atomicfu/"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "The A2UI packages in bee-notions/package.json reach the browser through Kotlin's Yarn, whose lock is kotlin-js-store/wasm/yarn.lock. Renovate cannot regenerate it (./gradlew kotlinWasmUpgradeYarnLock), so a bump of its own fails the lock check. An A2UI bump also moves the renderer under the Notions catalog, which a green run does not fully cover. Move them by hand: package.json, the regenerated lock, and a look at the board.",
+      "matchPackageNames": ["/^@a2ui\\//"],
+      "enabled": false
+    }
+  ]
+}
