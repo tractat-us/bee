@@ -35,7 +35,7 @@ kotlin {
     }
 
     sourceSets {
-        val wasmJsMain by getting {
+        wasmJsMain {
             dependencies {
                 implementation(project.dependencies.platform(libs.kuilt.bom))
                 implementation(project.dependencies.platform(libs.ktor.bom))
@@ -57,7 +57,7 @@ kotlin {
                 implementation(npm(project.file("../bee-notions")))
             }
         }
-        val wasmJsTest by getting {
+        wasmJsTest {
             dependencies {
                 implementation(kotlin("test"))
                 implementation(libs.kuilt.test)
@@ -81,7 +81,7 @@ tasks.withType<KotlinJsTest>().configureEach {
 }
 
 // The production page, for bee-host to pack under `web/`.
-val webDistribution: Configuration by configurations.creating {
+val webDistribution: Configuration = configurations.create("webDistribution") {
     isCanBeConsumed = true
     isCanBeResolved = false
 }
@@ -92,7 +92,7 @@ artifacts {
 }
 
 // The fixture voter's classpath, as a file bee-host writes (its `fixtureVoterClasspath`).
-val fixtureVoterClasspath: Configuration by configurations.creating {
+val fixtureVoterClasspath: Configuration = configurations.create("fixtureVoterClasspath") {
     isCanBeConsumed = false
     isCanBeResolved = true
 }
@@ -100,7 +100,7 @@ dependencies {
     fixtureVoterClasspath(project(path = ":bee-host", configuration = "fixtureVoterClasspath"))
 }
 
-val karmaConfig by tasks.registering(Sync::class) {
+val karmaConfig = tasks.register<Sync>("karmaConfig") {
     from("karma.config.d")
     into(karmaConfigDir)
     // The directory's content depends on the flag: a flagged run adds fixture.js (written by

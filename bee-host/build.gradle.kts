@@ -24,7 +24,7 @@ application {
 
 // The browser page, served by the host at `/`: bee-web's production distribution,
 // consumed through bee-web's `webDistribution` configuration and packed under `web/` by `webJar`.
-val webDistribution: Configuration by configurations.creating {
+val webDistribution: Configuration = configurations.create("webDistribution") {
     isCanBeConsumed = false
     isCanBeResolved = true
 }
@@ -77,7 +77,7 @@ dependencies {
 // The page rides in its own jar, on the host's runtime only: the application distribution,
 // `run` and this project's tests. Not in the main jar, so a consumer of the test fixtures
 // (bee-mcp's tests) never builds the browser bundle.
-val webJar by tasks.registering(Jar::class) {
+val webJar = tasks.register<Jar>("webJar") {
     description = "Packs bee-web's distribution under web/, for the host to serve at /."
     archiveClassifier = "web"
     from(webDistribution) { into("web") }
@@ -92,7 +92,7 @@ tasks.test { classpath += files(webJar) }
 // task runs, so this task writes the resolved path to a file. bee-web consumes that file
 // through the `fixtureVoterClasspath` configuration, the way this project consumes
 // bee-web's `webDistribution`.
-val writeFixtureVoterClasspath by tasks.registering {
+val writeFixtureVoterClasspath = tasks.register("writeFixtureVoterClasspath") {
     description = "Writes the fixture voter's runtime classpath to build/fixture-voter-classpath.txt."
     val classpath = sourceSets.test.get().runtimeClasspath
     val out = layout.buildDirectory.file("fixture-voter-classpath.txt")
@@ -100,7 +100,7 @@ val writeFixtureVoterClasspath by tasks.registering {
     outputs.file(out)
     doLast { out.get().asFile.writeText(classpath.asPath) }
 }
-val fixtureVoterClasspath: Configuration by configurations.creating {
+val fixtureVoterClasspath: Configuration = configurations.create("fixtureVoterClasspath") {
     isCanBeConsumed = true
     isCanBeResolved = false
 }
