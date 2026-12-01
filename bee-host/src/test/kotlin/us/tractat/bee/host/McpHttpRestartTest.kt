@@ -29,7 +29,6 @@ import us.tractat.bee.mcp.HttpBridges
 import us.tractat.bee.mcp.KeptSessionFile
 import us.tractat.bee.mcp.peerHttpClient
 import us.tractat.kuilt.test.assertAll
-import java.net.ServerSocket
 import java.nio.file.Files
 import kotlin.random.Random
 import kotlin.time.Clock
@@ -129,8 +128,8 @@ class McpHttpRestartTest {
      */
     @Test
     fun aPeerThatSurvivesTheRestartNeverGetsTheResumedIdentityDeparted() = runBlocking {
-        val port = ServerSocket(0).use { it.localPort }
-        val first = startHost(port)
+        val first = startHost()
+        val port = first.port
         val presenter = BridgePeer.join(HostAddress.parse("ws://127.0.0.1:$port"), "presenter", peerHttpClient(), scope, Random(9), { Clock.System.now() })
         presenter.start()
         val before = drawAndLearnWho(connect(url(first, "?name=alex")), first, "alex-plan")
@@ -302,8 +301,8 @@ class McpHttpRestartTest {
      */
     @Test
     fun aClientThatComesBackAfterTheLearnerGraceIsStillItself() = runBlocking {
-        val port = ServerSocket(0).use { it.localPort }
-        val first = startHost(port)
+        val first = startHost()
+        val port = first.port
         val presenter = BridgePeer.join(HostAddress.parse("ws://127.0.0.1:$port"), "presenter", peerHttpClient(), scope, Random(11), { Clock.System.now() })
         presenter.start()
         val before = drawAndLearnWho(connect(url(first, "?name=alex")), first, "alex-plan")
