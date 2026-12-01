@@ -20,12 +20,14 @@ import us.tractat.kuilt.core.Rendezvous
 import us.tractat.kuilt.core.Seam
 import us.tractat.kuilt.core.fabric.Connection
 import us.tractat.kuilt.core.fabric.identified
+import us.tractat.kuilt.identity.DeviceKeyStore
 import us.tractat.kuilt.identity.InMemoryDeviceKeyStore
 import us.tractat.kuilt.raft.NodeId
 import us.tractat.kuilt.raft.RaftConfig
 import us.tractat.kuilt.session.Room
 import us.tractat.kuilt.session.RoomHost
 import us.tractat.kuilt.session.SeamHostRoomFactory
+import us.tractat.kuilt.session.admit.HostAdmission
 import us.tractat.kuilt.store.DurableStore
 import us.tractat.kuilt.store.InMemoryDurableStore
 import us.tractat.kuilt.test.fabric.HoldableConnection
@@ -39,28 +41,40 @@ import kotlin.time.Instant
  * [InMemoryClaimsHost], learners dialling it over in-memory links, all on [TestScope]'s virtual
  * time.
  */
-class ClaimsRig(private val test: TestScope, val store: DurableStore = InMemoryDurableStore()) {
+class ClaimsRig(
+    private val test: TestScope,
+    val store: DurableStore = InMemoryDurableStore(),
+    admission: HostAdmission = claimsAdmission(),
+) {
     val clock: () -> Instant = { Instant.fromEpochMilliseconds(test.testScheduler.currentTime) }
     val timeSource = test.testScheduler.timeSource
     val raftConfig = RaftConfig(expectVirtualTime = true, random = Random(6))
     // A test dispatcher on the test's scheduler, not the scheduler itself: `identified` runs the seam
     // loops on what it is given, and a bare scheduler has no dispatcher, so they ran on Default in real time.
-    val host = InMemoryClaimsHost(StandardTestDispatcher(test.testScheduler), clock)
+    val host = InMemoryClaimsHost(StandardTestDispatcher(test.testScheduler), clock, admission)
     val mirrored = MutableStateFlow(ClaimTable.EMPTY)
     private var clientSeeds = 0
 
     suspend fun startVoter(scope: CoroutineScope = test.backgroundScope, host: RoomHost = this.host): ClaimsVoter =
         ClaimsVoter.start(scope, host, store, raftConfig, { mirrored.value = it }, clock, timeSource, Random(7))
 
-    /** A learner under [node], built by the bridge's own factory, so its loom is named after [node]. */
-    fun client(node: NodeId, scope: CoroutineScope = test.backgroundScope): ClaimsClient =
+    /**
+     * A learner under [node], built by the bridge's own factory, so its loom is named after [node].
+     * It proves [deviceKeys]' key: a fresh one, as in production, unless a test means two links to be
+     * one device.
+     */
+    fun client(
+        node: NodeId,
+        scope: CoroutineScope = test.backgroundScope,
+        deviceKeys: DeviceKeyStore = InMemoryDeviceKeyStore(),
+    ): ClaimsClient =
         ClaimsLink.open(
             node = node,
             loomFor = { peer -> host.loomFor(NodeId(peer.value)) },
             endpoints = ClusterEndpoints(listOf(InMemoryTag(InMemoryClaimsHost.SESSION))),
             scope = scope,
             raftConfig = raftConfig,
-            deviceKeys = InMemoryDeviceKeyStore(),
+            deviceKeys = deviceKeys,
             clock = clock,
             // One seed per client in this rig, never from the node: a reused node must draw a new incarnation.
             random = Random(++clientSeeds),
@@ -77,8 +91,15 @@ class ClaimsRig(private val test: TestScope, val store: DurableStore = InMemoryD
  * Each dial's sends go through a [HoldableConnection] in each direction, so a test can hold a
  * commit's way back to a learner ([holdFor]) or a learner's proposal on its way up ([holdUpFor]).
  * A learner's sends can also be lost on their way up ([dropUpFor]).
+ *
+ * Every room asks the one [admission] about its newcomer, as every `KtorRoomHost` room asks the one it was
+ * given: the host's own [claimsAdmission] unless a test watches it.
  */
-class InMemoryClaimsHost(private val dispatcher: CoroutineContext, private val clock: () -> Instant) : RoomHost {
+class InMemoryClaimsHost(
+    private val dispatcher: CoroutineContext,
+    private val clock: () -> Instant,
+    private val admission: HostAdmission = claimsAdmission(),
+) : RoomHost {
     private class Link(val server: Connection, val remote: PeerId)
 
     private val pending = Channel<Link>(Channel.UNLIMITED)
@@ -120,7 +141,7 @@ class InMemoryClaimsHost(private val dispatcher: CoroutineContext, private val c
         // One server, so one device key for every room it hosts, as `KtorRoomHost` keeps one.
         val factory = SeamHostRoomFactory(loom = accept, scope = this, clock = clock, deviceKeyStore = deviceKeys)
         while (true) {
-            val room = factory.host(Pattern(SESSION), admission = claimsAdmission())
+            val room = factory.host(Pattern(SESSION), admission = admission)
             launch { onRoom(room) }
         }
     }
