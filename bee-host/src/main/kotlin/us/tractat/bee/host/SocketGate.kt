@@ -23,7 +23,6 @@ import us.tractat.bee.core.PairingWire
 import us.tractat.kuilt.core.Pattern
 import us.tractat.kuilt.identity.DeviceKeyStore
 import us.tractat.kuilt.identity.RevocationList
-import us.tractat.kuilt.session.admit.AdmissionPolicy
 import us.tractat.kuilt.session.admit.HostAdmission
 import us.tractat.kuilt.websocket.KtorConnectionSource
 import us.tractat.kuilt.websocket.KtorRoomHost
@@ -132,11 +131,12 @@ fun isLoopback(literal: String): Boolean = try {
 class HostEndpoints(val board: KtorConnectionSource, val claims: KtorRoomHost)
 
 /**
- * Who the claims room lets in: every socket that reaches it. The [SocketGate] has already decided,
- * before the upgrade, so kuilt's room admits each newcomer's key with no say of its own, and revokes
- * none. Its passes back in change nothing, since the policy would admit their holders anyway.
+ * Who the claims room lets in: every socket that reaches it, on [BeePolicy]'s terms. The [SocketGate]
+ * has already decided, before the upgrade, so kuilt's room admits each newcomer's key with no say of
+ * its own, and revokes none. A newcomer's pass names its own connection's room, so it brings nobody
+ * back over another connection.
  */
-internal fun claimsAdmission(): HostAdmission = HostAdmission(AdmissionPolicy.open(), RevocationList.inMemory())
+internal fun claimsAdmission(): HostAdmission = HostAdmission(BeePolicy(), RevocationList.inMemory())
 
 /**
  * Mounts every route the host serves (spec §5.4, §5.7):
