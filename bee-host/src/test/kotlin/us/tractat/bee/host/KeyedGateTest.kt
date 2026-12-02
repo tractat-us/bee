@@ -95,21 +95,19 @@ class KeyedGateTest {
         /** A fresh proof for [path] beside [pass], which the dialer would never present: another host's, or one for another room. */
         suspend fun presenting(pass: Grant, device: DeviceKeyStore, path: String): String = presenting(pass.wire, device, path)
 
-        /** A proof for [path] over the nonce [over], beside [pass] as it goes on the wire, tampered or not. */
-        suspend fun presenting(pass: ByteArray?, device: DeviceKeyStore, path: String, over: ByteArray = nonce()): String =
-            withProof(signed(device, path, over), pass)
+        /** A fresh proof for [path] beside [pass] as it goes on the wire, tampered or not. */
+        suspend fun presenting(pass: ByteArray, device: DeviceKeyStore, path: String): String = withProof(signed(device, path, nonce()), pass)
 
         /** The wire form of a proof by [device] for [path] over the nonce [over], made out to this host. */
-        suspend fun signed(device: DeviceKeyStore, path: String, over: ByteArray = nonce()): ByteArray =
+        suspend fun signed(device: DeviceKeyStore, path: String, over: ByteArray): ByteArray =
             DeviceProof.sign(device.deviceKey(), origin, path, over).wire
 
         /** The query that carries [proof] and [pass], whatever their bytes. */
-        fun withProof(proof: ByteArray, pass: ByteArray? = null): String =
-            listOfNotNull("kuilt-proof=${WIRE.encode(proof)}", pass?.let { "kuilt-pass=${WIRE.encode(it)}" }).joinToString("&")
+        fun withProof(proof: ByteArray, pass: ByteArray): String = "kuilt-proof=${WIRE.encode(proof)}&kuilt-pass=${WIRE.encode(pass)}"
 
         suspend fun nonceResponse(): HttpResponse = client.get(KtorDeviceProof.NONCE_PATH) { from(LAN) }
 
-        private suspend fun nonce(): ByteArray = WIRE.decode(nonceResponse().bodyAsText())
+        suspend fun nonce(): ByteArray = WIRE.decode(nonceResponse().bodyAsText())
     }
 
     private fun gated(
@@ -243,8 +241,8 @@ class KeyedGateTest {
         val relayed = rig.probe(path, query(path, rig.proofQuery(device, probe, at = "http://evil.example:$PORT")))
         val otherPath = rig.probe(path, query(path, rig.proofQuery(device, "${BeeHost.CLAIMS_PATH}/$PROBE")))
         val unread = rig.probe(path, query(path, rig.withProof(byteArrayOf(1, 2, 3), pass)))
-        val elsewhere = rig.probe(path, query(path, rig.presenting(pass, device, probe, over = ProofNonces.create().issue())))
-        val forged = rig.signed(device, probe).also { it[it.size - 1] = (it[it.size - 1] + 1).toByte() }
+        val elsewhere = rig.probe(path, query(path, rig.withProof(rig.signed(device, probe, ProofNonces.create().issue()), pass)))
+        val forged = rig.signed(device, probe, rig.nonce()).also { it[it.size - 1] = (it[it.size - 1] + 1).toByte() }
         val unsigned = rig.probe(path, query(path, rig.withProof(forged, pass)))
         assertAll(
             { assertEquals(HttpStatusCode.OK, first, "rig: the proof admits once") },
@@ -302,11 +300,12 @@ class KeyedGateTest {
         val paired = secrets.key().also(rig.keys::add)
         val first = rig.probe(path, query(path, rig.proofQuery(device, probe))).first
         val busy = rig.probed(path, query(path, rig.proofQuery(device, probe)))
+        val busyBody = busy.bodyAsText()
         val withKey = rig.probe(path, query(path, "${rig.proofQuery(device, probe)}&k=${paired.value}"))
         assertAll(
             { assertEquals(HttpStatusCode.OK, first, "rig: the one proof the host can hold fills its spent nonces") },
             { assertEquals(HttpStatusCode.ServiceUnavailable, busy.status) },
-            { assertEquals("This host is checking too many devices' proofs to check another now: dial again later.", busy.bodyAsText()) },
+            { assertEquals("This host is checking too many devices' proofs to check another now: dial again later.", busyBody) },
             { assertEquals("90", busy.headers[HttpHeaders.RetryAfter], "the nonces' lifetime, in seconds") },
             { assertEquals(HttpStatusCode.OK to "Token", withKey, "a key still comes on past a busy proof") },
         )
