@@ -43,6 +43,11 @@ import kotlin.io.encoding.Base64
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Clock
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
+import kotlin.time.TestTimeSource
 
 /**
  * The gate's four ways on (`docs/architecture/access.md` § The gate, bee#284), on the host's real
@@ -71,9 +76,12 @@ class KeyedGateTest {
 
         /** What the gate says of a call to [path]'s probe from [peer] with [query]: its verdict, or why it was refused. */
         suspend fun probe(path: String, query: String, peer: String = LAN): Pair<HttpStatusCode, String> {
-            val response = client.get("$path/$PROBE?$query") { from(peer) }
+            val response = probed(path, query, peer)
             return response.status to response.bodyAsText()
         }
+
+        /** The whole response to a call to [path]'s probe from [peer] with [query], headers and all. */
+        suspend fun probed(path: String, query: String, peer: String = LAN): HttpResponse = client.get("$path/$PROBE?$query") { from(peer) }
 
         /**
          * The query a device holding [device] adds to a dial to [path] at [at], as a page's dialer
@@ -85,21 +93,35 @@ class KeyedGateTest {
         }
 
         /** A fresh proof for [path] beside [pass], which the dialer would never present: another host's, or one for another room. */
-        suspend fun presenting(pass: Grant, device: DeviceKeyStore, path: String): String {
-            val proof = DeviceProof.sign(device.deviceKey(), origin, path, nonce())
-            return "kuilt-proof=${WIRE.encode(proof.wire)}&kuilt-pass=${WIRE.encode(pass.wire)}"
-        }
+        suspend fun presenting(pass: Grant, device: DeviceKeyStore, path: String): String = presenting(pass.wire, device, path)
+
+        /** A proof for [path] over the nonce [over], beside [pass] as it goes on the wire, tampered or not. */
+        suspend fun presenting(pass: ByteArray?, device: DeviceKeyStore, path: String, over: ByteArray = nonce()): String =
+            withProof(signed(device, path, over), pass)
+
+        /** The wire form of a proof by [device] for [path] over the nonce [over], made out to this host. */
+        suspend fun signed(device: DeviceKeyStore, path: String, over: ByteArray = nonce()): ByteArray =
+            DeviceProof.sign(device.deviceKey(), origin, path, over).wire
+
+        /** The query that carries [proof] and [pass], whatever their bytes. */
+        fun withProof(proof: ByteArray, pass: ByteArray? = null): String =
+            listOfNotNull("kuilt-proof=${WIRE.encode(proof)}", pass?.let { "kuilt-pass=${WIRE.encode(it)}" }).joinToString("&")
 
         suspend fun nonceResponse(): HttpResponse = client.get(KtorDeviceProof.NONCE_PATH) { from(LAN) }
 
         private suspend fun nonce(): ByteArray = WIRE.decode(nonceResponse().bodyAsText())
     }
 
-    private fun gated(board: Board = Board.Lan, owner: DeviceKey? = null, test: suspend ApplicationTestBuilder.(Rig) -> Unit) = testApplication {
+    private fun gated(
+        board: Board = Board.Lan,
+        owner: DeviceKey? = null,
+        nonces: suspend () -> ProofNonces = { ProofNonces.create() },
+        test: suspend ApplicationTestBuilder.(Rig) -> Unit,
+    ) = testApplication {
         val joinLink = if (board == Board.Hosted) JoinLink.Off else JoinLink.Admits
         val keys = HostKeys.boot(MemoryKeyStore(), secrets, KeyReset.Keep, joinLink, held = setOfNotNull(owner))
         val pairing = Pairing({ Clock.System.now() }, secrets, keys)
-        val proofs = DeviceProofs(identity, ProofNonces.create(), Clock.System)
+        val proofs = DeviceProofs(identity, nonces(), Clock.System)
         val site = if (board == Board.Hosted) SiteRule(emptySet(), setOf(PublicUrl.parse("https://$PUBLIC"))) else SiteRule(emptySet())
         val peers = PeerAddress { call ->
             val peer = requireNotNull(call.request.headers[TEST_PEER]) { "rig: no $TEST_PEER header" }
@@ -146,42 +168,147 @@ class KeyedGateTest {
         )
     }
 
+    /** A proven key whose pass isn't good is told which way the pass fell short (bee#305), one case per kuilt `GrantVerdict`. */
     @Test
-    fun aProvenKeyWithoutAGoodPassIsRefused() = gated { rig ->
+    fun aProvenKeyWithoutAGoodPassIsRefusedSayingWhy() = gated { rig ->
         val path = BoardRelay.PATH
+        val host = identity.keys.deviceKey()
         val good = deviceWithPass()
         val revoked = deviceWithPass().also { identity.revocations.revoke(it.deviceKey().id, notBefore = ISSUED + 1) }
         val foreign = deviceWithPass(issuer = InMemoryDeviceKeyStore())
         val oneRoom = deviceWithPass(GrantScope.Room("claims-1"))
+        val device = InMemoryDeviceKeyStore()
+        val now = Clock.System.now().toEpochMilliseconds()
+        val forged = good.grants().single().wire.also { it[it.size - 1] = (it[it.size - 1] + 1).toByte() }
+        val someoneElses = Grant.issue(host, InMemoryDeviceKeyStore().deviceKey().id, GrantScope.AnyRoomOfIssuer, ISSUED, Grant.NO_EXPIRY)
+        val ahead = Grant.issue(host, device.deviceKey().id, GrantScope.AnyRoomOfIssuer, now + 1.days.inWholeMilliseconds, Grant.NO_EXPIRY)
+        val lapsed = Grant.issue(host, device.deviceKey().id, GrantScope.AnyRoomOfIssuer, ISSUED, ISSUED + 1)
         val probe = "$path/$PROBE"
         val cases = mapOf(
             "no pass" to rig.proofQuery(InMemoryDeviceKeyStore(), probe),
             "another host's pass" to rig.presenting(foreign.grants().single(), foreign, probe),
-            "a revoked device's pass" to rig.proofQuery(revoked, probe),
+            "a pass whose signature was changed" to rig.presenting(forged, good, probe),
+            "another device's pass" to rig.presenting(someoneElses, device, probe),
             "a pass for one claims room" to rig.presenting(oneRoom.grants().single(), oneRoom, probe),
-        ).mapValues { (_, proof) -> rig.probe(path, query(path, proof)).first }
-        val control = rig.probe(path, query(path, rig.proofQuery(good, "$path/$PROBE"))).first
+            "a revoked device's pass" to rig.proofQuery(revoked, probe),
+            "a pass dated tomorrow" to rig.presenting(ahead, device, probe),
+            "an expired pass" to rig.presenting(lapsed, device, probe),
+        ).mapValues { (_, proof) -> rig.probe(path, query(path, proof)) }
+        val control = rig.probe(path, query(path, rig.proofQuery(good, probe))).first
+        val refused = { reason: String -> HttpStatusCode.Forbidden to reason }
         assertAll(
             { assertEquals(HttpStatusCode.OK, control, "rig: a good pass admits") },
-            *cases.map { (case, status) -> { assertEquals(HttpStatusCode.Forbidden, status, case) } }.toTypedArray(),
+            { assertEquals(refused("This device's key has no pass here: open the page to pair it."), cases.getValue("no pass")) },
+            {
+                assertEquals(
+                    refused("This device's pass is from another host, not this one: open the page to pair it again."),
+                    cases.getValue("another host's pass"),
+                )
+            },
+            {
+                assertEquals(
+                    refused("This device's pass isn't signed by this host: open the page to pair it again."),
+                    cases.getValue("a pass whose signature was changed"),
+                )
+            },
+            { assertEquals(refused("This device's pass was made out to another device: open the page to pair it."), cases.getValue("another device's pass")) },
+            {
+                assertEquals(
+                    refused("This device's pass is for one room, not the whole board: open the page to pair it again."),
+                    cases.getValue("a pass for one claims room"),
+                )
+            },
+            { assertEquals(refused("This device's pass was revoked: ask the board's owner to pair it again."), cases.getValue("a revoked device's pass")) },
+            {
+                assertEquals(
+                    refused("This device's pass is dated in the future, as this host's clock has gone back: open the page to pair it again."),
+                    cases.getValue("a pass dated tomorrow"),
+                )
+            },
+            { assertEquals(refused("This device's pass has expired: open the page to pair it again."), cases.getValue("an expired pass")) },
         )
     }
 
+    /** A proof that fails is told why (bee#305), one case per kuilt `DeviceProofVerdict` that refuses: all but `Overloaded`. */
     @Test
-    fun aProofAdmitsOnceAndOnlyAtThisHost() = gated { rig ->
+    fun aProofAdmitsOnceAndOnlyAtThisHostAndAFailedOneSaysWhy() = gated { rig ->
         val path = BoardRelay.PATH
+        val probe = "$path/$PROBE"
         val device = deviceWithPass()
-        val proof = query(path, rig.proofQuery(device, "$path/$PROBE"))
+        val pass = device.grants().single().wire
+        val proof = query(path, rig.proofQuery(device, probe))
         val first = rig.probe(path, proof).first
         val replayed = rig.probe(path, proof)
         // A server relaying this host's nonce gets a proof made out to itself, which this host refuses.
-        val relayed = rig.probe(path, query(path, rig.proofQuery(device, "$path/$PROBE", at = "http://evil.example:$PORT")))
+        val relayed = rig.probe(path, query(path, rig.proofQuery(device, probe, at = "http://evil.example:$PORT")))
         val otherPath = rig.probe(path, query(path, rig.proofQuery(device, "${BeeHost.CLAIMS_PATH}/$PROBE")))
+        val unread = rig.probe(path, query(path, rig.withProof(byteArrayOf(1, 2, 3), pass)))
+        val elsewhere = rig.probe(path, query(path, rig.presenting(pass, device, probe, over = ProofNonces.create().issue())))
+        val forged = rig.signed(device, probe).also { it[it.size - 1] = (it[it.size - 1] + 1).toByte() }
+        val unsigned = rig.probe(path, query(path, rig.withProof(forged, pass)))
         assertAll(
             { assertEquals(HttpStatusCode.OK, first, "rig: the proof admits once") },
-            { assertEquals(HttpStatusCode.Forbidden to "This device's proof is stale (Replayed): fetch a fresh nonce and dial again.", replayed) },
-            { assertEquals(HttpStatusCode.Forbidden to "This device's proof was refused (WrongAudience).", relayed) },
-            { assertEquals(HttpStatusCode.Forbidden to "This device's proof was refused (WrongAudience).", otherPath, "a proof for another path") },
+            { assertEquals(HttpStatusCode.Forbidden to "This device's proof was already used: fetch a fresh nonce for every dial.", replayed) },
+            { assertEquals(HttpStatusCode.Forbidden to "This device's proof was made out to another address or path, not this one.", relayed) },
+            {
+                assertEquals(
+                    HttpStatusCode.Forbidden to "This device's proof was made out to another address or path, not this one.",
+                    otherPath,
+                    "a proof for another path",
+                )
+            },
+            { assertEquals(HttpStatusCode.Forbidden to "This device's proof or pass can't be read: reload the page.", unread) },
+            {
+                assertEquals(
+                    HttpStatusCode.Forbidden to
+                        "This device's proof is over a nonce this host didn't issue, or issued before it restarted: fetch a fresh nonce and dial again.",
+                    elsewhere,
+                    "a nonce another host issued",
+                )
+            },
+            { assertEquals(HttpStatusCode.Forbidden to "This device's proof isn't signed by the key it names.", unsigned) },
+        )
+    }
+
+    /** A proof over a nonce that ran out before the dial, on a clock the test moves: the nonce's, and the wall's beside it. */
+    @Test
+    fun aProofOverANonceThatRanOutSaysFetchAFreshOne() {
+        val time = SteppedTime()
+        gated(nonces = { ProofNonces.create(ttl = TTL, timeSource = time.source, clock = time) }) { rig ->
+            val path = BoardRelay.PATH
+            val probe = "$path/$PROBE"
+            val device = deviceWithPass()
+            val late = rig.proofQuery(device, probe)
+            time.advance(TTL)
+            val expired = rig.probe(path, query(path, late))
+            val fresh = rig.probe(path, query(path, rig.proofQuery(device, probe))).first
+            assertAll(
+                { assertEquals(HttpStatusCode.OK, fresh, "control: a fresh nonce, at the same time") },
+                { assertEquals(HttpStatusCode.Forbidden to "This device's proof is over a nonce that has run out: fetch a fresh nonce and dial again.", expired) },
+            )
+        }
+    }
+
+    /**
+     * kuilt's `Overloaded`, the host's spent nonces full, means back off, not no: a 503 with a
+     * `Retry-After` of the nonces' lifetime, by when every spent one has run out. It is no refusal
+     * on its own either: a key in `?k=` still comes on.
+     */
+    @Test
+    fun aHostWhoseSpentNoncesAreFullSaysBackOffWith503() = gated(nonces = { ProofNonces.create(ttl = TTL, capacity = 1) }) { rig ->
+        val path = BoardRelay.PATH
+        val probe = "$path/$PROBE"
+        val device = deviceWithPass()
+        val paired = secrets.key().also(rig.keys::add)
+        val first = rig.probe(path, query(path, rig.proofQuery(device, probe))).first
+        val busy = rig.probed(path, query(path, rig.proofQuery(device, probe)))
+        val withKey = rig.probe(path, query(path, "${rig.proofQuery(device, probe)}&k=${paired.value}"))
+        assertAll(
+            { assertEquals(HttpStatusCode.OK, first, "rig: the one proof the host can hold fills its spent nonces") },
+            { assertEquals(HttpStatusCode.ServiceUnavailable, busy.status) },
+            { assertEquals("This host is checking too many devices' proofs to check another now: dial again later.", busy.bodyAsText()) },
+            { assertEquals("90", busy.headers[HttpHeaders.RetryAfter], "the nonces' lifetime, in seconds") },
+            { assertEquals(HttpStatusCode.OK to "Token", withKey, "a key still comes on past a busy proof") },
         )
     }
 
@@ -319,6 +446,23 @@ class KeyedGateTest {
         false
     }
 
+    /**
+     * The nonces' time [source] and the wall clock beside it, which [advance] moves together:
+     * moved apart, the nonces would start afresh, and every nonce would be unknown, not run out.
+     */
+    private class SteppedTime : Clock {
+        val source = TestTimeSource()
+        private val start = Clock.System.now()
+        private var moved = Duration.ZERO
+
+        override fun now(): Instant = start + moved
+
+        fun advance(by: Duration) {
+            source += by
+            moved += by
+        }
+    }
+
     private companion object {
         const val TEST_PEER = "X-Bee-Test-Peer"
         const val PROBE = "gate-probe"
@@ -327,6 +471,9 @@ class KeyedGateTest {
         const val PORT = 8233
         const val PUBLIC = "board.example"
         const val ISSUED = 1_700_000_000_000L
+
+        /** How long the host's nonces stay good, where a test sets it. */
+        val TTL = 90.seconds
 
         val BOARD_ID = BoardId.mint()
         val OWNER = DeviceKey("the-owner-key-from-BEE_OWNER_KEY")
