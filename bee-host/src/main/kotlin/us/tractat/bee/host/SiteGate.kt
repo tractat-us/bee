@@ -72,11 +72,10 @@ class SiteRule(names: Set<String>, private val publicUrls: Set<PublicUrl> = empt
      * arriving at [arrival], isn't from the host's site; null if it is.
      */
     fun refusal(path: String, headers: Headers, arrival: Arrival): String? {
-        val host = headers[HttpHeaders.Host]
         val origin = headers[HttpHeaders.Origin]
-        val ownOrigin = host?.let(::authority)?.let { originFor(it, arrival) }
+        val ownOrigin = ownOrigin(headers, arrival)
         return when {
-            ownOrigin == null -> "This host doesn't go by \"$host\"."
+            ownOrigin == null -> "This host doesn't go by \"${headers[HttpHeaders.Host]}\"."
             origin != null && origin.lowercase() != ownOrigin -> "Only the board's own page may call this host, not one from $origin."
             headers[SEC_PURPOSE] != null -> "This host doesn't answer a prefetch or a prerender."
             path in PAGE_PATHS -> "Another site may only link to the board's page, not load it.".takeIf { fromAnotherSite(headers) && !topLevelNavigation(headers) }
@@ -84,6 +83,14 @@ class SiteRule(names: Set<String>, private val publicUrls: Set<PublicUrl> = empt
             else -> null
         }
     }
+
+    /**
+     * The origin of the host's own page, for a call whose `Host` is in [headers] and that arrived at
+     * [arrival]: a [PublicUrl]'s origin, or `http://` and the name the call used. Null when the host
+     * doesn't go by that name there. It is only ever one of the names this rule was given, or the
+     * address the call arrived at, so a relaying server can't choose it.
+     */
+    fun ownOrigin(headers: Headers, arrival: Arrival): String? = headers[HttpHeaders.Host]?.let(::authority)?.let { originFor(it, arrival) }
 
     private fun fromAnotherSite(headers: Headers): Boolean =
         headers[FETCH_SITE].let { it.equals("cross-site", ignoreCase = true) || it.equals("same-site", ignoreCase = true) }

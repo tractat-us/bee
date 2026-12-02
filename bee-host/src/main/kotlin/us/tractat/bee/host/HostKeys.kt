@@ -1,7 +1,6 @@
 package us.tractat.bee.host
 
 import io.github.oshai.kotlinlogging.KotlinLogging
-import us.tractat.bee.mcp.PresentedKey
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
@@ -80,6 +79,15 @@ enum class JoinLink {
     Off,
 }
 
+/** Which kind of bearer key a call showed, of those the host admits ([HostKeys.bearerOf]). */
+enum class Bearer {
+    /** The join link's key, which everyone holding the link shares. */
+    JoinLink,
+
+    /** Any other: a paired device's key, the hosted owner key, or the host's own bridges' key. */
+    Token,
+}
+
 /**
  * Every key that admits a device to this host: the join link's, and one per paired device
  * (spec §5.7, bee#106). Invariant: **a key admits only once its hash is saved**, so a key the host
@@ -124,24 +132,25 @@ class HostKeys private constructor(private val store: KeyStore, kept: StoredKeys
         devices = next
     }
 
-    /**
-     * Whether [presented] is one of these keys. Its hash is compared with every key's, in constant
-     * time, so the answer takes as long whichever key matches, or none.
-     */
-    fun admits(presented: String?): Boolean {
-        if (presented.isNullOrEmpty()) return false
-        val hash = KeyHash.of(presented).value.encodeToByteArray()
-        return (devices + standing).fold(false) { matched, held -> MessageDigest.isEqual(hash, held.value.encodeToByteArray()) or matched }
-    }
+    /** Whether [presented] is one of these keys, in constant time ([bearerOf]). */
+    fun admits(presented: String?): Boolean = bearerOf(presented) != null
 
     /**
-     * Which key [presented] is: none, the join link's (compared in constant time), or another. The
-     * gate has already admitted the call, so off loopback another key is a paired device's own.
+     * Which admitted key [presented] is: the join link's, where the link admits ([JoinLink.Admits]),
+     * any other a [Bearer.Token], or null when it is none of these keys. Its hash is compared with
+     * every key's, and with the join key's, in constant time, so the answer takes as long whichever
+     * key matches, or none.
      */
-    fun kindOf(presented: String?): PresentedKey = when {
-        presented.isNullOrEmpty() -> PresentedKey.None
-        MessageDigest.isEqual(KeyHash.of(presented).value.encodeToByteArray(), joinHash.value.encodeToByteArray()) -> PresentedKey.Join
-        else -> PresentedKey.Device
+    fun bearerOf(presented: String?): Bearer? {
+        if (presented.isNullOrEmpty()) return null
+        val hash = KeyHash.of(presented).value.encodeToByteArray()
+        val admitted = (devices + standing).fold(false) { matched, held -> MessageDigest.isEqual(hash, held.value.encodeToByteArray()) or matched }
+        val join = MessageDigest.isEqual(hash, joinHash.value.encodeToByteArray())
+        return when {
+            !admitted -> null
+            join -> Bearer.JoinLink
+            else -> Bearer.Token
+        }
     }
 
     companion object {

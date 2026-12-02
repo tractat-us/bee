@@ -26,6 +26,7 @@ import us.tractat.bee.core.PresenceEntry
 import us.tractat.kuilt.core.PeerId
 import us.tractat.kuilt.crdt.Patch
 import us.tractat.kuilt.crdt.ReplicaId
+import us.tractat.bee.mcp.Admitted
 import us.tractat.bee.mcp.Caller
 import us.tractat.bee.mcp.HttpBridges
 import us.tractat.bee.mcp.KeptIdentities
@@ -162,6 +163,8 @@ class BeeHost private constructor(
             val stores = HostStores.onDisk(config.dataDir)
             // The host's own key, which signs every pass, and its revocations, both kept across restarts (bee#290).
             val identity = HostIdentity.open(config.dataDir, config.keyReset, clock)
+            // How a device proves its key at the gate, over nonces fresh each boot (bee#284).
+            val proofs = DeviceProofs.open(identity, Clock.System)
             val secrets = SecureSecrets(SecureRandom())
             // The host's own bridges' key, fresh per boot and held in memory alone: on a public host
             // their loopback sockets need one like anyone's.
@@ -183,7 +186,7 @@ class BeeHost private constructor(
             // come back: the rest are retired at the first check, not held for the whole window. A
             // new link alone changes nothing here, since no session on the join link's key is kept.
             if (config.keyReset == KeyReset.ForgetDevices) kept.endWaits { it.caller != Caller.Loopback }
-            val bridges = HttpBridges(scope, clock, SecureRandom().asKotlinRandom(), kept, keys::kindOf, bridgeKey.value, config.mcpIdleAfter, maxSessions = config.mcpMaxSessions)
+            val bridges = HttpBridges(scope, clock, SecureRandom().asKotlinRandom(), kept, { call -> Admitted.of(call) }, bridgeKey.value, config.mcpIdleAfter, maxSessions = config.mcpMaxSessions)
             val roster = CompletableDeferred<LivePresence>()
             val admitters = when (config.reach) {
                 // Nothing waits on a hosted board for someone who isn't there (Iain, 2026-11-08).
@@ -195,7 +198,7 @@ class BeeHost private constructor(
             val invitation = config.reach.invitation { Invites.boot(InviteFile(config.dataDir.resolve(InviteFile.NAME), clock), config.keyReset, clock, secrets, keys) }
             lateinit var endpoints: HostEndpoints
             val server = embeddedServer(Netty, port = config.port, host = config.bind) {
-                endpoints = mountEndpoints(stores.boardId, pairing, config.siteRule(), peers, ArrivalAddress.DIRECT, desk, invitation, identity)
+                endpoints = mountEndpoints(stores.boardId, pairing, config.siteRule(), peers, ArrivalAddress.DIRECT, desk, invitation, proofs)
                 bridges.mount(this)
             }
             server.start(wait = false)
