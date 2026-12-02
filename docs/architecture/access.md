@@ -19,12 +19,14 @@ seed. The kept HTTP sessions of [#159](https://github.com/tractat-us/bee/pull/15
     every invite too. Enforcer: `HostKeys`, whose constructor is private, so `boot` and `add` are
     the only ways a key gets in ([`HostKeys.kt`](../../bee-host/src/main/kotlin/us/tractat/bee/host/HostKeys.kt),
     `HostKeysTest`; `InvitesTest`'s `forgettingDevicesForgetsInvitesToo`).
-2.  **Every board, claims and MCP call passes the key gate before its handler runs.** It must come
-    from loopback on a local or LAN board, or hold a key the host admits in its `?k=`. On a hosted
-    board loopback grants nothing. Enforcer: `SocketGate`, installed by `mountEndpoints` on the
-    route nodes kuilt's own `webSocket(path)` made, whose unconfigured rule refuses every call
-    ([`SocketGate.kt`](../../bee-host/src/main/kotlin/us/tractat/bee/host/SocketGate.kt),
-    `LanKeyGateTest`).
+2.  **Every board, claims and MCP call passes the key gate before its handler runs.** It must
+    prove a key the host has given a good pass, hold a key the host admits in its `?k=`, or come
+    from loopback on a local or LAN board. On a hosted board loopback grants nothing. The gate's
+    verdict is an `Admitted`, and only the gate builds one. Enforcer: `SocketGate`, installed by
+    `mountEndpoints` on the route nodes kuilt's own `webSocket(path)` made, whose unconfigured rule
+    refuses every call ([`SocketGate.kt`](../../bee-host/src/main/kotlin/us/tractat/bee/host/SocketGate.kt),
+    `LanKeyGateTest`, `KeyedGateTest`); `AdmittedBuildersTest` reads every production class for
+    another builder.
 3.  **Any admitted person may admit a device, and only a person (Iain, [#145](https://github.com/tractat-us/bee/issues/145)
     and spec [§5.7](../superpowers/specs/2026-11-06-bee-design.md#57-letting-a-second-screen-in-iain)).**
     By code, the person check reads the kind a record declares, so it stops a well-behaved agent
@@ -81,6 +83,26 @@ seed. The kept HTTP sessions of [#159](https://github.com/tractat-us/bee/pull/15
   paired key is (`HostKeys.add`). Its limits are [`product.md`](product.md) invariant 3.
 - **A code, while someone is there to admit it.** As on a LAN board, but a device asking while
   nobody who can admit it is attached is refused at once ([`product.md`](product.md) invariant 2).
+
+**On either board, a device may instead prove a key the host gave a pass**, on kuilt's device
+proof (tractat-us/kuilt#3749). It fetches a nonce from `/kuilt-nonce`, which needs no key, and
+dials with a `kuilt/device-proof` over it and its pass in the query. The gate spends the nonce and
+lets the call on as `Keyed` when `GrantTrust` over the host's own key and revocations finds the
+pass `Valid` ([`DeviceProofs.kt`](../../bee-host/src/main/kotlin/us/tractat/bee/host/DeviceProofs.kt)).
+Only an `AnyRoomOfIssuer` pass covers the gate: a claims room's `ThisRoom` pass doesn't. Each call
+gets its own kuilt `DeviceProofGate`, made out to the origin the site gate found for it, since the
+host learns its port and LAN address only per call. Nothing issues such a pass yet: pages redeem
+and trade for one in [#285](https://github.com/tractat-us/bee/issues/285) and
+[#286](https://github.com/tractat-us/bee/issues/286).
+
+**The gate's verdict is an `Admitted`, one of four**, which it puts on every call it lets through
+([`Admitted.kt`](../../bee-mcp/src/main/kotlin/us/tractat/bee/mcp/Admitted.kt)). It takes the first
+that fits: `Keyed`, then a key in `?k=` (`JoinLink` for the join link's, `Token` for any other: a
+paired device's, the owner key or the host's `bridgeKey`, on every path), then `Local`. A key
+decides before loopback does, so the join link's key on the host's own machine is still
+`JoinLink`. A proof that fails isn't refused on its own: the call may still come on another way.
+`HttpBridges.resumable` matches the verdict exhaustively; a `Keyed` session doesn't resume, since
+it shows no `?k=` to keep it under.
 
 **The way off is a restart.** `--forget-devices` cuts off every key at once, the join link's
 included, and forgets every invite. It also moves the host's own key, `identity/`, aside, so
@@ -166,10 +188,11 @@ gate's verdict is a sealed `Admitted`, built only by the gate:
   `Valid`.
 
 A browser can't set a header on a WebSocket upgrade, so a proof rides in the query. The client
-fetches a nonce, signs it with `signApp("bee/socket", nonce ‖ board ‖ path)`, and dials with its
-`DidKey`, the nonce, the signature and its pass. The host spends each nonce once, within a minute.
-Until kuilt ships this (tractat-us/kuilt#3749), bee builds it over `signApp` and `verifyApp`, behind a comment
-naming the kuilt issue.
+fetches a nonce, signs kuilt's `kuilt/device-proof` statement over it, its origin and its path,
+and dials with the proof and its pass. The host spends each nonce once, within a minute. Landed
+in [#284](https://github.com/tractat-us/bee/issues/284) on kuilt's own proof
+(tractat-us/kuilt#3749), not over `signApp`, which refuses every `kuilt` context: see
+§ Current design.
 
 **The claims room.** A device back on a good `AnyRoomOfIssuer` pass is let in by kuilt without
 the policy. A newcomer there (a loopback page, a device the join link let in, a bridge on a token)
@@ -228,9 +251,10 @@ doesn't know, so one written into `keys` would stop an older host from booting.
   `AnyRoomOfIssuer` pass. Test: a loopback newcomer's pass is refused on a second connection.
 - `HttpBridges.resumable` takes the gate's `Admitted` and its `when` is exhaustive, so a new way
   on can't resume until someone says whether it may. `JoinLink` returns false. `Admitted` lives in
-  bee-mcp beside `PresentedKey`, since bee-host depends on bee-mcp. Kotlin can't stop another
-  file building one, so [#284](https://github.com/tractat-us/bee/issues/284) adds a guard test
-  that only `SocketGate` does.
+  bee-mcp, where it replaced `PresentedKey`, since bee-host depends on bee-mcp. Kotlin can't stop
+  another file building one, so `AdmittedBuildersTest` reads the bytecode of every module that
+  can see it and finds only `SocketGate.kt` building one (landed in
+  [#284](https://github.com/tractat-us/bee/issues/284)).
 - A Claude token never reaches the board: `ClaudeToken` lives in bee-host, as bee's bearer
   `DeviceKey` does (invariant 4), and `KeptIdentities` keys on its hash.
 
