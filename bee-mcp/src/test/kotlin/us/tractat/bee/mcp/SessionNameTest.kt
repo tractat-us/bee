@@ -1,5 +1,7 @@
 package us.tractat.bee.mcp
 
+import kotlinx.coroutines.test.runTest
+import us.tractat.kuilt.identity.DeviceKey
 import us.tractat.kuilt.test.assertAll
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -29,14 +31,18 @@ class SessionNameTest {
 
     /** No name, or the page's placeholder, is nobody's, whichever tool presents it. */
     @Test
-    fun onlyAChosenNameOnADevicesKeyResumes() = assertAll(
-        { assertTrue(HttpBridges.resumable("sam", PresentedKey.Device)) },
-        { assertTrue(HttpBridges.resumable("sam", PresentedKey.None)) },
-        { assertFalse(HttpBridges.resumable("sam", PresentedKey.Join), "the join link's key is everyone's") },
-        { assertFalse(HttpBridges.resumable(null, PresentedKey.Device), "no name") },
-        { assertFalse(HttpBridges.resumable(" ", PresentedKey.Device), "a blank name") },
-        { assertFalse(HttpBridges.resumable(HttpBridges.PLACEHOLDER_NAME, PresentedKey.Device), "the page's placeholder") },
-    )
+    fun onlyAChosenNameOnATokenOrOnLoopbackResumes() = runTest {
+        val keyed = Admitted.Keyed(DeviceKey.generate().id)
+        assertAll(
+            { assertTrue(HttpBridges.resumable("sam", Admitted.Token())) },
+            { assertTrue(HttpBridges.resumable("sam", Admitted.Local())) },
+            { assertFalse(HttpBridges.resumable("sam", Admitted.JoinLink()), "the join link's key is everyone's") },
+            { assertFalse(HttpBridges.resumable("sam", keyed), "a keyed call shows no key its session could be kept under") },
+            { assertFalse(HttpBridges.resumable(null, Admitted.Token()), "no name") },
+            { assertFalse(HttpBridges.resumable(" ", Admitted.Token()), "a blank name") },
+            { assertFalse(HttpBridges.resumable(HttpBridges.PLACEHOLDER_NAME, Admitted.Token()), "the page's placeholder") },
+        )
+    }
 
     @Test
     fun theClientsNameIsReadFromInitialize() = assertAll(

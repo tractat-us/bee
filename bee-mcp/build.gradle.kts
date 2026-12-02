@@ -28,6 +28,7 @@ dependencies {
     implementation(project(":bee-core"))
     implementation(project(":bee-a2ui"))
     implementation(libs.kuilt.websocket)
+    implementation(libs.kuilt.identity)
     implementation(libs.kuilt.gossip)
     implementation(libs.kuilt.liveness)
     implementation(libs.mcp.kotlin.sdk.server)
