@@ -15,6 +15,7 @@ import us.tractat.kuilt.websocket.KtorDeviceProof
 import us.tractat.kuilt.websocket.deviceProof
 import kotlin.io.encoding.Base64
 import kotlin.time.Clock
+import kotlin.time.Duration
 
 /**
  * How the host checks a device's proof that it holds its key (`docs/architecture/access.md`
@@ -43,6 +44,12 @@ class DeviceProofs(val identity: HostIdentity, private val nonces: ProofNonces, 
      * carries none. A [DeviceProofVerdict.Proven] verdict has spent its nonce.
      */
     internal suspend fun verdict(call: ApplicationCall, origin: String): DeviceProofVerdict? = call.deviceProof(gateAt(origin), clock)
+
+    /**
+     * How long a device turned away as [DeviceProofVerdict.Overloaded] waits before it dials again:
+     * the nonces' lifetime, after which every nonce spent by now has run out and left its room.
+     */
+    internal val backOff: Duration get() = nonces.ttl
 
     /**
      * Serves a fresh nonce at [KtorDeviceProof.NONCE_PATH], as kuilt's `deviceProofNonce` does:
