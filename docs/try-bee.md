@@ -104,7 +104,9 @@ itself, with its cards still its own.
     That suits a dashboard (next section); leave it out if you run many sessions at once.
 
 The board is a folder, `~/.bee/host`. Stop it with `bee-up --stop`; `bee-up` brings it back,
-with the same link, and everyone on it reconnects by themselves.
+with the same link, and everyone on it reconnects by themselves. To upgrade, stop it first, run
+`brew upgrade tractat-us/tap/bee`, then `bee-up` again: a running board keeps running the old
+version.
 
 ## Use it every day: one board for all your sessions
 
@@ -140,7 +142,11 @@ Network → Firewall → Options and allow `java` incoming connections.
 
 **The link has a name like `mylaptop.local` in it.** Use the one with numbers,
 `http://192.168.…:8233/?k=…`. Some networks don't pass `.local` names between laptops.
-`bee-up` prints both, and copies the numeric one.
+
+**`bee-up` printed several links with numbers.** It prints one for each network your laptop is
+on, and copies the first. A VPN or Docker adds networks the other laptops can't reach. Send the
+link for the network you share with them: `ipconfig getifaddr en0` prints your Wi-Fi address on
+most Macs.
 
 **The page says it's offline and stays that way.** Reload it.
 

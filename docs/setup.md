@@ -66,6 +66,16 @@ What else to know:
   directory is a fresh board. `BEE_HOME` moves everything `bee-up` keeps, the board included, so
   `BEE_HOME=$(mktemp -d) bin/bee-up --port 8300` is a scratch board that shares nothing with your
   own.
+- **Upgrade with the host stopped.** A running host keeps running the version that started it,
+  so stop it first, upgrade, and start it again. The board, its link and every paired device
+  survive:
+
+    ```sh
+    bee-up --stop
+    brew upgrade tractat-us/tap/bee
+    bee-up --name <you>
+    ```
+
 - **One host per data dir.** A second host started on a directory another host holds stops at
   once: `Another bee host (pid N) is using the data dir <dir>.`
 - **Rebuilding is safe while the board is up.** From a checkout, `bin/bee-up` runs the host from
@@ -344,7 +354,8 @@ The join link carries a key (`?k=…`), so a device that opens it skips the code
 the key out of the address bar as it loads. Anyone holding the link gets in, across host restarts,
 until you make a new link, so share it only with people you'd admit anyway.
 
-<!-- TODO(feat/invite-qr, #129): once it merges, say that the owner's page shows the join link as a QR code to scan. -->
+To skip the code on a phone, press **Invite** on your own board and scan the QR code it shows.
+The code is the join link, so show it only to the people you mean to invite.
 
 ### Cutting a device off
 
@@ -383,8 +394,8 @@ What to expect:
 - **A device on the network keeps no copy of the board.** A plain-HTTP page can't take the browser
   lock that guards the board's local copy, so it relies on the host for everything
   ([#39](https://github.com/tractat-us/bee/pull/39)).
-
-<!-- TODO(fix/board-touch, #128): once it merges, say that on a phone you tap a Board card to move it. -->
+- **On a phone, tap a Board card to move it**, then choose **Move to …**. Dragging works with a
+  mouse.
 
 ## An agent with nothing installed
 
