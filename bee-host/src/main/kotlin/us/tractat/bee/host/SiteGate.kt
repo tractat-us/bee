@@ -9,6 +9,7 @@ import io.ktor.server.application.createApplicationPlugin
 import io.ktor.server.application.install
 import io.ktor.server.request.path
 import io.ktor.server.response.respond
+import io.ktor.util.AttributeKey
 import java.net.InetAddress
 
 /** The host's own end of a call's connection: the address and port the dialler reached. */
@@ -71,19 +72,29 @@ class SiteRule(names: Set<String>, private val publicUrls: Set<PublicUrl> = empt
      * Why a call to [path] (as sent, before any decoding, without its query), with [headers] and
      * arriving at [arrival], isn't from the host's site; null if it is.
      */
-    fun refusal(path: String, headers: Headers, arrival: Arrival): String? {
-        val host = headers[HttpHeaders.Host]
+    fun refusal(path: String, headers: Headers, arrival: Arrival): String? = (answer(path, headers, arrival) as? SiteAnswer.Refused)?.reason
+
+    /** Whether a call to [path] with [headers], arriving at [arrival], is from the host's site, and if so at what [ownOrigin]. */
+    fun answer(path: String, headers: Headers, arrival: Arrival): SiteAnswer {
+        val ownOrigin = ownOrigin(headers, arrival) ?: return SiteAnswer.Refused("This host doesn't go by \"${headers[HttpHeaders.Host]}\".")
         val origin = headers[HttpHeaders.Origin]
-        val ownOrigin = host?.let(::authority)?.let { originFor(it, arrival) }
-        return when {
-            ownOrigin == null -> "This host doesn't go by \"$host\"."
+        val refusal = when {
             origin != null && origin.lowercase() != ownOrigin -> "Only the board's own page may call this host, not one from $origin."
             headers[SEC_PURPOSE] != null -> "This host doesn't answer a prefetch or a prerender."
             path in PAGE_PATHS -> "Another site may only link to the board's page, not load it.".takeIf { fromAnotherSite(headers) && !topLevelNavigation(headers) }
             !fromOwnOriginOrUnmarked(headers) -> "Only the board's own page may call this; another site may only link to the page."
             else -> null
         }
+        return refusal?.let(SiteAnswer::Refused) ?: SiteAnswer.Own(ownOrigin)
     }
+
+    /**
+     * The origin of the host's own page, for a call whose `Host` is in [headers] and that arrived at
+     * [arrival]: a [PublicUrl]'s origin, or `http://` and the name the call used. Null when the host
+     * doesn't go by that name there. It is only ever one of the names this rule was given, or the
+     * address the call arrived at, so a relaying server can't choose it.
+     */
+    private fun ownOrigin(headers: Headers, arrival: Arrival): String? = headers[HttpHeaders.Host]?.let(::authority)?.let { originFor(it, arrival) }
 
     private fun fromAnotherSite(headers: Headers): Boolean =
         headers[FETCH_SITE].let { it.equals("cross-site", ignoreCase = true) || it.equals("same-site", ignoreCase = true) }
@@ -159,8 +170,29 @@ class SiteRule(names: Set<String>, private val publicUrls: Set<PublicUrl> = empt
     }
 }
 
+/** [SiteRule.answer]: a call from the host's own site, at [Own.origin], or one [Refused] for [Refused.reason]. */
+sealed interface SiteAnswer {
+    /** From the host's own site, whose page's origin, for this call, is [origin]. */
+    data class Own(val origin: String) : SiteAnswer
+
+    data class Refused(val reason: String) : SiteAnswer
+}
+
+/** Where [installSiteGate] puts the host's own origin on each call it lets through ([ownOriginOf]). */
+private val OWN_ORIGIN: AttributeKey<String> = AttributeKey("BeeOwnOrigin")
+
 /**
- * Refuses, with a 403 before any route runs, every call [rule] says isn't from the host's own site.
+ * The host's own origin for [call], as the site gate found it ([SiteRule.answer]): only ever a name
+ * the host goes by, so a relaying server can't choose it. Throws when no site gate let [call]
+ * through, so wiring that drops [installSiteGate] fails loudly instead of skipping what needs it.
+ */
+internal fun ownOriginOf(call: ApplicationCall): String =
+    checkNotNull(call.attributes.getOrNull(OWN_ORIGIN)) { "No site gate let ${call.request.path()} through: installSiteGate must run on every call." }
+
+/**
+ * Refuses, with a 403 before any route runs, every call [rule] says isn't from the host's own site,
+ * and puts the call's own origin on every call it lets through ([ownOriginOf]). Ktor still routes a
+ * call refused here, so a route's own plugin must skip a call already answered.
  * Installed on the application, not on chosen routes, so a route added later, anywhere, is behind
  * it too: the board and claims sockets, `/pair`, `/board-id` and the page alike. A browser marks a
  * call from another site by its `Origin` or its Fetch Metadata, so no page on another site reaches
@@ -174,8 +206,10 @@ fun Application.installSiteGate(rule: SiteRule, arrivals: ArrivalAddress) {
     install(
         createApplicationPlugin("BeeSiteGate") {
             onCall { call ->
-                val refusal = rule.refusal(call.request.path(), call.request.headers, arrivals.of(call))
-                if (refusal != null) call.respond(HttpStatusCode.Forbidden, refusal)
+                when (val answer = rule.answer(call.request.path(), call.request.headers, arrivals.of(call))) {
+                    is SiteAnswer.Own -> call.attributes.put(OWN_ORIGIN, answer.origin)
+                    is SiteAnswer.Refused -> call.respond(HttpStatusCode.Forbidden, answer.reason)
+                }
             }
         },
     )

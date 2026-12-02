@@ -253,6 +253,9 @@ class Pairing(
     /** Whether [presented] is a key this host minted and still holds, in constant time ([HostKeys.admits]). */
     fun admits(presented: String?): Boolean = keys.admits(presented)
 
+    /** Which of this host's keys [presented] is, if any, in constant time ([HostKeys.bearerOf]). */
+    fun bearerOf(presented: String?): Bearer? = keys.bearerOf(presented)
+
     companion object {
         /** How long a code works (§5.7). */
         val TTL: Duration = 2.minutes

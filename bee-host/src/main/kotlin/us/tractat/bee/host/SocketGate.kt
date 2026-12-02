@@ -7,6 +7,7 @@ import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.createRouteScopedPlugin
 import io.ktor.server.application.install
+import io.ktor.server.application.isHandled
 import io.ktor.server.http.content.staticResources
 import io.ktor.server.response.header
 import io.ktor.server.response.respond
@@ -21,9 +22,13 @@ import us.tractat.bee.core.BoardId
 import us.tractat.bee.core.MAX_FRAME_BYTES
 import us.tractat.bee.core.PairingWire
 import us.tractat.kuilt.core.Pattern
+import us.tractat.bee.mcp.Admitted
+import us.tractat.kuilt.identity.DeviceProofVerdict
+import us.tractat.kuilt.identity.GrantVerdict
 import us.tractat.kuilt.identity.RevocationList
 import us.tractat.kuilt.session.admit.HostAdmission
 import us.tractat.kuilt.websocket.KtorConnectionSource
+import us.tractat.kuilt.websocket.KtorDeviceProof
 import us.tractat.kuilt.websocket.KtorRoomHost
 import us.tractat.kuilt.websocket.KtorServerLoom
 import java.net.InetAddress
@@ -142,15 +147,15 @@ internal fun claimsAdmission(revocations: RevocationList): HostAdmission = HostA
  * Mounts every route the host serves (spec §5.4, §5.7):
  *
  * - the board relay at [BoardRelay.PATH] and the claims voter at [BeeHost.CLAIMS_PATH], **behind
- *   the socket gate**. A socket must name [board] in its `?board=` ([BoardId], bee#46), and come
- *   from a [Caller.local] caller or hold a key [Pairing] minted in its `?k=`. Anything else gets a 403
- *   before the WebSocket upgrade, so it never reaches the hub or the voter, and a replica of
- *   another board never pushes its state.
+ *   the socket gate**. A socket must name [board] in its `?board=` ([BoardId], bee#46), and come in
+ *   one of the four ways on ([admission]). Anything else gets a 403 before the WebSocket upgrade, so
+ *   it never reaches the hub or the voter, and a replica of another board never pushes its state.
  * - MCP over Streamable HTTP at [BeeHost.MCP_PATH] (served by [us.tractat.bee.mcp.HttpBridges]),
- *   behind the key half of the same gate: from a local caller, or with a key [Pairing] minted in its
- *   `?k=`. It names no board, since the bridge the host runs for it dials the board itself.
+ *   behind the key half of the same gate. It names no board, since the bridge the host runs for it
+ *   dials the board itself.
  * - the board's id at [BoardId.PATH], the pairing channel at [PairingWire.PATH] and its poll at
- *   [PairingWire.POLL_PATH], and the page at `/`, open to all: they are what a keyless device needs, and none carries board state, presence
+ *   [PairingWire.POLL_PATH], a device proof's nonce at [KtorDeviceProof.NONCE_PATH], and the page at
+ *   `/`, open to all: they are what a keyless device needs, and none carries board state, presence
  *   or claims. The page's files, and only they, carry [BeeHost.PAGE_CSP].
  * - the join link at [us.tractat.bee.core.InviteLinks.PATH], to a local caller alone, and only
  *   when [invitation] is open ([inviteEndpoint]).
@@ -168,8 +173,8 @@ internal fun claimsAdmission(revocations: RevocationList): HostAdmission = HostA
  * @param arrivals where each call arrived; production passes [ArrivalAddress.DIRECT]
  * @param desk serves the pairing channel, over [pairing]
  * @param invitation whether the host has a join link to give its owner's page
- * @param identity the host's own key, which signs the passes the claims room hands out, and the
- *   revocations that room checks a pass against
+ * @param proofs the host's own key, which signs the passes the claims room hands out and is the one
+ *   issuer the gate trusts, its revocations, and the nonces a device proves its key over
  */
 @Suppress("LongParameterList")
 fun Application.mountEndpoints(
@@ -180,25 +185,24 @@ fun Application.mountEndpoints(
     arrivals: ArrivalAddress,
     desk: PairingDesk,
     invitation: Invitation,
-    identity: HostIdentity,
+    proofs: DeviceProofs,
 ): HostEndpoints {
     installSiteGate(site, arrivals)
     installBoundedWebSockets()
     val relay = KtorConnectionSource(this, BoardRelay.PATH)
+    val identity = proofs.identity
     val claims = KtorRoomHost(this, BeeHost.CLAIMS_PATH, BeeHost.CLAIMS_SERVER, Pattern(BeeHost.CLAIMS_SESSION), identity.keys, claimsAdmission(identity.revocations))
-    val keyRefusal = { call: ApplicationCall ->
-        val keyed = peers.of(call).local || pairing.admits(call.request.queryParameters[PairingWire.KEY_PARAM])
-        "This device needs a key: open the page to pair it.".takeUnless { keyed }
-    }
-    val refusal = { call: ApplicationCall ->
-        if (call.request.queryParameters[BoardId.PARAM] != board.value) "This socket names another board, or none: reload the page." else keyRefusal(call)
+    val admit: suspend (ApplicationCall) -> GateAnswer = { call -> admission(call, peers.of(call), pairing, proofs) }
+    val onBoard: suspend (ApplicationCall) -> GateAnswer = { call ->
+        if (call.request.queryParameters[BoardId.PARAM] != board.value) GateAnswer.Refuse("This socket names another board, or none: reload the page.") else admit(call)
     }
     routing {
         for (gated in listOf(BoardRelay.PATH, BeeHost.CLAIMS_PATH)) {
-            route(gated) { install(SocketGate) { this.refusal = refusal } }
+            route(gated) { install(SocketGate) { this.answer = onBoard } }
         }
         // MCP over HTTP names no board: the host's own bridge for it does, on its loopback sockets.
-        route(BeeHost.MCP_PATH) { install(SocketGate) { this.refusal = keyRefusal } }
+        route(BeeHost.MCP_PATH) { install(SocketGate) { this.answer = admit } }
+        proofs.serveNonces(this)
         // A page asks before it reads its copy, so this must never come from a cache.
         get(BoardId.PATH) {
             call.response.header(HttpHeaders.CacheControl, "no-store")
@@ -227,17 +231,72 @@ private fun Application.installBoundedWebSockets() {
 }
 
 /**
- * [SocketGate]'s rule: why a call may not open its socket, or null if it may. The default refuses
- * every call, so a gate installed unconfigured fails closed.
+ * The gate's answer to a call: [Let] it through as [Let.admitted], or [Refuse] it for [Refuse.reason].
  */
-class SocketGateConfig {
-    var refusal: (ApplicationCall) -> String? = { "This socket's gate isn't configured." }
+internal sealed interface GateAnswer {
+    class Let(val admitted: Admitted) : GateAnswer
+
+    class Refuse(val reason: String) : GateAnswer
 }
 
-/** Refuses, with a 403, every call [SocketGateConfig.refusal] names a reason for, before the route's handler runs. */
+/**
+ * How [call] may come on, if at all (`docs/architecture/access.md` § The gate, bee#284): the first
+ * of the four ways on it shows.
+ *
+ * 1. [Admitted.Keyed]: it proved a key over a nonce of this host's, made out to its [origin], and
+ *    showed a pass on that key that the host signed and hasn't revoked. A proof that fails, or a
+ *    good one with no good pass, isn't refused here: a newcomer may still come on another way.
+ * 2. [Admitted.JoinLink] or [Admitted.Token]: it holds a key the host admits in its `?k=`. A key
+ *    decides before loopback does, so the join link's key on this machine is still the join link's,
+ *    and its session never resumes (`HttpBridges.resumable`).
+ * 3. [Admitted.Local]: it came from [Caller.local], which is never so on a hosted board.
+ *
+ * **This file is the only place an [Admitted] is built** (`AdmittedBuildersTest`).
+ *
+ * A proof is checked as made out to the call's own origin, which the site gate found
+ * ([ownOriginOf]); a call that gate didn't let through throws here rather than skip the proof.
+ */
+private suspend fun admission(call: ApplicationCall, caller: Caller, pairing: Pairing, proofs: DeviceProofs): GateAnswer {
+    val proof = proofs.verdict(call, ownOriginOf(call))
+    if (proof is DeviceProofVerdict.Proven && proof.pass == GrantVerdict.Valid) return GateAnswer.Let(Admitted.Keyed(proof.key))
+    return when (pairing.bearerOf(call.request.queryParameters[PairingWire.KEY_PARAM])) {
+        Bearer.JoinLink -> GateAnswer.Let(Admitted.JoinLink())
+        Bearer.Token -> GateAnswer.Let(Admitted.Token())
+        null -> if (caller.local) GateAnswer.Let(Admitted.Local()) else GateAnswer.Refuse(refusalFor(proof))
+    }
+}
+
+/** What a call that came no way on is told, by what its proof, if any, came to. */
+private fun refusalFor(proof: DeviceProofVerdict?): String = when (proof) {
+    null -> "This device needs a key: open the page to pair it."
+    is DeviceProofVerdict.Proven -> "This device's key has no pass here: open the page to pair it."
+    DeviceProofVerdict.UnknownNonce, DeviceProofVerdict.ExpiredNonce, DeviceProofVerdict.Replayed ->
+        "This device's proof is stale ($proof): fetch a fresh nonce and dial again."
+    DeviceProofVerdict.Malformed, DeviceProofVerdict.WrongAudience, DeviceProofVerdict.BadSignature, DeviceProofVerdict.Overloaded ->
+        "This device's proof was refused ($proof)."
+}
+
+/**
+ * [SocketGate]'s rule: how a call may open its socket. The default refuses every call, so a gate
+ * installed unconfigured fails closed.
+ */
+internal class SocketGateConfig {
+    var answer: suspend (ApplicationCall) -> GateAnswer = { GateAnswer.Refuse("This socket's gate isn't configured.") }
+}
+
+/**
+ * Refuses, with a 403, every call [SocketGateConfig.answer] refuses, before the route's handler
+ * runs, and puts the [Admitted] verdict on every call it lets through, for the handler to read
+ * ([Admitted.of]). A call already answered is left alone: Ktor still routes a call the site gate
+ * refused ([installSiteGate]), and it has no origin to check a proof against.
+ */
 private val SocketGate = createRouteScopedPlugin("BeeSocketGate", ::SocketGateConfig) {
-    val refusal = pluginConfig.refusal
+    val answer = pluginConfig.answer
     onCall { call ->
-        refusal(call)?.let { call.respond(HttpStatusCode.Forbidden, it) }
+        if (call.isHandled) return@onCall
+        when (val decided = answer(call)) {
+            is GateAnswer.Let -> call.attributes.put(Admitted.ATTRIBUTE, decided.admitted)
+            is GateAnswer.Refuse -> call.respond(HttpStatusCode.Forbidden, decided.reason)
+        }
     }
 }

@@ -71,7 +71,7 @@ private val logger = KotlinLogging.logger {}
  *
  * @param scope the host's scope: the idle check and every bridge's work run under it
  * @param kept the identities of the sessions the last host on this data dir had, and of these
- * @param keyKind which of the host's keys a call's `?k=` is, by the host's own reckoning
+ * @param admitted how the host's gate let a call through: production reads the gate's own verdict, [Admitted.of]
  * @param dialKey the key every bridge's sockets carry: one the host admits, held in its memory
  *   alone. On a host behind a proxy being on loopback grants nothing, so the bridges hold a key
  *   like any other peer; on loopback or a LAN it changes nothing.
@@ -85,7 +85,7 @@ class HttpBridges internal constructor(
     private val clock: () -> Instant,
     private val random: Random,
     private val kept: KeptIdentities,
-    private val keyKind: (String?) -> PresentedKey,
+    private val admitted: (ApplicationCall) -> Admitted,
     private val dialKey: String,
     private val idleAfter: Duration,
     private val checkEvery: Duration,
@@ -98,12 +98,12 @@ class HttpBridges internal constructor(
         clock: () -> Instant,
         random: Random,
         kept: KeptIdentities,
-        keyKind: (String?) -> PresentedKey,
+        admitted: (ApplicationCall) -> Admitted,
         dialKey: String,
         idleAfter: Duration = IDLE_AFTER,
         checkEvery: Duration = minOf(CHECK_EVERY, idleAfter / 4),
         maxSessions: Int = MAX_SESSIONS,
-    ) : this(scope, clock, random, kept, keyKind, dialKey, idleAfter, checkEvery, maxSessions, Server::close)
+    ) : this(scope, clock, random, kept, admitted, dialKey, idleAfter, checkEvery, maxSessions, Server::close)
 
     private val supervisor = SupervisorJob(scope.coroutineContext[Job])
     private val work = CoroutineScope(scope.coroutineContext + supervisor + Dispatchers.Default)
@@ -181,7 +181,7 @@ class HttpBridges internal constructor(
         val name = sessionNameFrom(person, AgentTool.of(call.attributes.getOrNull(CLIENT_NAME)))
         val key = call.request.queryParameters[KEY_PARAM]
         val caller = Caller.of(key)
-        val canResume = resumable(person, keyKind(key))
+        val canResume = resumable(person, admitted(call))
         val resumed = if (canResume) kept.pickUp(name, caller) else null
         // The call arrived on the host's own port: the bridge dials it on loopback, with the host's own key.
         val host = HostAddress.parse("ws://127.0.0.1:${call.request.local.localPort}/?${PairingWire.KEY_PARAM}=$dialKey")
@@ -442,14 +442,23 @@ class HttpBridges internal constructor(
         const val PLACEHOLDER_NAME: String = "you"
 
         /**
-         * Whether a session for a `?name=` of [raw], presenting [key], may come back as a kept
-         * identity (bee#126): only on a key that is one device's, or none (the host's own machine),
-         * and only under a name someone chose. Everyone holding the join link holds its key, and no
-         * name, or the page's [PLACEHOLDER_NAME], is anybody's, whichever tool presents it.
+         * Whether a session for a `?name=` of [raw], let in as [admitted], may come back as a kept
+         * identity (bee#126): only on a bearer key that isn't the join link's, or on none from the
+         * host's own machine, and only under a name someone chose. Everyone holding the join link
+         * holds its key, and no name, or the page's [PLACEHOLDER_NAME], is anybody's, whichever tool
+         * presents it.
+         *
+         * A [Admitted.Keyed] call doesn't resume: a session is kept under its `?k=`'s hash
+         * ([Caller]), and a keyed call shows none, so it would share a keyless machine's sessions.
+         * The `when` is exhaustive, so a new way on can't resume until someone says whether it may.
          */
-        fun resumable(raw: String?, key: PresentedKey): Boolean {
+        fun resumable(raw: String?, admitted: Admitted): Boolean {
             val person = personFrom(raw)
-            return key != PresentedKey.Join && person.isNotEmpty() && person != PLACEHOLDER_NAME
+            val byKey = when (admitted) {
+                is Admitted.Local, is Admitted.Token -> true
+                is Admitted.JoinLink, is Admitted.Keyed -> false
+            }
+            return byKey && person.isNotEmpty() && person != PLACEHOLDER_NAME
         }
 
         /** Whether [call] may open a session, so its body is an `initialize` worth reading for its client's name. */

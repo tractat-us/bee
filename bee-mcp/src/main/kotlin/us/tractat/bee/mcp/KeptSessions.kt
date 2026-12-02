@@ -48,18 +48,6 @@ value class Caller private constructor(val value: String) {
     }
 }
 
-/** Which of the host's keys an MCP call presented, as the host tells them apart (bee#126). */
-enum class PresentedKey {
-    /** None: the call came on the host's own machine, which needs no key. */
-    None,
-
-    /** The join link's key, which everyone holding the link shares. */
-    Join,
-
-    /** Any other key: off the laptop, one paired device's own. */
-    Device,
-}
-
 /**
  * A [session] as a host keeps it: waiting for its client since [waitingSince], or live when the
  * host saved it (null), so its wait starts at the next boot.

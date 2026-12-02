@@ -70,6 +70,8 @@ dependencies {
     testImplementation(libs.mcp.kotlin.sdk.client)
     // HostRestartTest reads what the host logs when saving the board fails.
     testImplementation(libs.logback)
+    // bee-companion sees bee-mcp's Admitted, so AdmittedBuildersTest reads its classes too.
+    testImplementation(project(":bee-companion"))
 
     webDistribution(project(path = ":bee-web", configuration = "webDistribution"))
 }
