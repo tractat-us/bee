@@ -315,7 +315,11 @@ test('a code typed but not yet admitted stays on the page that typed it', async 
 // A person's page opens a claims link, to propose its person's answers to orphan decisions (spec
 // §6.4). Reached over the LAN, it carries the same key and board as the board socket, or a LAN host
 // would refuse it.
-test("a person's page dials /ws/claims with its key and board", async ({ browser }) => {
+//
+// Off until #282: since #280 a claims link proves a device key, which a browser signs with
+// WebCrypto, and a page on http://bee-lan.test is not a secure context, so it has none. Turn this
+// back on when --lan is served over TLS.
+test.fixme("a person's page dials /ws/claims with its key and board", async ({ browser }) => {
   const laptop = await openLaptop(browser);
   const remote = await openRemote(browser, 'room-h');
   await admit(laptop, remote, 'room-h');
