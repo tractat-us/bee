@@ -21,7 +21,6 @@ import us.tractat.bee.core.BoardId
 import us.tractat.bee.core.MAX_FRAME_BYTES
 import us.tractat.bee.core.PairingWire
 import us.tractat.kuilt.core.Pattern
-import us.tractat.kuilt.identity.DeviceKeyStore
 import us.tractat.kuilt.identity.RevocationList
 import us.tractat.kuilt.session.admit.HostAdmission
 import us.tractat.kuilt.websocket.KtorConnectionSource
@@ -133,10 +132,11 @@ class HostEndpoints(val board: KtorConnectionSource, val claims: KtorRoomHost)
 /**
  * Who the claims room lets in: every socket that reaches it, on [BeePolicy]'s terms. The [SocketGate]
  * has already decided, before the upgrade, so kuilt's room admits each newcomer's key with no say of
- * its own, and revokes none. A newcomer's pass names its own connection's room, so it brings nobody
- * back over another connection.
+ * its own. A newcomer's pass names its own connection's room, so it brings nobody back over another
+ * connection. The room checks a pass shown to it against [revocations], the host's own
+ * ([HostIdentity.revocations]).
  */
-internal fun claimsAdmission(): HostAdmission = HostAdmission(BeePolicy(), RevocationList.inMemory())
+internal fun claimsAdmission(revocations: RevocationList): HostAdmission = HostAdmission(BeePolicy(), revocations)
 
 /**
  * Mounts every route the host serves (spec §5.4, §5.7):
@@ -168,7 +168,8 @@ internal fun claimsAdmission(): HostAdmission = HostAdmission(BeePolicy(), Revoc
  * @param arrivals where each call arrived; production passes [ArrivalAddress.DIRECT]
  * @param desk serves the pairing channel, over [pairing]
  * @param invitation whether the host has a join link to give its owner's page
- * @param deviceKeys the claims voter's own device key, which signs the passes its room hands out
+ * @param identity the host's own key, which signs the passes the claims room hands out, and the
+ *   revocations that room checks a pass against
  */
 @Suppress("LongParameterList")
 fun Application.mountEndpoints(
@@ -179,12 +180,12 @@ fun Application.mountEndpoints(
     arrivals: ArrivalAddress,
     desk: PairingDesk,
     invitation: Invitation,
-    deviceKeys: DeviceKeyStore,
+    identity: HostIdentity,
 ): HostEndpoints {
     installSiteGate(site, arrivals)
     installBoundedWebSockets()
     val relay = KtorConnectionSource(this, BoardRelay.PATH)
-    val claims = KtorRoomHost(this, BeeHost.CLAIMS_PATH, BeeHost.CLAIMS_SERVER, Pattern(BeeHost.CLAIMS_SESSION), deviceKeys, claimsAdmission())
+    val claims = KtorRoomHost(this, BeeHost.CLAIMS_PATH, BeeHost.CLAIMS_SERVER, Pattern(BeeHost.CLAIMS_SESSION), identity.keys, claimsAdmission(identity.revocations))
     val keyRefusal = { call: ApplicationCall ->
         val keyed = peers.of(call).local || pairing.admits(call.request.queryParameters[PairingWire.KEY_PARAM])
         "This device needs a key: open the page to pair it.".takeUnless { keyed }
