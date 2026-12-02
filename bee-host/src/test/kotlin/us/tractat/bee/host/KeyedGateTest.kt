@@ -124,7 +124,7 @@ class KeyedGateTest {
         val device = deviceWithPass()
         val keyed = "Keyed(${device.deviceKey().id.value})"
         val verdicts = GATED.associateWith { path -> rig.probe(path, query(path, rig.proofQuery(device, "$path/$PROBE"))) }
-        assertAll(GATED.map { path -> { assertEquals(HttpStatusCode.OK to keyed, verdicts.getValue(path), path) } })
+        assertAll(*GATED.map { path -> { assertEquals(HttpStatusCode.OK to keyed, verdicts.getValue(path), path) } }.toTypedArray())
     }
 
     /** The probes see the verdict; this sees the sockets themselves open on a proof, with no `?k=`. */
@@ -195,7 +195,7 @@ class KeyedGateTest {
             )
         }
         assertAll(
-            GATED.flatMap { path ->
+            *GATED.flatMap { path ->
                 val (token, joinLink, local, joinOnLoopback, keyless) = verdicts.getValue(path)
                 listOf(
                     { assertEquals(HttpStatusCode.OK to "Token", token, "$path: a paired device's key") },
@@ -204,7 +204,7 @@ class KeyedGateTest {
                     { assertEquals(HttpStatusCode.OK to "JoinLink", joinOnLoopback, "$path: the join link's key, on loopback") },
                     { assertEquals(HttpStatusCode.Forbidden, keyless.first, "$path: the LAN, no key") },
                 )
-            },
+            }.toTypedArray(),
         )
     }
 
@@ -220,7 +220,7 @@ class KeyedGateTest {
             )
         }
         assertAll(
-            GATED.flatMap { path ->
+            *GATED.flatMap { path ->
                 val (owner, keyed, join, loopback) = verdicts.getValue(path)
                 listOf(
                     { assertEquals(HttpStatusCode.OK to "Token", owner, "$path: the owner key") },
@@ -228,17 +228,18 @@ class KeyedGateTest {
                     { assertEquals(HttpStatusCode.Forbidden, join, "$path: the join link admits no one") },
                     { assertEquals(HttpStatusCode.Forbidden, loopback, "$path: loopback grants nothing") },
                 )
-            },
+            }.toTypedArray(),
         )
     }
 
     @Test
     fun theNonceNeedsNoKeyAndIsNeverCached() = gated { rig ->
         val response = rig.nonceResponse()
+        val nonce = WIRE.decode(response.bodyAsText())
         assertAll(
             { assertEquals(HttpStatusCode.OK, response.status) },
             { assertEquals("no-store", response.headers[HttpHeaders.CacheControl]) },
-            { assertEquals(ProofNonces.NONCE_SIZE, WIRE.decode(response.bodyAsText()).size) },
+            { assertEquals(ProofNonces.NONCE_SIZE, nonce.size) },
         )
     }
 
