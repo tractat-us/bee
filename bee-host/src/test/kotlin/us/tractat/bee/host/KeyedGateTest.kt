@@ -1,0 +1,275 @@
+package us.tractat.bee.host
+
+import io.ktor.client.HttpClient
+import io.ktor.client.plugins.websocket.WebSockets
+import io.ktor.client.plugins.websocket.webSocket
+import io.ktor.client.request.HttpRequestBuilder
+import io.ktor.client.request.get
+import io.ktor.client.request.header
+import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.encodeURLParameter
+import io.ktor.server.response.respondText
+import io.ktor.server.routing.get
+import io.ktor.server.routing.route
+import io.ktor.server.routing.routing
+import io.ktor.server.testing.ApplicationTestBuilder
+import io.ktor.server.testing.testApplication
+import io.ktor.websocket.close
+import kotlinx.coroutines.CompletableDeferred
+import us.tractat.bee.core.BoardId
+import us.tractat.bee.core.PairingWire
+import us.tractat.bee.mcp.Admitted
+import us.tractat.kuilt.identity.DeviceKeyStore
+import us.tractat.kuilt.identity.DeviceProof
+import us.tractat.kuilt.identity.DidKey
+import us.tractat.kuilt.identity.Grant
+import us.tractat.kuilt.identity.GrantScope
+import us.tractat.kuilt.identity.InMemoryDeviceKeyStore
+import us.tractat.kuilt.identity.ProofNonces
+import us.tractat.kuilt.identity.RevocationList
+import us.tractat.kuilt.test.assertAll
+import us.tractat.kuilt.websocket.DeviceProofDialer
+import us.tractat.kuilt.websocket.KtorDeviceProof
+import java.security.SecureRandom
+import kotlin.io.encoding.Base64
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.time.Clock
+
+/**
+ * The gate's four ways on (`docs/architecture/access.md` § The gate, bee#284), on the host's real
+ * endpoints in memory, mounted as [LanKeyGateTest] mounts them: each call names its peer in
+ * [TEST_PEER], and arrives at loopback or at the laptop's [LAPTOP] on [PORT].
+ *
+ * A device proves its key as a page will: kuilt's [DeviceProofDialer] fetches a nonce from the
+ * host's nonce route, signs a proof over it for the URL it dials, and adds the pass it holds from
+ * the host. Each gated route gets a [PROBE] below it, on the node the gate is installed on, which
+ * answers the gate's [Admitted] verdict, so a test sees not just that a call came on but how.
+ */
+class KeyedGateTest {
+    private val secrets = SecureSecrets(SecureRandom())
+    private val identity = HostIdentity(InMemoryDeviceKeyStore(), RevocationList.inMemory())
+
+    /** A LAN board ([JoinLink.Admits]), or a hosted one: the join link admits no one and no call is local. */
+    private enum class Board { Lan, Hosted }
+
+    private class Rig(val client: HttpClient, val keys: HostKeys, val board: Board, private val issuer: DidKey) {
+        val origin: String = if (board == Board.Hosted) "https://$PUBLIC" else "http://$LAPTOP:$PORT"
+
+        fun HttpRequestBuilder.from(peer: String) {
+            header(TEST_PEER, peer)
+            header(HttpHeaders.Host, if (board == Board.Hosted) PUBLIC else if (isLoopback(peer)) "127.0.0.1:$PORT" else "$LAPTOP:$PORT")
+        }
+
+        /** What the gate says of a call to [path]'s probe from [peer] with [query]: its verdict, or why it was refused. */
+        suspend fun probe(path: String, query: String, peer: String = LAN): Pair<HttpStatusCode, String> {
+            val response = client.get("$path/$PROBE?$query") { from(peer) }
+            return response.status to response.bodyAsText()
+        }
+
+        /**
+         * The query a device holding [device] adds to a dial to [path] at [at], as a page's dialer
+         * makes it: a fresh proof, and the pass it holds from this host that covers the gate, if any.
+         */
+        suspend fun proofQuery(device: DeviceKeyStore, path: String, at: String = origin): String {
+            val dialer = DeviceProofDialer(device, issuer, DeviceProofs.GATE_ROOM) { nonce() }
+            return dialer.dialContext("$at$path").queryParams.entries.joinToString("&") { (k, v) -> "$k=${v.encodeURLParameter()}" }
+        }
+
+        /** A fresh proof for [path] beside [pass], which the dialer would never present: another host's, or one for another room. */
+        suspend fun presenting(pass: Grant, device: DeviceKeyStore, path: String): String {
+            val proof = DeviceProof.sign(device.deviceKey(), origin, path, nonce())
+            return "kuilt-proof=${WIRE.encode(proof.wire)}&kuilt-pass=${WIRE.encode(pass.wire)}"
+        }
+
+        suspend fun nonceResponse(): HttpResponse = client.get(KtorDeviceProof.NONCE_PATH) { from(LAN) }
+
+        private suspend fun nonce(): ByteArray = WIRE.decode(nonceResponse().bodyAsText())
+    }
+
+    private fun gated(board: Board = Board.Lan, owner: DeviceKey? = null, test: suspend ApplicationTestBuilder.(Rig) -> Unit) = testApplication {
+        val joinLink = if (board == Board.Hosted) JoinLink.Off else JoinLink.Admits
+        val keys = HostKeys.boot(MemoryKeyStore(), secrets, KeyReset.Keep, joinLink, held = setOfNotNull(owner))
+        val pairing = Pairing({ Clock.System.now() }, secrets, keys)
+        val proofs = DeviceProofs(identity, ProofNonces.create(), Clock.System)
+        val site = if (board == Board.Hosted) SiteRule(emptySet(), setOf(PublicUrl.parse("https://$PUBLIC"))) else SiteRule(emptySet())
+        val peers = PeerAddress { call ->
+            val peer = requireNotNull(call.request.headers[TEST_PEER]) { "rig: no $TEST_PEER header" }
+            if (board == Board.Hosted) Caller.forwarded(peer) else Caller.byPeer(peer)
+        }
+        val arrivals = ArrivalAddress { call -> Arrival(if (isLoopback(call.request.headers[TEST_PEER].orEmpty())) "127.0.0.1" else LAPTOP, PORT) }
+        application {
+            val desk = PairingDesk(pairing, CompletableDeferred(), Pairing.DWELL, { Clock.System.now() }, Admitters.WHOEVER_COMES)
+            mountEndpoints(BOARD_ID, pairing, site, peers, arrivals, desk, Invitation.Closed, proofs)
+            routing {
+                for (gated in GATED) {
+                    route(gated) { get(PROBE) { call.respondText(Admitted.of(call).toString()) } }
+                }
+            }
+        }
+        test(Rig(createClient { install(WebSockets) }, keys, board, identity.keys.deviceKey().id))
+    }
+
+    /** A device key store holding a pass from the host, on [scope]. */
+    private suspend fun deviceWithPass(scope: GrantScope = GrantScope.AnyRoomOfIssuer, issuer: DeviceKeyStore = identity.keys): InMemoryDeviceKeyStore =
+        InMemoryDeviceKeyStore().also { device ->
+            device.keepGrant(Grant.issue(issuer.deviceKey(), device.deviceKey().id, scope, issuedAt = ISSUED, notAfter = Grant.NO_EXPIRY))
+        }
+
+    @Test
+    fun aProvenKeyWithTheHostsPassIsKeyedOnEveryPath() = gated { rig ->
+        val device = deviceWithPass()
+        val keyed = "Keyed(${device.deviceKey().id.value})"
+        val verdicts = GATED.associateWith { path -> rig.probe(path, query(path, rig.proofQuery(device, "$path/$PROBE"))) }
+        assertAll(GATED.map { path -> { assertEquals(HttpStatusCode.OK to keyed, verdicts.getValue(path), path) } })
+    }
+
+    /** The probes see the verdict; this sees the sockets themselves open on a proof, with no `?k=`. */
+    @Test
+    fun aKeyedDeviceOpensTheBoardAndClaimsSockets() = gated { rig ->
+        val device = deviceWithPass()
+        val board = rig.client.opens(BoardRelay.PATH, query(BoardRelay.PATH, rig.proofQuery(device, BoardRelay.PATH)), rig)
+        val claims = rig.client.opens(BeeHost.CLAIMS_PATH, query(BeeHost.CLAIMS_PATH, rig.proofQuery(device, BeeHost.CLAIMS_PATH)), rig)
+        val noPass = rig.client.opens(BoardRelay.PATH, query(BoardRelay.PATH, rig.proofQuery(InMemoryDeviceKeyStore(), BoardRelay.PATH)), rig)
+        assertAll(
+            { assertEquals(true, board, "the board socket") },
+            { assertEquals(true, claims, "the claims socket") },
+            { assertEquals(false, noPass, "control: a proven key with no pass") },
+        )
+    }
+
+    @Test
+    fun aProvenKeyWithoutAGoodPassIsRefused() = gated { rig ->
+        val path = BoardRelay.PATH
+        val good = deviceWithPass()
+        val revoked = deviceWithPass().also { identity.revocations.revoke(it.deviceKey().id, notBefore = ISSUED + 1) }
+        val foreign = deviceWithPass(issuer = InMemoryDeviceKeyStore())
+        val oneRoom = deviceWithPass(GrantScope.Room("claims-1"))
+        val probe = "$path/$PROBE"
+        val cases = mapOf(
+            "no pass" to rig.proofQuery(InMemoryDeviceKeyStore(), probe),
+            "another host's pass" to rig.presenting(foreign.grants().single(), foreign, probe),
+            "a revoked device's pass" to rig.proofQuery(revoked, probe),
+            "a pass for one claims room" to rig.presenting(oneRoom.grants().single(), oneRoom, probe),
+        ).mapValues { (_, proof) -> rig.probe(path, query(path, proof)).first }
+        val control = rig.probe(path, query(path, rig.proofQuery(good, "$path/$PROBE"))).first
+        assertAll(
+            { assertEquals(HttpStatusCode.OK, control, "rig: a good pass admits") },
+            *cases.map { (case, status) -> { assertEquals(HttpStatusCode.Forbidden, status, case) } }.toTypedArray(),
+        )
+    }
+
+    @Test
+    fun aProofAdmitsOnceAndOnlyAtThisHost() = gated { rig ->
+        val path = BoardRelay.PATH
+        val device = deviceWithPass()
+        val proof = query(path, rig.proofQuery(device, "$path/$PROBE"))
+        val first = rig.probe(path, proof).first
+        val replayed = rig.probe(path, proof)
+        // A server relaying this host's nonce gets a proof made out to itself, which this host refuses.
+        val relayed = rig.probe(path, query(path, rig.proofQuery(device, "$path/$PROBE", at = "http://evil.example:$PORT")))
+        val otherPath = rig.probe(path, query(path, rig.proofQuery(device, "${BeeHost.CLAIMS_PATH}/$PROBE")))
+        assertAll(
+            { assertEquals(HttpStatusCode.OK, first, "rig: the proof admits once") },
+            { assertEquals(HttpStatusCode.Forbidden to "This device's proof is stale (Replayed): fetch a fresh nonce and dial again.", replayed) },
+            { assertEquals(HttpStatusCode.Forbidden to "This device's proof was refused (WrongAudience).", relayed) },
+            { assertEquals(HttpStatusCode.Forbidden to "This device's proof was refused (WrongAudience).", otherPath, "a proof for another path") },
+        )
+    }
+
+    /** Bearer keys still work: each is a [Admitted.Token] but the join link's, and a key decides before loopback does. */
+    @Test
+    fun onALanBoardEveryKeyButTheJoinLinksIsATokenOnEveryPath() = gated { rig ->
+        val paired = secrets.key().also(rig.keys::add)
+        val join = rig.keys.join
+        val verdicts = GATED.associateWith { path ->
+            listOf(
+                rig.probe(path, query(path, "k=${paired.value}")),
+                rig.probe(path, query(path, "k=${join.value}")),
+                rig.probe(path, query(path, ""), peer = "127.0.0.1"),
+                rig.probe(path, query(path, "k=${join.value}"), peer = "127.0.0.1"),
+                rig.probe(path, query(path, "")),
+            )
+        }
+        assertAll(
+            GATED.flatMap { path ->
+                val (token, joinLink, local, joinOnLoopback, keyless) = verdicts.getValue(path)
+                listOf(
+                    { assertEquals(HttpStatusCode.OK to "Token", token, "$path: a paired device's key") },
+                    { assertEquals(HttpStatusCode.OK to "JoinLink", joinLink, "$path: the join link's key") },
+                    { assertEquals(HttpStatusCode.OK to "Local", local, "$path: loopback, no key") },
+                    { assertEquals(HttpStatusCode.OK to "JoinLink", joinOnLoopback, "$path: the join link's key, on loopback") },
+                    { assertEquals(HttpStatusCode.Forbidden, keyless.first, "$path: the LAN, no key") },
+                )
+            },
+        )
+    }
+
+    @Test
+    fun onAHostedBoardTheOwnerKeyIsATokenAndAProofStillAdmits() = gated(Board.Hosted, owner = OWNER) { rig ->
+        val device = deviceWithPass()
+        val verdicts = GATED.associateWith { path ->
+            listOf(
+                rig.probe(path, query(path, "k=${OWNER.value}")),
+                rig.probe(path, query(path, rig.proofQuery(device, "$path/$PROBE"))).first,
+                rig.probe(path, query(path, "k=${rig.keys.join.value}")).first,
+                rig.probe(path, query(path, ""), peer = "127.0.0.1").first,
+            )
+        }
+        assertAll(
+            GATED.flatMap { path ->
+                val (owner, keyed, join, loopback) = verdicts.getValue(path)
+                listOf(
+                    { assertEquals(HttpStatusCode.OK to "Token", owner, "$path: the owner key") },
+                    { assertEquals(HttpStatusCode.OK, keyed, "$path: a proven key, made out to the public URL") },
+                    { assertEquals(HttpStatusCode.Forbidden, join, "$path: the join link admits no one") },
+                    { assertEquals(HttpStatusCode.Forbidden, loopback, "$path: loopback grants nothing") },
+                )
+            },
+        )
+    }
+
+    @Test
+    fun theNonceNeedsNoKeyAndIsNeverCached() = gated { rig ->
+        val response = rig.nonceResponse()
+        assertAll(
+            { assertEquals(HttpStatusCode.OK, response.status) },
+            { assertEquals("no-store", response.headers[HttpHeaders.CacheControl]) },
+            { assertEquals(ProofNonces.NONCE_SIZE, WIRE.decode(response.bodyAsText()).size) },
+        )
+    }
+
+    /** Whether a WebSocket to [path] with [query] opened. */
+    private suspend fun HttpClient.opens(path: String, query: String, rig: Rig): Boolean = try {
+        webSocket("$path?$query", request = { with(rig) { from(LAN) } }) { close() }
+        true
+    } catch (@Suppress("TooGenericExceptionCaught") refused: Exception) {
+        val status = get("$path/$PROBE?$query") { with(rig) { from(LAN) } }.status
+        check(status == HttpStatusCode.Forbidden) { "the dial failed, but its probe got $status, not the gate's 403: $refused" }
+        false
+    }
+
+    private companion object {
+        const val TEST_PEER = "X-Bee-Test-Peer"
+        const val PROBE = "gate-probe"
+        const val LAN = "192.168.1.20"
+        const val LAPTOP = "192.168.1.5"
+        const val PORT = 8233
+        const val PUBLIC = "board.example"
+        const val ISSUED = 1_700_000_000_000L
+
+        val BOARD_ID = BoardId.mint()
+        val OWNER = DeviceKey("the-owner-key-from-BEE_OWNER_KEY")
+        val GATED = listOf(BoardRelay.PATH, BeeHost.CLAIMS_PATH, BeeHost.MCP_PATH)
+        val WIRE: Base64 = Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT)
+
+        /** [extra] after what [path] needs: the board and claims sockets name their board, and kuilt's looms read `peer`. */
+        fun query(path: String, extra: String): String {
+            val base = if (path == BeeHost.MCP_PATH) "" else "peer=probe&${BoardId.PARAM}=$BOARD_ID"
+            return listOf(base, extra).filter { it.isNotEmpty() }.joinToString("&")
+        }
+    }
+}
