@@ -7,6 +7,7 @@ import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.createRouteScopedPlugin
 import io.ktor.server.application.install
+import io.ktor.server.application.isHandled
 import io.ktor.server.http.content.staticResources
 import io.ktor.server.response.header
 import io.ktor.server.response.respond
@@ -191,8 +192,7 @@ fun Application.mountEndpoints(
     val relay = KtorConnectionSource(this, BoardRelay.PATH)
     val identity = proofs.identity
     val claims = KtorRoomHost(this, BeeHost.CLAIMS_PATH, BeeHost.CLAIMS_SERVER, Pattern(BeeHost.CLAIMS_SESSION), identity.keys, claimsAdmission(identity.revocations))
-    val origin = { call: ApplicationCall -> site.ownOrigin(call.request.headers, arrivals.of(call)) }
-    val admit: suspend (ApplicationCall) -> GateAnswer = { call -> admission(call, origin(call), peers.of(call), pairing, proofs) }
+    val admit: suspend (ApplicationCall) -> GateAnswer = { call -> admission(call, peers.of(call), pairing, proofs) }
     val onBoard: suspend (ApplicationCall) -> GateAnswer = { call ->
         if (call.request.queryParameters[BoardId.PARAM] != board.value) GateAnswer.Refuse("This socket names another board, or none: reload the page.") else admit(call)
     }
@@ -202,7 +202,7 @@ fun Application.mountEndpoints(
         }
         // MCP over HTTP names no board: the host's own bridge for it does, on its loopback sockets.
         route(BeeHost.MCP_PATH) { install(SocketGate) { this.answer = admit } }
-        proofs.serveNonces(this, origin)
+        proofs.serveNonces(this)
         // A page asks before it reads its copy, so this must never come from a cache.
         get(BoardId.PATH) {
             call.response.header(HttpHeaders.CacheControl, "no-store")
@@ -253,11 +253,11 @@ internal sealed interface GateAnswer {
  *
  * **This file is the only place an [Admitted] is built** (`AdmittedBuildersTest`).
  *
- * @param origin the host's own origin for this call ([SiteRule.ownOrigin]); null only for a call
- *   the site gate has already refused
+ * A proof is checked as made out to the call's own origin, which the site gate found
+ * ([ownOriginOf]); a call that gate didn't let through throws here rather than skip the proof.
  */
-private suspend fun admission(call: ApplicationCall, origin: String?, caller: Caller, pairing: Pairing, proofs: DeviceProofs): GateAnswer {
-    val proof = origin?.let { proofs.verdict(call, it) }
+private suspend fun admission(call: ApplicationCall, caller: Caller, pairing: Pairing, proofs: DeviceProofs): GateAnswer {
+    val proof = proofs.verdict(call, ownOriginOf(call))
     if (proof is DeviceProofVerdict.Proven && proof.pass == GrantVerdict.Valid) return GateAnswer.Let(Admitted.Keyed(proof.key))
     return when (pairing.bearerOf(call.request.queryParameters[PairingWire.KEY_PARAM])) {
         Bearer.JoinLink -> GateAnswer.Let(Admitted.JoinLink())
@@ -287,11 +287,13 @@ internal class SocketGateConfig {
 /**
  * Refuses, with a 403, every call [SocketGateConfig.answer] refuses, before the route's handler
  * runs, and puts the [Admitted] verdict on every call it lets through, for the handler to read
- * ([Admitted.of]).
+ * ([Admitted.of]). A call already answered is left alone: Ktor still routes a call the site gate
+ * refused ([installSiteGate]), and it has no origin to check a proof against.
  */
 private val SocketGate = createRouteScopedPlugin("BeeSocketGate", ::SocketGateConfig) {
     val answer = pluginConfig.answer
     onCall { call ->
+        if (call.isHandled) return@onCall
         when (val decided = answer(call)) {
             is GateAnswer.Let -> call.attributes.put(Admitted.ATTRIBUTE, decided.admitted)
             is GateAnswer.Refuse -> call.respond(HttpStatusCode.Forbidden, decided.reason)

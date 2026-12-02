@@ -186,7 +186,7 @@ class BeeHost private constructor(
             // come back: the rest are retired at the first check, not held for the whole window. A
             // new link alone changes nothing here, since no session on the join link's key is kept.
             if (config.keyReset == KeyReset.ForgetDevices) kept.endWaits { it.caller != Caller.Loopback }
-            val bridges = HttpBridges(scope, clock, SecureRandom().asKotlinRandom(), kept, { call -> Admitted.of(call) }, bridgeKey.value, config.mcpIdleAfter, maxSessions = config.mcpMaxSessions)
+            val bridges = HttpBridges(scope, clock, SecureRandom().asKotlinRandom(), kept, Admitted::of, bridgeKey.value, config.mcpIdleAfter, maxSessions = config.mcpMaxSessions)
             val roster = CompletableDeferred<LivePresence>()
             val admitters = when (config.reach) {
                 // Nothing waits on a hosted board for someone who isn't there (Iain, 2026-11-08).

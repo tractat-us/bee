@@ -91,7 +91,8 @@ lets the call on as `Keyed` when `GrantTrust` over the host's own key and revoca
 pass `Valid` ([`DeviceProofs.kt`](../../bee-host/src/main/kotlin/us/tractat/bee/host/DeviceProofs.kt)).
 Only an `AnyRoomOfIssuer` pass covers the gate: a claims room's `ThisRoom` pass doesn't. Each call
 gets its own kuilt `DeviceProofGate`, made out to the origin the site gate found for it, since the
-host learns its port and LAN address only per call. Nothing issues such a pass yet: pages redeem
+host learns its port and LAN address only per call; bee serves the nonce route itself for the same
+reason (tractat-us/kuilt#3915). Nothing issues such a pass yet: pages redeem
 and trade for one in [#285](https://github.com/tractat-us/bee/issues/285) and
 [#286](https://github.com/tractat-us/bee/issues/286).
 

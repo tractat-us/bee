@@ -1,5 +1,9 @@
 package us.tractat.bee.host
 
+import ch.qos.logback.classic.Level
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.websocket.WebSockets
 import io.ktor.client.plugins.websocket.webSocket
@@ -19,6 +23,7 @@ import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
 import io.ktor.websocket.close
 import kotlinx.coroutines.CompletableDeferred
+import org.slf4j.LoggerFactory
 import us.tractat.bee.core.BoardId
 import us.tractat.bee.core.PairingWire
 import us.tractat.bee.mcp.Admitted
@@ -205,6 +210,63 @@ class KeyedGateTest {
                     { assertEquals(HttpStatusCode.Forbidden, keyless.first, "$path: the LAN, no key") },
                 )
             }.toTypedArray(),
+        )
+    }
+
+    /**
+     * A proof that fails, or proves a key with no pass, is no refusal on its own: the call still
+     * comes on by a `?k=` key or by loopback. A good proof decides first, even beside a key.
+     */
+    @Test
+    fun aProofThatDoesNotAdmitFallsThroughAndAGoodOneDecidesFirst() = gated { rig ->
+        val path = BoardRelay.PATH
+        val probe = "$path/$PROBE"
+        val paired = secrets.key().also(rig.keys::add)
+        val join = rig.keys.join
+        val good = deviceWithPass()
+        val spent = rig.proofQuery(good, probe).also { rig.probe(path, query(path, it)) }
+        val keyed = "Keyed(${good.deviceKey().id.value})"
+        val loopbackOrigin = "http://127.0.0.1:$PORT"
+        val verdicts = mapOf(
+            "a pass-less proof and a paired key" to rig.probe(path, query(path, "${rig.proofQuery(InMemoryDeviceKeyStore(), probe)}&k=${paired.value}")),
+            "a replayed proof and the join link's key" to rig.probe(path, query(path, "$spent&k=${join.value}")),
+            "a proof for another origin, from loopback" to rig.probe(path, query(path, rig.proofQuery(good, probe)), peer = "127.0.0.1"),
+            "a pass-less proof, from loopback" to rig.probe(path, query(path, rig.proofQuery(InMemoryDeviceKeyStore(), probe, at = loopbackOrigin)), peer = "127.0.0.1"),
+            "a good proof and a paired key" to rig.probe(path, query(path, "${rig.proofQuery(good, probe)}&k=${paired.value}")),
+        )
+        assertAll(
+            { assertEquals(HttpStatusCode.OK to "Token", verdicts.getValue("a pass-less proof and a paired key")) },
+            { assertEquals(HttpStatusCode.OK to "JoinLink", verdicts.getValue("a replayed proof and the join link's key")) },
+            { assertEquals(HttpStatusCode.OK to "Local", verdicts.getValue("a proof for another origin, from loopback")) },
+            { assertEquals(HttpStatusCode.OK to "Local", verdicts.getValue("a pass-less proof, from loopback")) },
+            { assertEquals(HttpStatusCode.OK to keyed, verdicts.getValue("a good proof and a paired key"), "a good proof decides before a key") },
+        )
+    }
+
+    /**
+     * Ktor routes a call the site gate refused all the same, so the socket gate must leave it be:
+     * it has no origin to check a proof against, and asking for one throws after the 403 is sent.
+     */
+    @Test
+    fun aCallTheSiteGateRefusedGetsItsRefusalAndNothingElse() = gated { rig ->
+        val logged = ListAppender<ILoggingEvent>().apply { start() }
+        val root = LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME) as Logger
+        root.addAppender(logged)
+        val refusals = try {
+            GATED.associateWith { path ->
+                val response = rig.client.get("$path/$PROBE?${query(path, "")}") {
+                    with(rig) { from(LAN) }
+                    header(HttpHeaders.Origin, "http://evil.example")
+                }
+                response.status to response.bodyAsText()
+            }
+        } finally {
+            root.detachAppender(logged)
+        }
+        val expected = HttpStatusCode.Forbidden to "Only the board's own page may call this host, not one from http://evil.example."
+        assertAll(
+            *GATED.map { path -> { assertEquals(expected, refusals.getValue(path), path) } }.toTypedArray(),
+            { assertEquals(emptyList(), logged.list.filter { it.level == Level.ERROR }.map { it.formattedMessage }, "errors logged") },
         )
     }
 
