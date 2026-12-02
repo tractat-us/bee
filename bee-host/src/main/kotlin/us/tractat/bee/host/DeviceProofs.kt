@@ -53,7 +53,7 @@ class DeviceProofs(val identity: HostIdentity, private val nonces: ProofNonces, 
     internal fun serveNonces(route: Route) {
         route.get(KtorDeviceProof.NONCE_PATH) {
             call.response.header(HttpHeaders.CacheControl, CacheControl.NoStore(null).toString())
-            call.respondText(WIRE_BASE64.encode(gateAt(ownOriginOf(call)).issueNonce()), ContentType.Text.Plain)
+            call.respondText(WIRE_BASE64.encode(nonces.issue()), ContentType.Text.Plain)
         }
     }
 

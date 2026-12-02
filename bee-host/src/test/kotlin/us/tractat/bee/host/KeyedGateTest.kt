@@ -136,9 +136,9 @@ class KeyedGateTest {
     @Test
     fun aKeyedDeviceOpensTheBoardAndClaimsSockets() = gated { rig ->
         val device = deviceWithPass()
-        val board = rig.client.opens(BoardRelay.PATH, query(BoardRelay.PATH, rig.proofQuery(device, BoardRelay.PATH)), rig)
-        val claims = rig.client.opens(BeeHost.CLAIMS_PATH, query(BeeHost.CLAIMS_PATH, rig.proofQuery(device, BeeHost.CLAIMS_PATH)), rig)
-        val noPass = rig.client.opens(BoardRelay.PATH, query(BoardRelay.PATH, rig.proofQuery(InMemoryDeviceKeyStore(), BoardRelay.PATH)), rig)
+        val board = rig.opens(BoardRelay.PATH, device)
+        val claims = rig.opens(BeeHost.CLAIMS_PATH, device)
+        val noPass = rig.opens(BoardRelay.PATH, InMemoryDeviceKeyStore())
         assertAll(
             { assertEquals(true, board, "the board socket") },
             { assertEquals(true, claims, "the claims socket") },
@@ -305,12 +305,16 @@ class KeyedGateTest {
         )
     }
 
-    /** Whether a WebSocket to [path] with [query] opened. */
-    private suspend fun HttpClient.opens(path: String, query: String, rig: Rig): Boolean = try {
-        webSocket("$path?$query", request = { with(rig) { from(LAN) } }) { close() }
+    /**
+     * Whether a WebSocket to [path] opened on a fresh proof by [device]. A failed dial has spent its
+     * nonce, so the probe that checks the gate refused it proves afresh: reusing the dial's query
+     * would always meet `Replayed`, and so a 403, whatever broke the dial.
+     */
+    private suspend fun Rig.opens(path: String, device: DeviceKeyStore): Boolean = try {
+        client.webSocket("$path?${query(path, proofQuery(device, path))}", request = { from(LAN) }) { close() }
         true
     } catch (@Suppress("TooGenericExceptionCaught") refused: Exception) {
-        val status = get("$path/$PROBE?$query") { with(rig) { from(LAN) } }.status
+        val status = probe(path, query(path, proofQuery(device, "$path/$PROBE"))).first
         check(status == HttpStatusCode.Forbidden) { "the dial failed, but its probe got $status, not the gate's 403: $refused" }
         false
     }

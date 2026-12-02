@@ -54,11 +54,12 @@ seed. The kept HTTP sessions of [#159](https://github.com/tractat-us/bee/pull/15
     key go to neither. Enforcer: `HttpBridges.resumable` and `KeptIdentities`
     ([`KeptSessions.kt`](../../bee-mcp/src/main/kotlin/us/tractat/bee/mcp/KeptSessions.kt),
     `SessionNameTest`, `KeptIdentitiesTest`, `McpHttpRestartTest`'s
-    `onlyAPairedDevicesOwnKeyComesBackAsItselfNeverTheJoinLinks`).
+    `onlyAPairedDevicesOwnKeyComesBackAsItselfNeverTheJoinLinks`). A `Keyed` call never resumes,
+    from loopback or not (§ Current design).
 
 ## Current design
 
-**On a local or LAN board, three ways on.**
+**On a local or LAN board, three ways on with a key or none**, beside the device proof below.
 
 - **Loopback is the owner.** A call from the host's own machine needs no key, and only it gets the
   join link to hand out ([`InviteEndpoint.kt`](../../bee-host/src/main/kotlin/us/tractat/bee/host/InviteEndpoint.kt)).
@@ -177,8 +178,8 @@ secret of the device's at all: its own key, which signs every pass, and a `Revoc
 | Kept HTTP sessions, keyed by the hash of `?k=` | `KeptIdentities` stays bee's, keyed by the Claude token's hash. The host holds a `DeviceKey` per token, and each bridge dials with that key, holding no pass: each claims link of its is a newcomer, and revoking its key evicts it | kuilt keeps a device's key and passes, never an app's identities. A key per token makes each Claude its own device in the claims room, so #164 can evict it |
 | Who is who | Stays bee's. `Member.key` gives the host a proven key per claims link | Attested authors are tractat-us/kuilt#3149 |
 
-**The gate.** Every board, claims and MCP call shows the gate exactly one of four things, and the
-gate's verdict is a sealed `Admitted`, built only by the gate:
+**The gate.** Every board, claims and MCP call shows the gate one or more of four things, the gate
+takes the first that fits, and its verdict is a sealed `Admitted`, built only by the gate:
 
 - `Local`: it came from loopback, on a board that isn't hosted.
 - `JoinLink`: it holds the join link's key, on a LAN board.
