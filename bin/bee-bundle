@@ -8,8 +8,8 @@
 # built on an Apple-silicon Mac is for Apple-silicon Macs.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
-java_home=${JAVA_HOME:-$HOME/.sdkman/candidates/java/25.0.5.0+8-tem}
-"$java_home/bin/java" -version 2>&1 | grep -q 'version "25' || java_home=$HOME/.sdkman/candidates/java/25.0.5.0+8-tem
+java_home=${JAVA_HOME:-$HOME/.sdkman/candidates/java/25.0.5.1+2-tem}
+"$java_home/bin/java" -version 2>&1 | grep -q 'version "25' || java_home=$HOME/.sdkman/candidates/java/25.0.5.1+2-tem
 
 os=$(uname -s | tr '[:upper:]' '[:lower:]')
 arch=$(uname -m)

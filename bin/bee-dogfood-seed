@@ -19,7 +19,7 @@ case " $* " in
 esac
 
 if [ -z "${JAVA_HOME:-}" ] || ! "$JAVA_HOME/bin/java" -version 2>&1 | grep -q 'version "25'; then
-    export JAVA_HOME="$HOME/.sdkman/candidates/java/25.0.5.0+8-tem"
+    export JAVA_HOME="$HOME/.sdkman/candidates/java/25.0.5.1+2-tem"
 fi
 [ -x "$JAVA_HOME/bin/java" ] || { echo "No Java 25 at $JAVA_HOME. Set JAVA_HOME to a JDK 25." >&2; exit 1; }
 

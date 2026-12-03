@@ -20,7 +20,7 @@ else
     # A checkout: bin/ is one level below the root, and the launchers come from installDist.
     bee_root=$(cd "$bee_here/.." && pwd)
     if [ -z "${JAVA_HOME:-}" ] || ! "$JAVA_HOME/bin/java" -version 2>&1 | grep -q 'version "25'; then
-        export JAVA_HOME="$HOME/.sdkman/candidates/java/25.0.5.0+8-tem"
+        export JAVA_HOME="$HOME/.sdkman/candidates/java/25.0.5.1+2-tem"
     fi
     bee_mcp="$bee_root/bee-mcp/build/install/bee-mcp/bin/bee-mcp"
     bee_host_install="$bee_root/bee-host/build/install/bee-host"
