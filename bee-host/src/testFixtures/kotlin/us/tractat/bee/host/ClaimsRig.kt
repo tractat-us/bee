@@ -61,8 +61,8 @@ class ClaimsRig(
 
     /**
      * A learner under [node], built by the bridge's own factory, so its loom is named after [node].
-     * It proves [deviceKeys]' key: a fresh one, as in production, unless a test means two links to be
-     * one device.
+     * It proves [deviceKeys]' key: a fresh one, unless a test means two links to be one device, as
+     * every link of a device is in production.
      */
     fun client(
         node: NodeId,
