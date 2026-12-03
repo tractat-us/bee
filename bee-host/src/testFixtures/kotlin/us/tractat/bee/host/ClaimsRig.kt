@@ -25,6 +25,7 @@ import us.tractat.kuilt.identity.InMemoryDeviceKeyStore
 import us.tractat.kuilt.identity.RevocationList
 import us.tractat.kuilt.raft.NodeId
 import us.tractat.kuilt.raft.RaftConfig
+import us.tractat.kuilt.session.ActAs
 import us.tractat.kuilt.session.Room
 import us.tractat.kuilt.session.RoomHost
 import us.tractat.kuilt.session.SeamHostRoomFactory
@@ -139,8 +140,9 @@ class InMemoryClaimsHost(
                 return identified(link.server, SERVER, link.remote, dispatcher)
             }
         }
-        // One server, so one device key for every room it hosts, as `KtorRoomHost` keeps one.
-        val factory = SeamHostRoomFactory(loom = accept, scope = this, clock = clock, deviceKeyStore = deviceKeys)
+        // One server, so one device key for every room it hosts, as `KtorRoomHost` keeps one, and it
+        // speaks as that device, as SocketGate's claims host does.
+        val factory = SeamHostRoomFactory(loom = accept, scope = this, clock = clock, deviceKeyStore = deviceKeys, actAs = { ActAs.Device })
         while (true) {
             val room = factory.host(Pattern(SESSION), admission = admission)
             launch { onRoom(room) }
