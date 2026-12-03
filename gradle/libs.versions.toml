@@ -1,5 +1,5 @@
 [versions]
-# Kotlin, coroutines, serialization and atomicfu follow the kuilt pin below (0.7.0-dev.2084, 6af1fbe849).
+# Kotlin, coroutines, serialization and atomicfu follow the kuilt pin below (0.7.0-dev.2145, c26f9b1a43).
 kotlin = "2.4.21"
 # Ktor runs ahead of kuilt (3.5.2) until tractat-us/kuilt#3150: 3.6 sends a WebSocket's last
 # frame, such as the host's 1009, before the connection closes (KTOR-9987 Netty, KTOR-10035
@@ -10,7 +10,7 @@ kotlinx-serialization = "1.13.0"
 atomicfu = "0.33.0"
 kotlinLogging = "8.0.7"
 logback = "1.6.8"
-# kuilt dev build 0.7.0-dev.2084, kuilt commit 6af1fbe849: bee tracks kuilt's dev builds, not its
+# kuilt dev build 0.7.0-dev.2145, kuilt commit c26f9b1a43: bee tracks kuilt's dev builds, not its
 # releases. A Quilter built under a TestDispatcher throws if it reads real time or an unseeded random
 # (kuilt#3889), and a joining room factory names its device (kuilt#3874), which a claims link gives
 # as its node id. Key-bound room admission came in
@@ -18,8 +18,10 @@ logback = "1.6.8"
 # (kuilt#3599), the claims host asks an AdmissionPolicy about each newcomer (#3699) and hands it a
 # pass back (#3701), so clusterClient and KtorRoomHost each take a DeviceKeyStore. A device can
 # return on the last pass its host signed (#3748), which no bee link does yet: each
-# dials with a fresh in-memory key, admitted by BeePolicy on ThisRoom terms.
-kuilt = "0.7.0-dev.2084"
+# dials with a fresh in-memory key, admitted by BeePolicy on ThisRoom terms. Every room factory and
+# clusterClient takes an ActAs since de2f9e3bf4 (kuilt#4054); bee passes ActAs.Device, the
+# behaviour from before personas, until it chooses personas (bee#302).
+kuilt = "0.7.0-dev.2145"
 mcp = "0.16.0"
 kotlinx-browser = "0.6.1"
 # bee-dogfood reads docs/project/plan.yaml, plain JSON in YAML form (bee#21).
