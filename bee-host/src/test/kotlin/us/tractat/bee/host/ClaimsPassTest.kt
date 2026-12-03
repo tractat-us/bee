@@ -20,7 +20,9 @@ import us.tractat.bee.core.ClaimsLink
 import us.tractat.bee.core.HostAddress
 import us.tractat.kuilt.identity.DeviceKeyStore
 import us.tractat.kuilt.identity.Grant
+import us.tractat.kuilt.identity.GrantAuthority
 import us.tractat.kuilt.identity.GrantScope
+import us.tractat.kuilt.identity.GrantSubject
 import us.tractat.kuilt.identity.InMemoryDeviceKeyStore
 import us.tractat.kuilt.raft.NodeId
 import us.tractat.kuilt.test.assertAll
@@ -70,9 +72,9 @@ class ClaimsPassTest {
         }
         val deviceKey = device.deviceKey().id
         assertAll(
-            { assertEquals(deviceKey, pass.subject, "rig: the pass names the device that dialled") },
-            { assertEquals(firstKey, pass.issuer, "the claims room signs with the host's own key") },
-            { assertEquals(pass.issuer, restartedKey, "the restarted host holds the key that signed it") },
+            { assertEquals(GrantSubject.Key(deviceKey), pass.subject, "rig: the pass names the device that dialled") },
+            { assertEquals(GrantAuthority.Key(firstKey), pass.issuer, "the claims room signs with the host's own key") },
+            { assertEquals(pass.issuer.signer, restartedKey, "the restarted host holds the key that signed it") },
         )
     }
 

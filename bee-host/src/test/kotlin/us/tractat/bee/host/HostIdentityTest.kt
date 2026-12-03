@@ -79,7 +79,7 @@ class HostIdentityTest {
         assertAll(
             { assertEquals(GrantVerdict.Valid, before, "rig: the pass admitted before the reset") },
             { assertEquals(GrantVerdict.UntrustedIssuer, after, "a pass signed before --forget-devices") },
-            { assertNotEquals(pass.issuer, newKey, "the host made a new key") },
+            { assertNotEquals(pass.issuer.signer, newKey, "the host made a new key") },
             { assertEquals(newKey, nextBoot, "the new key is the one the next restart keeps") },
             { assertEquals(ISSUED + 1, forgot.revocations.notBefore(revoked), "the revocations survive the reset") },
             {
