@@ -163,7 +163,6 @@ fun main(args: Array<String>) {
  */
 private val STOP_BOUND = 1.5.seconds
 
-/** Closes [adapter]'s surface as the process ends, waiting at most [STOP_BOUND] for the host to have it. */
 /**
  * The companion's claims at [host], for [pin]'s board: each link proves this machine's own key,
  * which [MachineDevice] keeps under [home], the one its stdio bridges prove too.
@@ -179,6 +178,7 @@ fun companionClaims(
     random: Random,
 ): ClaimsConnection = hostClaims(host, pin, http, scope, MachineDevice.keys(home), clock, random, nodePrefix = "companion")
 
+/** Closes [adapter]'s surface as the process ends, waiting at most [STOP_BOUND] for the host to have it. */
 private fun closeOnStop(adapter: CompanionAdapter) {
     val acknowledged = try {
         runBlocking { withTimeoutOrNull(STOP_BOUND) { adapter.closeSurface() } }
