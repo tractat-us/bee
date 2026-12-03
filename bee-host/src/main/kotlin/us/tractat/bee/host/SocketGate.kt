@@ -26,6 +26,7 @@ import us.tractat.bee.mcp.Admitted
 import us.tractat.kuilt.identity.DeviceProofVerdict
 import us.tractat.kuilt.identity.GrantVerdict
 import us.tractat.kuilt.identity.RevocationList
+import us.tractat.kuilt.session.ActAs
 import us.tractat.kuilt.session.admit.HostAdmission
 import us.tractat.kuilt.websocket.KtorConnectionSource
 import us.tractat.kuilt.websocket.KtorDeviceProof
@@ -196,7 +197,8 @@ fun Application.mountEndpoints(
     installBoundedWebSockets()
     val relay = KtorConnectionSource(this, BoardRelay.PATH)
     val identity = proofs.identity
-    val claims = KtorRoomHost(this, BeeHost.CLAIMS_PATH, BeeHost.CLAIMS_SERVER, Pattern(BeeHost.CLAIMS_SESSION), identity.keys, claimsAdmission(identity.revocations))
+    // The host has no personas: each claims room speaks as the host's own device key, as before kuilt#4054 (bee#302).
+    val claims = KtorRoomHost(this, BeeHost.CLAIMS_PATH, BeeHost.CLAIMS_SERVER, Pattern(BeeHost.CLAIMS_SESSION), identity.keys, { ActAs.Device }, claimsAdmission(identity.revocations))
     val admit: suspend (ApplicationCall) -> GateAnswer = { call -> admission(call, peers.of(call), pairing, proofs) }
     val onBoard: suspend (ApplicationCall) -> GateAnswer = { call ->
         if (call.request.queryParameters[BoardId.PARAM] != board.value) GateAnswer.Refuse("This socket names another board, or none: reload the page.") else admit(call)

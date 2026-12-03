@@ -30,6 +30,7 @@ import us.tractat.kuilt.identity.platform
 import us.tractat.kuilt.raft.ClusterConfig
 import us.tractat.kuilt.raft.NodeId
 import us.tractat.kuilt.raft.RaftConfig
+import us.tractat.kuilt.session.ActAs
 import us.tractat.kuilt.websocket.KtorClientLoom
 import us.tractat.kuilt.test.assertAll
 import us.tractat.kuilt.websocket.WebSocketAdvertisement
@@ -77,6 +78,7 @@ class WasmClaimTest {
                     raftConfig = RaftConfig(),
                     deviceKeyStore = InMemoryDeviceKeyStore(),
                     deviceId = { node.value },
+                    actAs = ActAs.Device,
                     clock = { Clock.System.now() },
                 )
                 val claims = ClaimsClient(cluster, node, { Clock.System.now() }, scope, Random.Default)
