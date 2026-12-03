@@ -227,7 +227,10 @@ class KeyedGateTest {
         )
     }
 
-    /** A proof that fails is told why (bee#305), one case per kuilt `DeviceProofVerdict` that refuses: all but `Overloaded`. */
+    /**
+     * A proof that fails is told why (bee#305), with kuilt's `refusalStatus` for it: 400 for one
+     * that can't be read, 401 for the rest. One case per `DeviceProofVerdict` that refuses: all but `Overloaded`.
+     */
     @Test
     fun aProofAdmitsOnceAndOnlyAtThisHostAndAFailedOneSaysWhy() = gated { rig ->
         val path = BoardRelay.PATH
@@ -246,25 +249,25 @@ class KeyedGateTest {
         val unsigned = rig.probe(path, query(path, rig.withProof(forged, pass)))
         assertAll(
             { assertEquals(HttpStatusCode.OK, first, "rig: the proof admits once") },
-            { assertEquals(HttpStatusCode.Forbidden to "This device's proof was already used: fetch a fresh nonce for every dial.", replayed) },
-            { assertEquals(HttpStatusCode.Forbidden to "This device's proof was made out to another address or path, not this one.", relayed) },
+            { assertEquals(HttpStatusCode.Unauthorized to "This device's proof was already used: fetch a fresh nonce for every dial.", replayed) },
+            { assertEquals(HttpStatusCode.Unauthorized to "This device's proof was made out to another address or path, not this one.", relayed) },
             {
                 assertEquals(
-                    HttpStatusCode.Forbidden to "This device's proof was made out to another address or path, not this one.",
+                    HttpStatusCode.Unauthorized to "This device's proof was made out to another address or path, not this one.",
                     otherPath,
                     "a proof for another path",
                 )
             },
-            { assertEquals(HttpStatusCode.Forbidden to "This device's proof or pass can't be read: reload the page.", unread) },
+            { assertEquals(HttpStatusCode.BadRequest to "This device's proof or pass can't be read: reload the page.", unread) },
             {
                 assertEquals(
-                    HttpStatusCode.Forbidden to
+                    HttpStatusCode.Unauthorized to
                         "This device's proof is over a nonce this host didn't issue, or issued before it restarted: fetch a fresh nonce and dial again.",
                     elsewhere,
                     "a nonce another host issued",
                 )
             },
-            { assertEquals(HttpStatusCode.Forbidden to "This device's proof isn't signed by the key it names.", unsigned) },
+            { assertEquals(HttpStatusCode.Unauthorized to "This device's proof isn't signed by the key it names.", unsigned) },
         )
     }
 
@@ -282,7 +285,7 @@ class KeyedGateTest {
             val fresh = rig.probe(path, query(path, rig.proofQuery(device, probe))).first
             assertAll(
                 { assertEquals(HttpStatusCode.OK, fresh, "control: a fresh nonce, at the same time") },
-                { assertEquals(HttpStatusCode.Forbidden to "This device's proof is over a nonce that has run out: fetch a fresh nonce and dial again.", expired) },
+                { assertEquals(HttpStatusCode.Unauthorized to "This device's proof is over a nonce that has run out: fetch a fresh nonce and dial again.", expired) },
             )
         }
     }
@@ -434,7 +437,8 @@ class KeyedGateTest {
     /**
      * Whether a WebSocket to [path] opened on a fresh proof by [device]. A failed dial has spent its
      * nonce, so the probe that checks the gate refused it proves afresh: reusing the dial's query
-     * would always meet `Replayed`, and so a 403, whatever broke the dial.
+     * would always meet `Replayed`, and so a 401, whatever broke the dial. The one refusal this
+     * checks for, a proven key with no pass, is the gate's 403.
      */
     private suspend fun Rig.opens(path: String, device: DeviceKeyStore): Boolean = try {
         client.webSocket("$path?${query(path, proofQuery(device, path))}", request = { from(LAN) }) { close() }

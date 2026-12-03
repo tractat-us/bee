@@ -152,7 +152,8 @@ internal fun claimsAdmission(revocations: RevocationList): HostAdmission = HostA
  *
  * - the board relay at [BoardRelay.PATH] and the claims voter at [BeeHost.CLAIMS_PATH], **behind
  *   the socket gate**. A socket must name [board] in its `?board=` ([BoardId], bee#46), and come in
- *   one of the four ways on ([admission]). Anything else gets a 403 before the WebSocket upgrade, so
+ *   one of the four ways on ([admission]). Anything else is refused before the WebSocket upgrade (a
+ *   403, or kuilt's status for a device proof that failed: [answerTo]), so
  *   it never reaches the hub or the voter, and a replica of another board never pushes its state.
  * - MCP over Streamable HTTP at [BeeHost.MCP_PATH] (served by [us.tractat.bee.mcp.HttpBridges]),
  *   behind the key half of the same gate. It names no board, since the bridge the host runs for it
