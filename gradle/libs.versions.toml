@@ -17,8 +17,9 @@ logback = "1.6.8"
 # with publish run 1995 (5607981d62, bee#280): a claims link proves a device key to get in
 # (kuilt#3599), the claims host asks an AdmissionPolicy about each newcomer (#3699) and hands it a
 # pass back (#3701), so clusterClient and KtorRoomHost each take a DeviceKeyStore. A device can
-# return on the last pass its host signed (#3748), which no bee link does yet: each
-# dials with a fresh in-memory key, admitted by BeePolicy on ThisRoom terms. Every room factory and
+# return on the last pass its host signed (#3748). Each bee link dials with its device's own key
+# (#291: the page's origin, or this machine's ~/.bee/device; the HTTP bridge stays in memory until
+# #287), admitted by BeePolicy on ThisRoom terms. Every room factory and
 # clusterClient takes an ActAs since de2f9e3bf4 (kuilt#4054); bee passes ActAs.Device, the
 # behaviour from before personas, until it chooses personas (bee#302).
 kuilt = "0.7.0-dev.2145"
