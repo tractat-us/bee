@@ -92,18 +92,18 @@ class BridgePeer private constructor(val bridge: BeeBridge, val board: BoardClie
 
         /**
          * A stdio bridge: [join]ed as this machine, so each claims link proves the key
-         * [MachineDevice] keeps under [home], the same across links and restarts.
+         * [MachineDevice] keeps in [deviceDir], the same across links and restarts.
          */
         @Suppress("LongParameterList")
         fun onThisMachine(
-            home: Path,
+            deviceDir: Path,
             host: HostAddress,
             name: String,
             http: HttpClient,
             scope: CoroutineScope,
             random: Random,
             clock: () -> Instant,
-        ): BridgePeer = join(host, name, http, scope, random, clock, MachineDevice.keys(home))
+        ): BridgePeer = join(host, name, http, scope, random, clock, MachineDevice.keys(deviceDir))
     }
 }
 

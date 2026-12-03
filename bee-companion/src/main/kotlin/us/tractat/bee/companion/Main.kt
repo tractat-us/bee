@@ -96,7 +96,7 @@ fun main(args: Array<String>) {
         TimeSource.Monotonic,
         random = Random.Default,
     )
-    val claims = companionClaims(MachineDevice.home(), host, pin, http, scope, clock, random)
+    val claims = companionClaims(MachineDevice.directory(), host, pin, http, scope, clock, random)
     val name = System.getenv("BEE_SESSION_NAME")?.takeIf { it.isNotBlank() } ?: "companion"
     val identity = BridgeIdentity(name, random) { old, reason -> claims.depart(old, reason) }
     // Presence names the claims link's node, so the host can depart a companion that crashed (bee#28).
@@ -165,18 +165,18 @@ private val STOP_BOUND = 1.5.seconds
 
 /**
  * The companion's claims at [host], for [pin]'s board: each link proves this machine's own key,
- * which [MachineDevice] keeps under [home], the one its stdio bridges prove too.
+ * which [MachineDevice] keeps in [deviceDir], the one its stdio bridges prove too.
  */
 @Suppress("LongParameterList")
 fun companionClaims(
-    home: Path,
+    deviceDir: Path,
     host: HostAddress,
     pin: BoardPin,
     http: HttpClient,
     scope: CoroutineScope,
     clock: () -> Instant,
     random: Random,
-): ClaimsConnection = hostClaims(host, pin, http, scope, MachineDevice.keys(home), clock, random, nodePrefix = "companion")
+): ClaimsConnection = hostClaims(host, pin, http, scope, MachineDevice.keys(deviceDir), clock, random, nodePrefix = "companion")
 
 /** Closes [adapter]'s surface as the process ends, waiting at most [STOP_BOUND] for the host to have it. */
 private fun closeOnStop(adapter: CompanionAdapter) {
