@@ -216,7 +216,7 @@ class KeyedGateTest {
                     cases.getValue("a pass for one claims room"),
                 )
             },
-            { assertEquals(refused("This device's pass was revoked: ask the board's owner to pair it again."), cases.getValue("a revoked device's pass")) },
+            { assertEquals(refused("This device's pass was revoked: ask someone on the board to pair it again."), cases.getValue("a revoked device's pass")) },
             {
                 assertEquals(
                     refused("This device's pass is dated in the future, as this host's clock has gone back: open the page to pair it again."),
@@ -296,7 +296,7 @@ class KeyedGateTest {
      * on its own either: a key in `?k=` still comes on.
      */
     @Test
-    fun aHostWhoseSpentNoncesAreFullSaysBackOffWith503() = gated(nonces = { ProofNonces.create(ttl = TTL, capacity = 1) }) { rig ->
+    fun aHostWhoseSpentNoncesAreFullSaysBackOffWith503() = gated(nonces = { ProofNonces.create(ttl = BUSY_TTL, capacity = 1) }) { rig ->
         val path = BoardRelay.PATH
         val probe = "$path/$PROBE"
         val device = deviceWithPass()
@@ -309,7 +309,7 @@ class KeyedGateTest {
             { assertEquals(HttpStatusCode.OK, first, "rig: the one proof the host can hold fills its spent nonces") },
             { assertEquals(HttpStatusCode.ServiceUnavailable, busy.status) },
             { assertEquals("This host is checking too many devices' proofs to check another now: dial again later.", busyBody) },
-            { assertEquals("90", busy.headers[HttpHeaders.RetryAfter], "the nonces' lifetime, in seconds") },
+            { assertEquals("91", busy.headers[HttpHeaders.RetryAfter], "the nonces' lifetime, rounded up to whole seconds") },
             { assertEquals(HttpStatusCode.OK to "Token", withKey, "a key still comes on past a busy proof") },
         )
     }
@@ -477,6 +477,9 @@ class KeyedGateTest {
 
         /** How long the host's nonces stay good, where a test sets it. */
         val TTL = 90.seconds
+
+        /** A lifetime that isn't whole seconds, so `Retry-After` must round up, never down. */
+        val BUSY_TTL = 90.5.seconds
 
         val BOARD_ID = BoardId.mint()
         val OWNER = DeviceKey("the-owner-key-from-BEE_OWNER_KEY")

@@ -298,7 +298,7 @@ private fun answerTo(proof: DeviceProofVerdict, backOff: Duration): GateAnswer =
         GrantVerdict.BadSignature -> GateAnswer.Refuse("This device's pass isn't signed by this host: open the page to pair it again.")
         GrantVerdict.WrongSubject -> GateAnswer.Refuse("This device's pass was made out to another device: open the page to pair it.")
         GrantVerdict.WrongScope -> GateAnswer.Refuse("This device's pass is for one room, not the whole board: open the page to pair it again.")
-        GrantVerdict.Revoked -> GateAnswer.Refuse("This device's pass was revoked: ask the board's owner to pair it again.")
+        GrantVerdict.Revoked -> GateAnswer.Refuse("This device's pass was revoked: ask someone on the board to pair it again.")
         GrantVerdict.NotYetValid -> GateAnswer.Refuse("This device's pass is dated in the future, as this host's clock has gone back: open the page to pair it again.")
         GrantVerdict.Expired -> GateAnswer.Refuse("This device's pass has expired: open the page to pair it again.")
     }
