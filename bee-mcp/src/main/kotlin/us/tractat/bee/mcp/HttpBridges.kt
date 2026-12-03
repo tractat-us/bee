@@ -37,6 +37,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import us.tractat.bee.core.DepartReason
 import us.tractat.bee.core.HostAddress
 import us.tractat.bee.core.PairingWire
+import us.tractat.kuilt.identity.InMemoryDeviceKeyStore
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -186,9 +187,12 @@ class HttpBridges internal constructor(
         // The call arrived on the host's own port: the bridge dials it on loopback, with the host's own key.
         val host = HostAddress.parse("ws://127.0.0.1:${call.request.local.localPort}/?${PairingWire.KEY_PARAM}=$dialKey")
         val bridgeScope = CoroutineScope(work.coroutineContext + SupervisorJob(supervisor) + CoroutineName("http-bridge-$name"))
+        // TODO(#287): the key the host holds for this session's Claude token, in dataDir/bridges/.
+        // Until a token has one, each session's links prove a key of their own, in memory.
+        val deviceKeys = InMemoryDeviceKeyStore()
         val peer = when (resumed) {
-            null -> BridgePeer.join(host, name, http, bridgeScope, random, clock)
-            else -> BridgePeer.join(host, name, http, bridgeScope, random, clock, resumed.current, resumed.held)
+            null -> BridgePeer.join(host, name, http, bridgeScope, random, clock, deviceKeys)
+            else -> BridgePeer.join(host, name, http, bridgeScope, random, clock, deviceKeys, resumed.current, resumed.held)
         }
         val server = BeeServer.create(peer.bridge)
         val session = Session(peer, bridgeScope, server, name, caller, canResume, resumed)

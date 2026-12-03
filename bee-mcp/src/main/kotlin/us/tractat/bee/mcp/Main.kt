@@ -54,7 +54,8 @@ fun main() {
     // The bridge's own work (the board, claims, a retire on /clear) runs here; one failure must not end the rest.
     val bridgeScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val http = peerHttpClient()
-    val peer = BridgePeer.join(host, sessionName(), http, bridgeScope, random, clock)
+    // Every claims link proves this machine's own key, kept in ~/.bee/device (MachineDevice).
+    val peer = BridgePeer.onThisMachine(MachineDevice.home(), host, sessionName(), http, bridgeScope, random, clock)
     val bridge = peer.bridge
     val board = peer.board
     val pin = peer.pin

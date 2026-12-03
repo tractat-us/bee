@@ -74,8 +74,8 @@ class ClaimsLink private constructor(val node: NodeId, private val cluster: Clus
          *
          * @param deviceKeys the key this link proves to get into the claims room: its device's own,
          *   the one it shows the gate, kept under [DEVICE_APP_ID]. Every link of one device shares it,
-         *   across rebuilds and restarts, though each is a new [node]. The room keeps no pass of its
-         *   across links, so each is a newcomer `BeePolicy` admits (bee-host). The link names its
+         *   across rebuilds and restarts, though each is a new [node]. Each link is a room of its own,
+         *   so each is a newcomer `BeePolicy` admits (bee-host). The link names its
          *   device as [node], since kuilt reads the id beside the key on each join.
          * @param random draws the [ClaimsClient]'s incarnation; never seed it from [node].
          */

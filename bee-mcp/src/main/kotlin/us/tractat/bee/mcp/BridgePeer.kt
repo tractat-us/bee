@@ -17,8 +17,9 @@ import us.tractat.bee.core.SpokeLoom
 import us.tractat.bee.core.askBoardId
 import us.tractat.bee.core.pinnedTo
 import us.tractat.kuilt.crdt.ReplicaId
-import us.tractat.kuilt.identity.InMemoryDeviceKeyStore
+import us.tractat.kuilt.identity.DeviceKeyStore
 import us.tractat.kuilt.raft.NodeId
+import java.nio.file.Path
 import kotlin.random.Random
 import kotlin.time.Instant
 import kotlin.uuid.ExperimentalUuidApi
@@ -48,7 +49,8 @@ class BridgePeer private constructor(val bridge: BeeBridge, val board: BoardClie
          * Joins a bridge named [name] to [host], dialling with [http], its work on [scope]. A
          * retired identity's `Depart` goes through Raft. Its claims link dials at once; the board
          * waits for [start], so a peer that is never started never shows on the board. It acts as
-         * [identity], having held [before] too ([BridgeIdentity]).
+         * [identity], having held [before] too ([BridgeIdentity]). Each claims link proves
+         * [deviceKeys]' key: [onThisMachine] gives a stdio bridge this machine's.
          */
         @OptIn(ExperimentalUuidApi::class)
         @Suppress("LongParameterList")
@@ -59,6 +61,7 @@ class BridgePeer private constructor(val bridge: BeeBridge, val board: BoardClie
             scope: CoroutineScope,
             random: Random,
             clock: () -> Instant,
+            deviceKeys: DeviceKeyStore,
             identity: PeerIdentity = PeerIdentity.agent(name, random),
             before: Set<PeerIdentity> = emptySet(),
         ): BridgePeer {
@@ -75,16 +78,7 @@ class BridgePeer private constructor(val bridge: BeeBridge, val board: BoardClie
                 TimeSource.Monotonic,
                 random = Random.Default,
             )
-            // TODO(kuilt#3110): one refused dial ends clusterClient's reconnect loop for good, so the
-            // connection rebuilds a failed link, under a fresh node each time (kuilt keeps a NodeId unique).
-            val claims = ClaimsConnection(
-                scope = scope,
-                nextNode = { NodeId("mcp-${Uuid.random()}") },
-                open = { node, linkScope -> ClaimsLink.overWebSocket(node, http, host, pin, linkScope, InMemoryDeviceKeyStore(), clock, random) },
-                // A dial's failure can name the URL it dialled, key and all: log it as the host describes it.
-                onFailure = { failure -> logger.warn { "The claims link failed; rebuilding it. ${host.describe(failure)}" } },
-                retryDelay = ClaimsConnection.jitteredBackoff(random),
-            )
+            val claims = hostClaims(host, pin, http, scope, deviceKeys, clock, random, nodePrefix = "mcp")
             val identities = BridgeIdentity(name, random, identity, before) { old, reason ->
                 val committed = claims.depart(old, reason)
                 logger.info { "Retired $old ($reason); its Depart ${if (committed) "committed" else "is pending until claims are back"}." }
@@ -95,5 +89,48 @@ class BridgePeer private constructor(val bridge: BeeBridge, val board: BoardClie
             val bridge = BeeBridge(board, author, claims, identities, presence, clock, scope)
             return BridgePeer(bridge, board, pin, identities)
         }
+
+        /**
+         * A stdio bridge: [join]ed as this machine, so each claims link proves the key
+         * [MachineDevice] keeps under [home], the same across links and restarts.
+         */
+        @Suppress("LongParameterList")
+        fun onThisMachine(
+            home: Path,
+            host: HostAddress,
+            name: String,
+            http: HttpClient,
+            scope: CoroutineScope,
+            random: Random,
+            clock: () -> Instant,
+        ): BridgePeer = join(host, name, http, scope, random, clock, MachineDevice.keys(home))
     }
 }
+
+/**
+ * A peer's claims at [host], for the board [pin] names, on [scope]: each link dials
+ * [ClaimsLink.PATH] through [http] under a fresh node `<nodePrefix>-<uuid>`, and proves
+ * [deviceKeys]' key, its device's own. A bridge's and the companion's alike.
+ *
+ * TODO(kuilt#3110): one refused dial ends clusterClient's reconnect loop for good, so the
+ * connection rebuilds a failed link, under a fresh node each time (kuilt keeps a NodeId unique).
+ */
+@OptIn(ExperimentalUuidApi::class)
+@Suppress("LongParameterList")
+fun hostClaims(
+    host: HostAddress,
+    pin: BoardPin,
+    http: HttpClient,
+    scope: CoroutineScope,
+    deviceKeys: DeviceKeyStore,
+    clock: () -> Instant,
+    random: Random,
+    nodePrefix: String,
+): ClaimsConnection = ClaimsConnection(
+    scope = scope,
+    nextNode = { NodeId("$nodePrefix-${Uuid.random()}") },
+    open = { node, linkScope -> ClaimsLink.overWebSocket(node, http, host, pin, linkScope, deviceKeys, clock, random) },
+    // A dial's failure can name the URL it dialled, key and all: log it as the host describes it.
+    onFailure = { failure -> logger.warn { "The claims link failed; rebuilding it. ${host.describe(failure)}" } },
+    retryDelay = ClaimsConnection.jitteredBackoff(random),
+)
