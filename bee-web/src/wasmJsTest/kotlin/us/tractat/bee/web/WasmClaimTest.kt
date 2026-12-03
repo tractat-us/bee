@@ -7,26 +7,40 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import us.tractat.bee.core.ClaimOutcome
 import us.tractat.bee.core.ClaimTarget
+import us.tractat.bee.core.BoardId
+import us.tractat.bee.core.BoardPin
 import us.tractat.bee.core.ClaimsClient
+import us.tractat.bee.core.DEVICE_APP_ID
 import us.tractat.bee.core.PeerIdentity
 import us.tractat.kuilt.cluster.ClusterEndpoints
 import us.tractat.kuilt.cluster.clusterClient
 import us.tractat.kuilt.core.PeerId
+import us.tractat.kuilt.identity.DeviceKeyStore
 import us.tractat.kuilt.identity.InMemoryDeviceKeyStore
+import us.tractat.kuilt.identity.platform
 import us.tractat.kuilt.raft.ClusterConfig
 import us.tractat.kuilt.raft.NodeId
 import us.tractat.kuilt.raft.RaftConfig
 import us.tractat.kuilt.websocket.KtorClientLoom
+import us.tractat.kuilt.test.assertAll
 import us.tractat.kuilt.websocket.WebSocketAdvertisement
 import kotlin.random.Random
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /** The fixture voter's port, which the build injects with `-Pbee.realsocket.tests=true`; -1 without it. */
@@ -69,6 +83,45 @@ class WasmClaimTest {
                 val outcome = withTimeout(30.seconds) { claims.claim(ClaimTarget("record:wasm:${node.value}"), by) }
                 println("[claims-spike] wasm: claim latency ${claims.latencies.value}")
                 assertIs<ClaimOutcome.Won>(outcome)
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    /**
+     * The page's own claims, built as the page builds them, prove its origin's key (bee#291): the
+     * claims room's pass for the link lands in the origin's store, naming that key. Each link is a
+     * room of its own, so it is one pass more than the store held before. Skips without the fixture voter.
+     */
+    @Test
+    fun aPagesClaimsLinkProvesItsOriginsKey() = runTest(timeout = 60.seconds) {
+        val port = fixtureVoterPort()
+        if (port < 0) {
+            println("WasmClaimTest skipped: no fixture voter (pass -Pbee.realsocket.tests=true)")
+            return@runTest
+        }
+        withContext(Dispatchers.Default) {
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
+            val origin = DeviceKeyStore.platform(DEVICE_APP_ID)
+            val before = origin.grants().size
+            try {
+                val http = HttpClient(Js) { install(WebSockets) }
+                val claims = assertNotNull(
+                    pageClaims(secureContext = true) { keys ->
+                        claimsConnection(http, BoardPin.to(BoardId.mint()), "ws://127.0.0.1:$port/ws/claims", keys, scope) { Clock.System.now() }
+                    },
+                )
+                withTimeout(30.seconds) { claims.link.filterNotNull().first() }
+                val after = withTimeoutOrNull(10.seconds) {
+                    while (origin.grants().size <= before) delay(50.milliseconds)
+                    origin.grants()
+                }.orEmpty()
+                val key = origin.deviceKey().id
+                assertAll(
+                    { assertEquals(before + 1, after.size, "the origin's store holds the link's pass: $after") },
+                    { assertTrue(after.all { it.subject == key }, "every pass names the origin's key: $after") },
+                )
             } finally {
                 scope.cancel()
             }
