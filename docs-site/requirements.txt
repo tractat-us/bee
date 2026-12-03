@@ -4,7 +4,7 @@ mkdocs-llmstxt==0.5.1
 # Transitive, pinned because the site's own code leans on them: hooks.py replaces
 # Markdown's toc.unique, properdocs.yml configures pymdown-extensions, and
 # llmstxt_preprocess.py edits the page through bs4.
-Markdown==3.11.3
+Markdown==3.11.4
 pymdown-extensions==12.3
 beautifulsoup4==4.15.0
 # plan_pages.py reads docs/project/plan.yaml and checks it against its schema.
