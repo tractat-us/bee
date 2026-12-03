@@ -1,6 +1,7 @@
 package us.tractat.bee.companion
 
 import io.github.oshai.kotlinlogging.KotlinLogging
+import io.ktor.client.HttpClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -17,7 +18,6 @@ import us.tractat.bee.core.BoardClient
 import us.tractat.bee.core.BoardId
 import us.tractat.bee.core.BoardPin
 import us.tractat.bee.core.ClaimsConnection
-import us.tractat.bee.core.ClaimsLink
 import us.tractat.bee.core.HostAddress
 import us.tractat.bee.core.Presence
 import us.tractat.bee.core.SpokeLoom
@@ -27,13 +27,13 @@ import us.tractat.bee.mcp.AnotherBoard
 import us.tractat.bee.mcp.BeeBridge
 import us.tractat.bee.mcp.BoardActionSource
 import us.tractat.bee.mcp.BridgeIdentity
+import us.tractat.bee.mcp.MachineDevice
 import us.tractat.bee.mcp.awaitAnotherBoard
 import us.tractat.bee.mcp.beeHostFrom
 import us.tractat.bee.mcp.boardNamedOrNull
+import us.tractat.bee.mcp.hostClaims
 import us.tractat.bee.mcp.peerHttpClient
 import us.tractat.kuilt.crdt.ReplicaId
-import us.tractat.kuilt.identity.InMemoryDeviceKeyStore
-import us.tractat.kuilt.raft.NodeId
 import java.io.IOException
 import java.io.PrintStream
 import java.nio.file.Files
@@ -47,6 +47,7 @@ import kotlin.system.exitProcess
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 import kotlin.time.TimeSource
@@ -95,16 +96,7 @@ fun main(args: Array<String>) {
         TimeSource.Monotonic,
         random = Random.Default,
     )
-    // TODO(kuilt#3110): one refused dial ends clusterClient's reconnect loop, so the connection
-    // rebuilds a failed link under a fresh node, as the bridge's does.
-    val claims = ClaimsConnection(
-        scope = scope,
-        nextNode = { NodeId("companion-${Uuid.random()}") },
-        open = { node, linkScope -> ClaimsLink.overWebSocket(node, http, host, pin, linkScope, InMemoryDeviceKeyStore(), clock, random) },
-        // A dial's failure can name the URL it dialled, key and all: log it as the host describes it.
-        onFailure = { failure -> logger.warn { "The claims link failed; rebuilding it. ${host.describe(failure)}" } },
-        retryDelay = ClaimsConnection.jitteredBackoff(random),
-    )
+    val claims = companionClaims(MachineDevice.directory(), host, pin, http, scope, clock, random)
     val name = System.getenv("BEE_SESSION_NAME")?.takeIf { it.isNotBlank() } ?: "companion"
     val identity = BridgeIdentity(name, random) { old, reason -> claims.depart(old, reason) }
     // Presence names the claims link's node, so the host can depart a companion that crashed (bee#28).
@@ -170,6 +162,21 @@ fun main(args: Array<String>) {
  * stop script's SIGKILL, which follows its SIGTERM after about 2 s.
  */
 private val STOP_BOUND = 1.5.seconds
+
+/**
+ * The companion's claims at [host], for [pin]'s board: each link proves this machine's own key,
+ * which [MachineDevice] keeps in [deviceDir], the one its stdio bridges prove too.
+ */
+@Suppress("LongParameterList")
+fun companionClaims(
+    deviceDir: Path,
+    host: HostAddress,
+    pin: BoardPin,
+    http: HttpClient,
+    scope: CoroutineScope,
+    clock: () -> Instant,
+    random: Random,
+): ClaimsConnection = hostClaims(host, pin, http, scope, MachineDevice.keys(deviceDir), clock, random, nodePrefix = "companion")
 
 /** Closes [adapter]'s surface as the process ends, waiting at most [STOP_BOUND] for the host to have it. */
 private fun closeOnStop(adapter: CompanionAdapter) {

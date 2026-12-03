@@ -40,6 +40,9 @@ export async function startAgent(name, { port = process.env.BEE_E2E_PORT, server
       // Its own run dir: under a Claude session the bridge would otherwise overwrite, then delete,
       // the developer's real ~/.bee/run/<claudePid>.json.
       BEE_RUN_DIR: mkdtempSync(join(tmpdir(), 'bee-e2e-run-')),
+      // Its own device key: the machine's real one, in ~/.bee/device, would keep a pass from every
+      // throwaway host (tractat-us/kuilt#4044).
+      BEE_DEVICE_DIR: mkdtempSync(join(tmpdir(), 'bee-e2e-device-')),
     },
     stdio: ['pipe', 'pipe', 'pipe'],
   });

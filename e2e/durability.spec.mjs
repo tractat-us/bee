@@ -43,7 +43,8 @@ async function countWrites(context) {
     window.__beePuts = 0;
     const put = IDBObjectStore.prototype.put;
     IDBObjectStore.prototype.put = function (...args) {
-      window.__beePuts += 1;
+      // Only the board's copy counts: kuilt's device-key store writes its passes to IndexedDB too (#291).
+      if (this.transaction.db.name === 'bee-board') window.__beePuts += 1;
       return put.apply(this, args);
     };
   });

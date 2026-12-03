@@ -47,7 +47,7 @@ import us.tractat.kuilt.cluster.ClusterEndpoints
 import us.tractat.kuilt.crdt.Dot
 import us.tractat.kuilt.crdt.ReplicaId
 import us.tractat.kuilt.crdt.VersionVector
-import us.tractat.kuilt.identity.InMemoryDeviceKeyStore
+import us.tractat.kuilt.identity.DeviceKeyStore
 import us.tractat.kuilt.raft.NodeId
 import us.tractat.kuilt.raft.RaftConfig
 import us.tractat.kuilt.websocket.KtorClientLoom
@@ -364,8 +364,8 @@ private fun startBoard(http: HttpClient, actor: PeerIdentity, viewer: Viewer, sc
         val answering = if (screen) {
             OrphanAnswering.Refused
         } else {
-            val claims = claimsConnection(http, pin, query, scope, clock)
-            OrphanAnswering.ByPerson(OrphanAnswers({ claims.link.value?.client }, actor))
+            val claims = pageClaims(isSecureContext()) { keys -> claimsConnection(http, pin, socketUrl(ClaimsLink.PATH, query), keys, scope, clock) }
+            OrphanAnswering.ByPerson(OrphanAnswers({ claims?.link?.value?.client }, actor))
         }
         BoardDriver(client, A2uiRenderer(root, chrome::place), root, author, actor, inputs, answering, clock, onProblem).start(scope)
         HistoryStrip(client, author, document.body!!, onProblem).start(scope)
@@ -396,12 +396,21 @@ private fun startBoard(http: HttpClient, actor: PeerIdentity, viewer: Viewer, sc
 }
 
 /**
- * This page's claims, through the host's voter at [ClaimsLink.PATH], with the same key [query]
- * and board [pin] as its board socket. Each link dials under a fresh Raft node, as kuilt requires;
- * the claimant is the person, the same across tabs.
+ * This page's claims, through the host's voter at [url], its [ClaimsLink.PATH] with the same key
+ * as its board socket, naming the board [pin] names. Each link dials under a fresh Raft node, as
+ * kuilt requires, and proves [deviceKeys]' key, the page's own ([pageClaims]); the claimant is the
+ * person, the same across tabs.
  */
 @OptIn(ExperimentalUuidApi::class)
-private fun claimsConnection(http: HttpClient, pin: BoardPin, query: String, scope: CoroutineScope, clock: () -> Instant): ClaimsConnection =
+@Suppress("LongParameterList")
+internal fun claimsConnection(
+    http: HttpClient,
+    pin: BoardPin,
+    url: String,
+    deviceKeys: DeviceKeyStore,
+    scope: CoroutineScope,
+    clock: () -> Instant,
+): ClaimsConnection =
     ClaimsConnection(
         scope = scope,
         nextNode = { NodeId("web-${Uuid.random()}") },
@@ -409,10 +418,10 @@ private fun claimsConnection(http: HttpClient, pin: BoardPin, query: String, sco
             ClaimsLink.open(
                 node = node,
                 loomFor = { peer -> KtorClientLoom(http, selfPeerId = peer).pinnedTo(pin) },
-                endpoints = ClusterEndpoints(listOf(WebSocketAdvertisement(socketUrl(ClaimsLink.PATH, query), ClaimsLink.SERVER, ClaimsLink.SESSION))),
+                endpoints = ClusterEndpoints(listOf(WebSocketAdvertisement(url, ClaimsLink.SERVER, ClaimsLink.SESSION))),
                 scope = linkScope,
                 raftConfig = RaftConfig(),
-                deviceKeys = InMemoryDeviceKeyStore(),
+                deviceKeys = deviceKeys,
                 clock = clock,
                 random = Random.Default,
             )

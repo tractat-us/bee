@@ -130,16 +130,23 @@ which makes each accepted connection a two-peer room of its own, under a `server
 is a `KtorConnectionSource` feeding a `hostedOverlay` hub ([`BoardRelay.kt`](../../bee-host/src/main/kotlin/us/tractat/bee/host/BoardRelay.kt)),
 which runs no admission of its own. Both sit behind the same key gate. On kuilt `0.7.0-dev.2084`, with
 key-bound admission since [#280](https://github.com/tractat-us/bee/pull/280), each claims link
-proves a fresh in-memory device key and names its node as its device id, and the room's policy is
-`BeePolicy`, so the gate alone decides. `BeePolicy` answers bee's own
+proves its device's own key and names its node as its device id, and the room's policy is
+`BeePolicy`, so the gate alone decides. Since [#291](https://github.com/tractat-us/bee/issues/291)
+that key is the page's `DeviceKeyStore.platform("bee")`
+([`PageDevice.kt`](../../bee-web/src/wasmJsMain/kotlin/us/tractat/bee/web/PageDevice.kt)), and this
+machine's `DeviceKeyStore.platform("bee", ~/.bee/device)` for a stdio bridge or the companion
+([`MachineDevice.kt`](../../bee-mcp/src/main/kotlin/us/tractat/bee/mcp/MachineDevice.kt),
+`MachineDeviceKeyTest`). An HTTP bridge proves a key of its session's own, held in memory, until
+[#287](https://github.com/tractat-us/bee/issues/287). Each link leaves its device's store one more
+pass, which nothing removes yet (tractat-us/kuilt#4044). `BeePolicy` answers bee's own
 `NewcomerTerms`, which has no reach, so each newcomer's pass is `ThisRoom` and dies with its
 connection ([`BeePolicy.kt`](../../bee-host/src/main/kotlin/us/tractat/bee/host/BeePolicy.kt),
 `BeePolicyTest`, [#283](https://github.com/tractat-us/bee/issues/283)). The host's own key, which
 signs the room's passes, is `DeviceKeyStore.platform("identity", dataDir)`, and its
 `RevocationList` is kept in `revocations/` beside it, so both outlive a restart
 ([`HostIdentity.kt`](../../bee-host/src/main/kotlin/us/tractat/bee/host/HostIdentity.kt),
-[#290](https://github.com/tractat-us/bee/issues/290)). Nothing revokes a key yet ([#164](https://github.com/tractat-us/bee/issues/164)). A page with no WebCrypto, a LAN page over plain
-HTTP, opens no claims link ([#282](https://github.com/tractat-us/bee/issues/282)).
+[#290](https://github.com/tractat-us/bee/issues/290)). Nothing revokes a key yet ([#164](https://github.com/tractat-us/bee/issues/164)). A page with no secure context, a LAN page over plain
+HTTP, has no WebCrypto, so it holds no key and opens no claims link ([#282](https://github.com/tractat-us/bee/issues/282)).
 
 **Who is who is declared, not known.** A person is `human:<name>` from the page's `?name=`, an
 agent's identity is minted by its bridge, and each peer posts its own presence to the board
@@ -227,8 +234,8 @@ whatever the name, since everyone holding the link holds it." It now reads:
 | Who | Its key | Notes |
 |---|---|---|
 | The page (bee-web) | `DeviceKeyStore.platform("bee")`: a WebCrypto key the page can't export, in IndexedDB, with its pass | Every tab of the origin is one device, so a new tab no longer pairs again. Needs a secure context: loopback and hosted boards have one, a LAN page needs [#73](https://github.com/tractat-us/bee/issues/73) first |
-| A stdio bridge or the companion | `DeviceKeyStore.platform("bee", ~/.bee/device)`, one key per machine | Never under `~/.bee/host`, which is the host's. `BEE_HOST` carries a join link or a Claude token |
-| An HTTP bridge | A key the host holds for its Claude token, in `dataDir/bridges/`. It holds no pass, since each claims link is a newcomer | The Claude itself holds the URL and nothing else |
+| A stdio bridge or the companion | `DeviceKeyStore.platform("bee", ~/.bee/device)`, one key per machine, owner-only | Never under `~/.bee/host`, which is the host's. `BEE_HOST` carries a join link or a Claude token. `BEE_DEVICE_DIR` moves it, as the e2e suite does |
+| An HTTP bridge | A key the host holds for its Claude token, in `dataDir/bridges/`. It holds no pass, since each claims link is a newcomer | The Claude itself holds the URL and nothing else. Until [#287](https://github.com/tractat-us/bee/issues/287), a key per session, in memory |
 | The host | `DeviceKeyStore.platform("identity", dataDir)` | Moves with `--data-dir`, as the board does |
 
 **Migration, from the code.** New state goes in new files: `KeyFile.load` refuses a line it

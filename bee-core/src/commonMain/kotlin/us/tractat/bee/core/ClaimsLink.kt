@@ -72,10 +72,12 @@ class ClaimsLink private constructor(val node: NodeId, private val cluster: Clus
          * A claims link under [node], dialling through the loom [loomFor] builds for the peer id
          * `PeerId(node.value)`. The loom and the learner can't disagree on who this client is.
          *
-         * @param deviceKeys the key this link proves to get into the claims room. Give each link a
-         *   fresh `InMemoryDeviceKeyStore`: a link is a new device to the voter, as it is a new [node],
-         *   so nothing about one link carries to the next. The host admits any key (`claimsAdmission()` in bee-host's `SocketGate`).
-         *   The link names its device as [node] for the same reason.
+         * @param deviceKeys the key this link proves to get into the claims room: its device's own,
+         *   the one it shows the gate, kept under [DEVICE_APP_ID]. Every link of one device shares it,
+         *   across rebuilds and restarts, though each is a new [node]. Each link is a room of its own,
+         *   so each is a newcomer `BeePolicy` admits (bee-host), and leaves the store one more pass
+         *   that nothing removes (TODO(kuilt#4044)). The link names its device as [node], since
+         *   kuilt reads the id beside the key on each join.
          * @param random draws the [ClaimsClient]'s incarnation; never seed it from [node].
          */
         @Suppress("LongParameterList")
