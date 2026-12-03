@@ -23,6 +23,9 @@ const screenDir = join(dirs, 'content');
 const stateDir = join(dirs, 'state');
 const eventsFile = join(stateDir, 'events');
 const companionBin = join(repo, 'bee-companion/build/install/bee-companion/bin/bee-companion');
+// Each companion's own device key: the machine's real one, in ~/.bee/device, would keep a pass
+// from every throwaway host (tractat-us/kuilt#4044).
+const deviceDir = () => mkdtempSync(join(tmpdir(), 'bee-e2e-device-'));
 const template = join(dirs, 'frame-template.html');
 // A fixture frame template, shaped like the companion's: its CSS, and the content slot.
 const TEMPLATE = '<!DOCTYPE html><html><head><style>.options{display:flex;gap:1rem}</style></head>' +
@@ -47,7 +50,7 @@ test.beforeAll(async () => {
     stdio: 'inherit',
   });
   companion = spawn(companionBin, ['--screen-dir', screenDir, '--state-dir', stateDir, '--frame-template', template], {
-    env: { ...process.env, BEE_HOST: `ws://127.0.0.1:${port}` },
+    env: { ...process.env, BEE_HOST: `ws://127.0.0.1:${port}`, BEE_DEVICE_DIR: deviceDir() },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   companion.lines = [];
@@ -509,7 +512,7 @@ test('a sketch that steals focus during a click in another sketch records nothin
   mkdirSync(ownScreens, { recursive: true });
   writeFileSync(join(ownScreens, 'chooser.html'), options.replace('Which layout?', 'Chooser layout?'));
   const chooser = spawn(companionBin, ['--screen-dir', ownScreens, '--state-dir', ownState, '--frame-template', template], {
-    env: { ...process.env, BEE_HOST: `ws://127.0.0.1:${port}` },
+    env: { ...process.env, BEE_HOST: `ws://127.0.0.1:${port}`, BEE_DEVICE_DIR: deviceDir() },
     stdio: ['ignore', 'ignore', 'inherit'],
   });
   const exited = new Promise((resolve) => chooser.on('exit', (code, signal) => resolve(code ?? signal)));
@@ -587,7 +590,7 @@ test('a companion stopped with SIGTERM closes its surface and reads as left', as
   mkdirSync(ownScreens, { recursive: true });
   writeFileSync(join(ownScreens, 'stopping.html'), '<h2>About to stop</h2>');
   const stopping = spawn(companionBin, ['--screen-dir', ownScreens, '--state-dir', ownState, '--frame-template', template], {
-    env: { ...process.env, BEE_HOST: `ws://127.0.0.1:${port}`, BEE_SESSION_NAME: 'stopping' },
+    env: { ...process.env, BEE_HOST: `ws://127.0.0.1:${port}`, BEE_SESSION_NAME: 'stopping', BEE_DEVICE_DIR: deviceDir() },
     stdio: ['ignore', 'ignore', 'pipe'],
   });
   const exited = new Promise((resolve) => stopping.on('exit', (code, signal) => resolve(code ?? signal)));
@@ -630,7 +633,7 @@ test('a companion whose adapter fails exits and says it stopped', async () => {
   const ownState = join(own, 'state');
   mkdirSync(ownScreens, { recursive: true });
   const failing = spawn(companionBin, ['--screen-dir', ownScreens, '--state-dir', ownState, '--frame-template', template], {
-    env: { ...process.env, BEE_HOST: `ws://127.0.0.1:${port}` },
+    env: { ...process.env, BEE_HOST: `ws://127.0.0.1:${port}`, BEE_DEVICE_DIR: deviceDir() },
     stdio: ['ignore', 'ignore', 'inherit'],
   });
   const exited = new Promise((resolve) => failing.on('exit', (code) => resolve(code)));

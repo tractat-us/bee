@@ -65,7 +65,8 @@ What else to know:
 - **The board lives in `~/.bee/host`.** `--data-dir <dir>` keeps it elsewhere, and a fresh
   directory is a fresh board. `BEE_HOME` moves everything `bee-up` keeps, the board included, so
   `BEE_HOME=$(mktemp -d) bin/bee-up --port 8300` is a scratch board that shares nothing with your
-  own.
+  own, but for this machine's device key in `~/.bee/device`, which every bridge and companion on
+  the machine shares on purpose. Set `BEE_DEVICE_DIR` to keep a scratch key apart too.
 - **Upgrade with the host stopped.** A running host keeps running the version that started it,
   so stop it first, upgrade, and start it again. The board, its link and every paired device
   survive:

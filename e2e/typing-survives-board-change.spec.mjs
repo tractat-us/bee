@@ -38,7 +38,7 @@ test.beforeAll(async () => {
     stdio: 'inherit',
   });
   companion = spawn(companionBin, ['--screen-dir', screenDir, '--state-dir', stateDir, '--frame-template', template], {
-    env: { ...process.env, BEE_HOST: `ws://127.0.0.1:${process.env.BEE_E2E_PORT}` },
+    env: { ...process.env, BEE_HOST: `ws://127.0.0.1:${process.env.BEE_E2E_PORT}`, BEE_DEVICE_DIR: mkdtempSync(join(tmpdir(), 'bee-e2e-device-')) },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   exited = new Promise((resolve) => companion.once('exit', resolve));

@@ -234,7 +234,7 @@ whatever the name, since everyone holding the link holds it." It now reads:
 | Who | Its key | Notes |
 |---|---|---|
 | The page (bee-web) | `DeviceKeyStore.platform("bee")`: a WebCrypto key the page can't export, in IndexedDB, with its pass | Every tab of the origin is one device, so a new tab no longer pairs again. Needs a secure context: loopback and hosted boards have one, a LAN page needs [#73](https://github.com/tractat-us/bee/issues/73) first |
-| A stdio bridge or the companion | `DeviceKeyStore.platform("bee", ~/.bee/device)`, one key per machine | Never under `~/.bee/host`, which is the host's. `BEE_HOST` carries a join link or a Claude token |
+| A stdio bridge or the companion | `DeviceKeyStore.platform("bee", ~/.bee/device)`, one key per machine, owner-only | Never under `~/.bee/host`, which is the host's. `BEE_HOST` carries a join link or a Claude token. `BEE_DEVICE_DIR` moves it, as the e2e suite does |
 | An HTTP bridge | A key the host holds for its Claude token, in `dataDir/bridges/`. It holds no pass, since each claims link is a newcomer | The Claude itself holds the URL and nothing else. Until [#287](https://github.com/tractat-us/bee/issues/287), a key per session, in memory |
 | The host | `DeviceKeyStore.platform("identity", dataDir)` | Moves with `--data-dir`, as the board does |
 
