@@ -25,6 +25,7 @@ import us.tractat.kuilt.cluster.ClusterEndpoints
 import us.tractat.kuilt.cluster.clusterClient
 import us.tractat.kuilt.core.PeerId
 import us.tractat.kuilt.identity.DeviceKeyStore
+import us.tractat.kuilt.identity.GrantSubject
 import us.tractat.kuilt.identity.InMemoryDeviceKeyStore
 import us.tractat.kuilt.identity.platform
 import us.tractat.kuilt.raft.ClusterConfig
@@ -122,7 +123,7 @@ class WasmClaimTest {
                 val key = origin.deviceKey().id
                 assertAll(
                     { assertEquals(before + 1, after.size, "the origin's store holds the link's pass: $after") },
-                    { assertTrue(after.all { it.subject == key }, "every pass names the origin's key: $after") },
+                    { assertTrue(after.all { it.subject == GrantSubject.Key(key) }, "every pass names the origin's key: $after") },
                 )
             } finally {
                 scope.cancel()

@@ -21,6 +21,8 @@ import us.tractat.bee.mcp.BridgePeer
 import us.tractat.bee.mcp.MachineDevice
 import us.tractat.bee.mcp.peerHttpClient
 import us.tractat.kuilt.identity.Grant
+import us.tractat.kuilt.identity.GrantAuthority
+import us.tractat.kuilt.identity.GrantSubject
 import us.tractat.kuilt.test.assertAll
 import java.nio.file.Files
 import java.nio.file.attribute.PosixFilePermissions
@@ -116,8 +118,8 @@ class MachineDeviceKeyTest {
                 // At least: a link clusterClient re-joins within a run is given another pass.
                 { assertTrue(afterFirst.isNotEmpty(), "after the first run, this machine's store holds the pass its link was given: $afterFirst") },
                 { assertTrue(afterSecond.size > afterFirst.size, "after the second, more: $afterFirst, then $afterSecond") },
-                { assertTrue(afterSecond.all { it.subject == machine }, "every pass names this machine's key, ${machine.value}: $afterSecond") },
-                { assertTrue(afterSecond.all { it.issuer == hostKey }, "rig: the host's claims room issued each: $afterSecond") },
+                { assertTrue(afterSecond.all { it.subject == GrantSubject.Key(machine) }, "every pass names this machine's key, ${machine.value}: $afterSecond") },
+                { assertTrue(afterSecond.all { it.issuer == GrantAuthority.Key(hostKey) }, "rig: the host's claims room issued each: $afterSecond") },
             )
         } finally {
             host.close()
