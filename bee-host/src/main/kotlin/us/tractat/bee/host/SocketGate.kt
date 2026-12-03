@@ -31,8 +31,12 @@ import us.tractat.kuilt.websocket.KtorConnectionSource
 import us.tractat.kuilt.websocket.KtorDeviceProof
 import us.tractat.kuilt.websocket.KtorRoomHost
 import us.tractat.kuilt.websocket.KtorServerLoom
+import us.tractat.kuilt.websocket.refusalStatus
 import java.net.InetAddress
 import java.security.SecureRandom
+import kotlin.math.ceil
+import kotlin.time.Duration
+import kotlin.time.DurationUnit
 
 /**
  * Who made a call: the [address] it came from, and whether it is [local], this machine's own,
@@ -148,7 +152,8 @@ internal fun claimsAdmission(revocations: RevocationList): HostAdmission = HostA
  *
  * - the board relay at [BoardRelay.PATH] and the claims voter at [BeeHost.CLAIMS_PATH], **behind
  *   the socket gate**. A socket must name [board] in its `?board=` ([BoardId], bee#46), and come in
- *   one of the four ways on ([admission]). Anything else gets a 403 before the WebSocket upgrade, so
+ *   one of the four ways on ([admission]). Anything else is refused before the WebSocket upgrade (a
+ *   403, or kuilt's status for a device proof that failed: [answerTo]), so
  *   it never reaches the hub or the voter, and a replica of another board never pushes its state.
  * - MCP over Streamable HTTP at [BeeHost.MCP_PATH] (served by [us.tractat.bee.mcp.HttpBridges]),
  *   behind the key half of the same gate. It names no board, since the bridge the host runs for it
@@ -231,12 +236,17 @@ private fun Application.installBoundedWebSockets() {
 }
 
 /**
- * The gate's answer to a call: [Let] it through as [Let.admitted], or [Refuse] it for [Refuse.reason].
+ * The gate's answer to a call: [Let] it through as [Let.admitted], [Refuse] it for [Refuse.reason],
+ * or tell it to [BackOff].
  */
 internal sealed interface GateAnswer {
     class Let(val admitted: Admitted) : GateAnswer
 
-    class Refuse(val reason: String) : GateAnswer
+    /** No: a [status] saying [reason]; a 403 but for a device proof that failed ([refusedProof]). */
+    class Refuse(val reason: String, val status: HttpStatusCode = HttpStatusCode.Forbidden) : GateAnswer
+
+    /** Not now: a 503 saying [reason], and to dial again after [retryAfter]. The host was too busy to check the call. */
+    class BackOff(val reason: String, val retryAfter: Duration) : GateAnswer
 }
 
 /**
@@ -257,24 +267,53 @@ internal sealed interface GateAnswer {
  * ([ownOriginOf]); a call that gate didn't let through throws here rather than skip the proof.
  */
 private suspend fun admission(call: ApplicationCall, caller: Caller, pairing: Pairing, proofs: DeviceProofs): GateAnswer {
-    val proof = proofs.verdict(call, ownOriginOf(call))
-    if (proof is DeviceProofVerdict.Proven && proof.pass == GrantVerdict.Valid) return GateAnswer.Let(Admitted.Keyed(proof.key))
+    val byProof = proofs.verdict(call, ownOriginOf(call))?.let { answerTo(it, proofs.backOff) }
+    if (byProof is GateAnswer.Let) return byProof
     return when (pairing.bearerOf(call.request.queryParameters[PairingWire.KEY_PARAM])) {
         Bearer.JoinLink -> GateAnswer.Let(Admitted.JoinLink())
         Bearer.Token -> GateAnswer.Let(Admitted.Token())
-        null -> if (caller.local) GateAnswer.Let(Admitted.Local()) else GateAnswer.Refuse(refusalFor(proof))
+        null -> if (caller.local) GateAnswer.Let(Admitted.Local()) else byProof ?: GateAnswer.Refuse(NO_KEY)
     }
 }
 
-/** What a call that came no way on is told, by what its proof, if any, came to. */
-private fun refusalFor(proof: DeviceProofVerdict?): String = when (proof) {
-    null -> "This device needs a key: open the page to pair it."
-    is DeviceProofVerdict.Proven -> "This device's key has no pass here: open the page to pair it."
-    DeviceProofVerdict.UnknownNonce, DeviceProofVerdict.ExpiredNonce, DeviceProofVerdict.Replayed ->
-        "This device's proof is stale ($proof): fetch a fresh nonce and dial again."
-    DeviceProofVerdict.Malformed, DeviceProofVerdict.WrongAudience, DeviceProofVerdict.BadSignature, DeviceProofVerdict.Overloaded ->
-        "This device's proof was refused ($proof)."
+private const val NO_KEY = "This device needs a key: open the page to pair it."
+
+/**
+ * What a device's [proof] comes to on its own: [Admitted.Keyed] for a proven key with a `Valid`
+ * pass, or else what the call is told if it comes on no other way, which says why, by kuilt's own
+ * reason (bee#305). It names the reason's kind and nothing the device didn't send: no key id.
+ *
+ * A proof that fails takes kuilt's status for it, `refusalStatus` ([refusedProof]): 400 for one
+ * that can't be read, 401 for the rest. [DeviceProofVerdict.Overloaded], the host's spent nonces
+ * full, means back off, not no: kuilt's 503, with a `Retry-After` of [backOff]. A proven key whose
+ * pass isn't good has no status of kuilt's, so it is refused 403, as a call with no key is.
+ *
+ * Both `when`s are exhaustive, so a verdict kuilt adds fails to compile here until it has words.
+ */
+private fun answerTo(proof: DeviceProofVerdict, backOff: Duration): GateAnswer = when (proof) {
+    is DeviceProofVerdict.Proven -> when (proof.pass) {
+        GrantVerdict.Valid -> GateAnswer.Let(Admitted.Keyed(proof.key))
+        null -> GateAnswer.Refuse("This device's key has no pass here: open the page to pair it.")
+        GrantVerdict.UntrustedIssuer -> GateAnswer.Refuse("This device's pass is from another host, not this one: open the page to pair it again.")
+        GrantVerdict.BadSignature -> GateAnswer.Refuse("This device's pass isn't signed by this host: open the page to pair it again.")
+        GrantVerdict.WrongSubject -> GateAnswer.Refuse("This device's pass was made out to another device: open the page to pair it.")
+        GrantVerdict.WrongScope -> GateAnswer.Refuse("This device's pass is for one room, not the whole board: open the page to pair it again.")
+        GrantVerdict.Revoked -> GateAnswer.Refuse("This device's pass was revoked: ask someone on the board to pair it again.")
+        GrantVerdict.NotYetValid -> GateAnswer.Refuse("This device's pass is dated in the future, as this host's clock has gone back: open the page to pair it again.")
+        GrantVerdict.Expired -> GateAnswer.Refuse("This device's pass has expired: open the page to pair it again.")
+    }
+    DeviceProofVerdict.Malformed -> refusedProof(proof, "This device's proof or pass can't be read: reload the page.")
+    DeviceProofVerdict.WrongAudience -> refusedProof(proof, "This device's proof was made out to another address or path, not this one.")
+    DeviceProofVerdict.UnknownNonce -> refusedProof(proof, "This device's proof is over a nonce this host didn't issue, or issued before it restarted: fetch a fresh nonce and dial again.")
+    DeviceProofVerdict.ExpiredNonce -> refusedProof(proof, "This device's proof is over a nonce that has run out: fetch a fresh nonce and dial again.")
+    DeviceProofVerdict.BadSignature -> refusedProof(proof, "This device's proof isn't signed by the key it names.")
+    DeviceProofVerdict.Replayed -> refusedProof(proof, "This device's proof was already used: fetch a fresh nonce for every dial.")
+    DeviceProofVerdict.Overloaded -> GateAnswer.BackOff("This host is checking too many devices' proofs to check another now: dial again later.", backOff)
 }
+
+/** [proof]'s refusal, saying [reason], with kuilt's status for it, which every verdict but a proven key has. */
+private fun refusedProof(proof: DeviceProofVerdict, reason: String): GateAnswer.Refuse =
+    GateAnswer.Refuse(reason, checkNotNull(proof.refusalStatus) { "a proven key is no failed proof" })
 
 /**
  * [SocketGate]'s rule: how a call may open its socket. The default refuses every call, so a gate
@@ -285,7 +324,8 @@ internal class SocketGateConfig {
 }
 
 /**
- * Refuses, with a 403, every call [SocketGateConfig.answer] refuses, before the route's handler
+ * Refuses, with its status, every call [SocketGateConfig.answer] refuses, and turns away with a 503
+ * and a `Retry-After` in whole seconds every call it tells to back off, before the route's handler
  * runs, and puts the [Admitted] verdict on every call it lets through, for the handler to read
  * ([Admitted.of]). A call already answered is left alone: Ktor still routes a call the site gate
  * refused ([installSiteGate]), and it has no origin to check a proof against.
@@ -296,7 +336,11 @@ private val SocketGate = createRouteScopedPlugin("BeeSocketGate", ::SocketGateCo
         if (call.isHandled) return@onCall
         when (val decided = answer(call)) {
             is GateAnswer.Let -> call.attributes.put(Admitted.ATTRIBUTE, decided.admitted)
-            is GateAnswer.Refuse -> call.respond(HttpStatusCode.Forbidden, decided.reason)
+            is GateAnswer.Refuse -> call.respond(decided.status, decided.reason)
+            is GateAnswer.BackOff -> {
+                call.response.header(HttpHeaders.RetryAfter, ceil(decided.retryAfter.toDouble(DurationUnit.SECONDS)).toLong())
+                call.respond(HttpStatusCode.ServiceUnavailable, decided.reason)
+            }
         }
     }
 }

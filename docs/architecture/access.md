@@ -103,6 +103,12 @@ that fits: `Keyed`, then a key in `?k=` (`JoinLink` for the join link's, `Token`
 paired device's, the owner key or the host's `bridgeKey`, on every path), then `Local`. A key
 decides before loopback does, so the join link's key on the host's own machine is still
 `JoinLink`. A proof that fails isn't refused on its own: the call may still come on another way.
+A call that comes on no way is refused saying why its proof or pass fell short, by kuilt's reason
+(a revoked, expired or another host's pass, a used or lapsed nonce), and names no key. A proof
+that failed takes kuilt's `refusalStatus`: 400 for one that can't be read, 401 for the rest, and
+503 for `Overloaded`, the host's spent nonces full, which means back off, not no, with a
+`Retry-After` of the nonces' lifetime. A proven key whose pass isn't good, like a call with no
+key, gets a 403 ([#305](https://github.com/tractat-us/bee/issues/305)).
 `HttpBridges.resumable` matches the verdict exhaustively; a `Keyed` session doesn't resume, since
 it shows no `?k=` to keep it under.
 
