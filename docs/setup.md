@@ -183,7 +183,7 @@ install a hook.
 From the root of your bee checkout:
 
 ```sh
-source ~/.sdkman/bin/sdkman-init.sh && sdk use java 25.0.5.0+8-tem # (1)!
+source ~/.sdkman/bin/sdkman-init.sh && sdk use java 25.0.5.1+2-tem # (1)!
 ./gradlew :bee-mcp:installDist
 BEE=$(pwd)
 ```
@@ -214,7 +214,7 @@ Pick one scope:
       "bee": {
         "type": "stdio",
         "command": "/absolute/path/to/bee/bee-mcp/build/install/bee-mcp/bin/bee-mcp",
-        "env": { "JAVA_HOME": "/Users/you/.sdkman/candidates/java/25.0.5.0+8-tem" }
+        "env": { "JAVA_HOME": "/Users/you/.sdkman/candidates/java/25.0.5.1+2-tem" }
       }
     }
   }
@@ -324,7 +324,7 @@ an MCP config like the one `bee-up` writes:
 cat > /tmp/bee-mcp.json <<EOF
 { "mcpServers": { "bee": { "type": "stdio",
   "command": "$BEE/bee-mcp/build/install/bee-mcp/bin/bee-mcp",
-  "env": { "JAVA_HOME": "$HOME/.sdkman/candidates/java/25.0.5.0+8-tem", "BEE_SESSION_NAME": "demo" } } } }
+  "env": { "JAVA_HOME": "$HOME/.sdkman/candidates/java/25.0.5.1+2-tem", "BEE_SESSION_NAME": "demo" } } } }
 EOF
 claude --mcp-config /tmp/bee-mcp.json --strict-mcp-config --allowedTools "mcp__bee__*"
 ```

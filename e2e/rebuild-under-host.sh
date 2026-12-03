@@ -30,7 +30,7 @@ for install in bee-host bee-mcp; do
     }
 done
 
-java_home=${JAVA_HOME:-$HOME/.sdkman/candidates/java/25.0.5.0+8-tem}
+java_home=${JAVA_HOME:-$HOME/.sdkman/candidates/java/25.0.5.1+2-tem}
 
 # pwd -P: the host's launcher names its install by its physical path, which the checks below match.
 scratch=$(cd "$(mktemp -d "${TMPDIR:-/tmp}/bee-rebuild-under-host.XXXXXX")" && pwd -P)

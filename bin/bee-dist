@@ -11,8 +11,8 @@ set -euo pipefail
 [ $# -eq 1 ] || { echo "usage: bin/bee-dist <version>   (e.g. 0.1.0, no leading v)" >&2; exit 2; }
 version=${1#v}
 root=$(cd "$(dirname "$0")/.." && pwd)
-java_home=${JAVA_HOME:-$HOME/.sdkman/candidates/java/25.0.5.0+8-tem}
-"$java_home/bin/java" -version 2>&1 | grep -q 'version "25' || java_home=$HOME/.sdkman/candidates/java/25.0.5.0+8-tem
+java_home=${JAVA_HOME:-$HOME/.sdkman/candidates/java/25.0.5.1+2-tem}
+"$java_home/bin/java" -version 2>&1 | grep -q 'version "25' || java_home=$HOME/.sdkman/candidates/java/25.0.5.1+2-tem
 
 name="bee-$version"
 out="$root/build/dist"
