@@ -20,10 +20,11 @@ class PageDeviceTest {
     @Test
     fun aPageDialsWithItsOriginsKeyTheSameAfterAReload() = runTest {
         val dialled = assertNotNull(pageClaims(secureContext = true) { keys -> keys })
-        val reloaded = DeviceKeyStore.platform(DEVICE_APP_ID)
+        val kept = DeviceKeyStore.platform(DEVICE_APP_ID).deviceKey().id
+        val proved = dialled.deviceKey().id
         assertAll(
             { assertTrue(isSecureContext(), "rig: Karma's page is a secure context") },
-            { assertEquals(reloaded.deviceKey().id, dialled.deviceKey().id, "the page dials with the key its origin keeps") },
+            { assertEquals(kept, proved, "the page dials with the key its origin keeps") },
         )
     }
 
