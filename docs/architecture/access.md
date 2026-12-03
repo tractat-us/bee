@@ -299,13 +299,15 @@ doesn't know, so one written into `keys` would stop an older host from booting.
 - **Closing the disguised writer in this migration.** An admitted writer can declare one identity
   and show another, since presence is self-declared. It waits on attested authors,
   tractat-us/kuilt#3149, and `--forget-devices` is the backstop. (Iain, 2026-11-26)
+- **Narrowing a Claude token to `/mcp` and `/ws/claims` now.** The gate can't tell a bridge's dial
+  from a page's, so a narrowed token would refuse real uses. A Claude token admits every path, as
+  its person's key does. Reopen with [#149](https://github.com/tractat-us/bee/issues/149)'s OAuth.
+  (Iain, 2026-12-02)
+- **Ending the owner key on `/mcp` within this migration, or in [#287](https://github.com/tractat-us/bee/issues/287).**
+  The owner key stays a `Token`, so the owner's Claude keeps working. Once the owner's page can
+  mint a Claude token (#287), [`deploy.md`](../deploy.md) tells the owner to use one, and the
+  owner key stops admitting `/mcp` in a later change. (Iain, 2026-12-02)
 
 ## Open
 
-- **Narrowing a `Token` off the board.** A Claude token admits every path, as its person's key
-  does today. Recommendation: keep it so until the gate can tell a bridge's dial from a page's;
-  ask again with [#149](https://github.com/tractat-us/bee/issues/149)'s OAuth.
-- **When the owner key stops admitting `/mcp`.** It stays a `Token`, so the owner's Claude keeps
-  working through the migration. Recommendation: not in this migration; once the owner's page
-  can mint a Claude token ([#287](https://github.com/tractat-us/bee/issues/287)),
-  [`deploy.md`](../deploy.md) tells the owner to use one instead.
+Nothing is open.
