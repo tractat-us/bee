@@ -4,6 +4,7 @@ name: ci
 #
 #   detect  →  links  ┐
 #           →  build  ┤
+#           →  smoke  ┤
 #           →  demo   ┴→  ci-required (the ONE required status check)
 #
 # detect (ubuntu, no JDK, seconds) diffs the change and emits three flags:
@@ -13,7 +14,8 @@ name: ci
 # Spike 1 added the Kotlin Multiplatform build (JVM + wasmJs, JDK 25), so has-gradle is true.
 #
 # smoke runs the real-socket smokes (-Pbee.realsocket.tests=true) and the Playwright suite.
-# It is deliberately NOT in ci-required.needs: it is evidence, not a merge gate.
+# It is a merge gate (Iain, 2026-12-02): left out of ci-required, it stayed red on main for five
+# days unnoticed, from #280 until #304.
 #
 # demo runs only e2e/demo-paths.spec.mjs, the beats Iain demos, from the kit bee-bundle builds. It
 # IS a merge gate, and stays small so the gate stays fast; smoke skips that spec.
@@ -189,7 +191,7 @@ jobs:
           done
           echo "Executed test cases: $count (from ${#files[@]} result files)" | tee -a "$GITHUB_STEP_SUMMARY"
 
-  # Real-socket smokes and the Playwright suite. Not a merge gate: absent from ci-required.
+  # Real-socket smokes and the Playwright suite. A merge gate, through ci-required.
   smoke:
     needs: detect
     if: needs.detect.outputs.build-inputs == 'true' && needs.detect.outputs.has-gradle == 'true'
@@ -304,7 +306,7 @@ jobs:
           name: wasm-install-state-demo
 
   ci-required:
-    needs: [detect, links, build, demo]
+    needs: [detect, links, build, smoke, demo]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -315,6 +317,7 @@ jobs:
           DETECT: ${{ needs.detect.result }}
           LINKS: ${{ needs.links.result }}
           BUILD: ${{ needs.build.result }}
+          SMOKE: ${{ needs.smoke.result }}
           DEMO: ${{ needs.demo.result }}
           DOCS_INPUTS: ${{ needs.detect.outputs.docs-inputs }}
           BUILD_INPUTS: ${{ needs.detect.outputs.build-inputs }}
@@ -326,7 +329,7 @@ jobs:
             echo "::error::Draft run — not a merge gate. Mark the PR ready for review."; exit 1
           fi
 
-          echo "detect: $DETECT  links: $LINKS  build: $BUILD  demo: $DEMO"
+          echo "detect: $DETECT  links: $LINKS  build: $BUILD  smoke: $SMOKE  demo: $DEMO"
           echo "docs-inputs: $DOCS_INPUTS  build-inputs: $BUILD_INPUTS  has-gradle: $HAS_GRADLE"
 
           if [ "$DETECT" != "success" ]; then
@@ -348,5 +351,6 @@ jobs:
           SHOULD_BUILD=false
           [ "$BUILD_INPUTS" = "true" ] && [ "$HAS_GRADLE" = "true" ] && SHOULD_BUILD=true
           gate build "$BUILD" "$SHOULD_BUILD"
+          gate smoke "$SMOKE" "$SHOULD_BUILD"
           gate demo "$DEMO" "$SHOULD_BUILD"
           echo "All gates green."
