@@ -28,6 +28,7 @@ import us.tractat.kuilt.raft.LeadershipLostException
 import us.tractat.kuilt.raft.NodeId
 import us.tractat.kuilt.raft.NotLeaderException
 import us.tractat.kuilt.raft.RaftConfig
+import us.tractat.kuilt.session.ActAs
 import us.tractat.kuilt.websocket.KtorClientLoom
 import us.tractat.kuilt.websocket.WebSocketAdvertisement
 import kotlin.random.Random
@@ -99,6 +100,8 @@ class ClaimsLink private constructor(val node: NodeId, private val cluster: Clus
                 raftConfig = raftConfig,
                 deviceKeyStore = deviceKeys,
                 deviceId = { node.value },
+                // bee has no personas yet: the link proves the device key, as before kuilt#4054 (bee#302).
+                actAs = ActAs.Device,
                 clock = clock,
             )
             return ClaimsLink(node, cluster, ClaimsClient(cluster, node, clock, scope, random))

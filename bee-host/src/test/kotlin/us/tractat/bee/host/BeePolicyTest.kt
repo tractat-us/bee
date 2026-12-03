@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.runTest
 import us.tractat.kuilt.identity.DeviceKeyStore
 import us.tractat.kuilt.identity.DidKey
 import us.tractat.kuilt.identity.GrantScope
+import us.tractat.kuilt.identity.GrantSubject
 import us.tractat.kuilt.identity.InMemoryDeviceKeyStore
 import us.tractat.kuilt.identity.RevocationList
 import us.tractat.kuilt.raft.NodeId
@@ -52,7 +53,7 @@ class BeePolicyTest {
 
         assertAll(
             { assertEquals(1, kept.size, "rig: the first connection left the device one pass, $kept") },
-            { assertTrue(kept.all { it.subject == key }, "rig: the pass names the device's key, $kept") },
+            { assertTrue(kept.all { it.subject == GrantSubject.Key(key) }, "rig: the pass names the device's key, $kept") },
             { assertIs<GrantScope.Room>(kept.single().scope, "the pass is good in its own room only") },
             { assertEquals(listOf(key, key), asked, "the policy is asked about the device on both connections") },
         )
