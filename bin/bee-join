@@ -39,7 +39,7 @@ EOF
     exit 1
 fi
 
-bee_write_mcp_config "$bee_home/mcp.json" "$link" "$name-claude"
+bee_write_mcp_config "$bee_home/mcp.json" "$link" "$(bee_claude_name "$name")"
 page="$link&name=$name"
 
 echo

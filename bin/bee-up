@@ -167,7 +167,7 @@ fi
 port=$(sed -n 's/.*bee host on http:\/\/[^:]*:\([0-9]*\)\/.*/\1/p' "$log" | tail -1)
 
 me="http://localhost:$port/?name=$name"
-bee_write_mcp_config "$bee_home/mcp.json" "ws://127.0.0.1:$port" "$name-claude"
+bee_write_mcp_config "$bee_home/mcp.json" "ws://127.0.0.1:$port" "$(bee_claude_name "$name")"
 
 echo
 echo "bee board is up on port $port."
