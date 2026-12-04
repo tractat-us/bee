@@ -37,9 +37,9 @@ class PeerLookTest {
 
     @Test
     fun aPersonAndTheirAgentNeverShareAColour() = assertAll(
-        NAMES.map { name ->
+        *NAMES.map { name ->
             { assertNotEquals(PeerLook.hue(PeerIdentity.human(name)), PeerLook.hue(PeerIdentity.agent(name, Random(1))), name) }
-        },
+        }.toTypedArray(),
     )
 
     /**
