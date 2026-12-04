@@ -175,7 +175,10 @@ object WhiteboardGuide {
             "{\"/heading\": \"Plan\"}. The id stays, so a session waiting on it keeps hearing it; a component the " +
             "new root no longer reaches stops showing. Keep each data key's type from one redraw to the next: an " +
             "object written merges its keys, so give a new shape a new key. Never close a surface and open a new " +
-            "id to redraw it: whoever follows the old id loses it, and a closed id can't be opened again."
+            "id to redraw it: whoever follows the old id loses it, and a closed id can't be opened again. To keep " +
+            "drags, read the surface with bee_board and save that as your spec before you redraw: its components and " +
+            "data go back as they read, and a Poll's options or a Chat's messages it already holds are passed over, " +
+            "never added twice."
 
     /** The server's `instructions`: the rules and the [ESSENTIAL] examples, within [CLAUDE_CODE_TEXT_LIMIT]. */
     val INSTRUCTIONS: String = """

@@ -117,7 +117,9 @@ object BeeTools {
                 "unchanged, if the result would be malformed. To redraw the surface whole, send every component of " +
                 "the new spec, root included, and each top-level data key: a component the new root no longer " +
                 "reaches stops showing. The id stays, so a session waiting on it keeps hearing it. A data path keeps " +
-                "its type, and an object written there merges its keys. Never close and reopen a surface to redraw it.",
+                "its type, and an object written there merges its keys. Never close and reopen a surface to redraw it. " +
+                "To keep drags, read the surface with bee_board and save that as your spec before you redraw: its data " +
+                "goes back as it reads, and a Poll's options or a Chat's messages it already holds are passed over.",
             inputSchema = schema(required = listOf("surfaceId")) {
                 putJsonObject("surfaceId") { put("type", "string") }
                 putJsonObject("title") { put("type", "string"); put("description", "The surface's new title. Omitted, the title is left alone.") }
