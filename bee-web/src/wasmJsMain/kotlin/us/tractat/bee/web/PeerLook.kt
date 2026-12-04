@@ -58,8 +58,16 @@ internal object PeerLook {
     const val WHO_CLASS: String = "bee-who"
     const val HUE: String = "data-hue"
 
-    /** FNV-1a over [name]'s UTF-16 units: `peer-look.js`'s `nameHash` computes the same. */
-    private fun nameHash(name: String): UInt = name.fold(FNV_OFFSET) { hash, c -> (hash xor c.code.toUInt()) * FNV_PRIME }
+    /**
+     * FNV-1a over [name]'s UTF-16 units, then MurmurHash3's finalizer, which spreads short names
+     * over the low bits [hue] takes. `peer-look.js`'s `nameHash` computes the same.
+     */
+    private fun nameHash(name: String): UInt {
+        var hash = name.fold(FNV_OFFSET) { h, c -> (h xor c.code.toUInt()) * FNV_PRIME }
+        hash = (hash xor (hash shr 16)) * 0x85ebca6bu
+        hash = (hash xor (hash shr 13)) * 0xc2b2ae35u
+        return hash xor (hash shr 16)
+    }
 
     private const val FNV_OFFSET: UInt = 2166136261u
     private const val FNV_PRIME: UInt = 16777619u

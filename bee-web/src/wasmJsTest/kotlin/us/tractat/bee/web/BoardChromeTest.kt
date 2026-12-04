@@ -55,12 +55,43 @@ class BoardChromeTest {
     /** The page's CSS mutes a card's actions under `data-unheard`; the line says why. */
     @Test
     fun aCardWhoseOpenerLeftIsMarkedUnheardAndSaysAnswersWaitForAnotherSession() {
-        val gone = PeerIdentity.agent("iain-claude", Random(3))
+        val gone = PeerIdentity.agent("iain", Random(3))
         BoardChrome(root, strip).show(departed(gone, DepartReason.Left))
 
         assertAll(
             { assertEquals(true, root.query("article.bee-card").hasAttribute("data-unheard")) },
-            { assertEquals("iain-claude left — answers here wait for another session", root.text(".bee-card-unheard")) },
+            { assertEquals("🤖 iain left — answers here wait for another session", root.text(".bee-card-unheard")) },
+        )
+    }
+
+    /** An agent's chip, card header and claim badge carry 🤖 and its colour; a person's carry the colour alone. */
+    @Test
+    fun anAgentsNameShowsTheBotFaceAndAPersonsDoesNot() {
+        val agent = PeerIdentity.agent("iain", Random(7))
+        val person = PeerIdentity.human("alex")
+        BoardChrome(root, strip).show(
+            BoardView(
+                cards = listOf(
+                    CardView("lunch", "Pick a lunch spot", agent, OpenerState.Listening(null), listOf(ClaimBadge("lunch-pick", agent, orphaned = false))),
+                    CardView("notes", "Notes", person, OpenerState.Away, listOf(ClaimBadge("notes-pick", person, orphaned = false))),
+                ),
+                peers = listOf(PeerView(agent, PeerState.Waiting, null), PeerView(person, PeerState.Here, null)),
+            ),
+        )
+        val agentCard = root.query("article.bee-card[data-surface-id=\"lunch\"]")
+        val personCard = root.query("article.bee-card[data-surface-id=\"notes\"]")
+
+        assertAll(
+            { assertEquals("🤖 iain", strip.peer(agent).text(".bee-peer-name")) },
+            { assertEquals("alex", strip.peer(person).text(".bee-peer-name")) },
+            { assertEquals("🤖 iain", agentCard.text(".bee-card-opener")) },
+            { assertEquals("alex", personCard.text(".bee-card-opener")) },
+            { assertEquals("claimed by 🤖 iain", agentCard.text(".bee-badge")) },
+            { assertEquals("claimed by alex", personCard.text(".bee-badge")) },
+            { assertEquals(agent.toString(), agentCard.query(".bee-card-opener").getAttribute("title"), "the whole identity is the tooltip") },
+            { assertEquals(PeerLook.hue(agent).toString(), strip.peer(agent).query(".bee-peer-name").getAttribute("data-hue")) },
+            { assertEquals(PeerLook.hue(agent).toString(), agentCard.query(".bee-card-opener").getAttribute("data-hue"), "one colour wherever it shows") },
+            { assertEquals(PeerLook.hue(person).toString(), personCard.query(".bee-badge-holder").getAttribute("data-hue")) },
         )
     }
 

@@ -36,13 +36,18 @@ export function peerHue(peer) {
   return match[1] === 'agent' ? (own + HUES / 2) % HUES : own;
 }
 
-/** FNV-1a over `name`'s UTF-16 units, unsigned: PeerLook.kt's nameHash computes the same. */
+/**
+ * FNV-1a over `name`'s UTF-16 units, then MurmurHash3's finalizer, unsigned: PeerLook.kt's
+ * nameHash computes the same. Its pinned values: `human:iain` is 6, `agent:iain` 2, `human:alex` 3.
+ */
 function nameHash(name) {
   let hash = 0x811c9dc5;
   for (let i = 0; i < name.length; i += 1) {
-    hash = Math.imul(hash ^ name.charCodeAt(i), 0x01000193) >>> 0;
+    hash = Math.imul(hash ^ name.charCodeAt(i), 0x01000193);
   }
-  return hash;
+  hash = Math.imul(hash ^ (hash >>> 16), 0x85ebca6b);
+  hash = Math.imul(hash ^ (hash >>> 13), 0xc2b2ae35);
+  return (hash ^ (hash >>> 16)) >>> 0;
 }
 
 /** A peer's colour as an inline `color:` style, or nothing for one without a hue. */
