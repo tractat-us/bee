@@ -188,21 +188,41 @@ class WhiteboardGuideTest {
     }
 
     /**
-     * A person may lead a prepared board while the session follows (#323): the prompt draws only what people ask
-     * for, a click changes only what it's about, a board already up is the topic, and a quiet spell in a talk
-     * doesn't end the session.
+     * A person may lead a prepared board while the session follows (#323): surfaces the session didn't open stand
+     * unless someone asks, a click changes only what it's about, a board already up is the topic, the wait hears
+     * both that board and the session's own surfaces, and a quiet spell in a talk doesn't end the session. A summary
+     * surface goes up only on a board the session led, or when asked.
      */
     @Test
     fun whiteboardPromptFollowsAPersonWhoLeadsTheBoard() {
         val prompt = WhiteboardGuide.prompt("my talk board")
-        val stop = prompt.lines().single { it.startsWith("5.") }
+        fun step(n: Int) = prompt.lines().single { it.startsWith("$n.") }
+        val stop = step(5)
         assertAll(
-            { assertTrue("Draw what people ask for; otherwise the board stands as it is." in prompt, prompt) },
+            {
+                assertTrue(
+                    "Surfaces you didn't open stand as they are unless someone asks; your own follow the conversation" in step(3),
+                    "only someone else's surfaces stand unasked: ${step(3)}",
+                )
+            },
+            {
+                assertTrue(
+                    "If the topic is a surface someone else opened, wait on its surfaceId, and once you have opened surfaces too, " +
+                        "alternate with a wait without one; either wait takes the cursor the other returned." in step(4),
+                    "a follower still hears its own surfaces: ${step(4)}",
+                )
+            },
             { assertTrue("change only what the record is about" in prompt, "a click changes only what it's about") },
             { assertTrue("redraw" !in prompt, "nothing tells the session to redraw on every click") },
             { assertTrue("surfaces already on the board, they are the topic" in prompt, "a board already up is the topic") },
             { assertTrue("what a cue does, in the person's words" in prompt, "cues map to actions in the topic's own words") },
-            { assertTrue(Regex("""\d+ minutes""").find(stop) == null, "no quiet timeout ends the session: $stop") },
+            { assertTrue("A quiet spell is no reason to stop." in stop, "no quiet timeout ends the session: $stop") },
+            {
+                assertTrue(
+                    "If you opened the topic's surface, or someone asks, leave a short summary surface" in stop,
+                    "no unasked summary on someone else's board: $stop",
+                )
+            },
         )
     }
 
