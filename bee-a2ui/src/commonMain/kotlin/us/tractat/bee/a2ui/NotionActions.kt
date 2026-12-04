@@ -30,7 +30,7 @@ sealed interface NotionEdit {
  *   [ANSWER], with context `{option}`, writes `answers/<actor>`, so one person counts once
  *   however many tabs they answer from.
  * - **`Board`** binds `columns` and `cards`, each an ordered collection `{items, order}`: `items`
- *   keyed by id (a column `{title, owner?}`, a card `{label, column, href?, detail?}`), and `order`
+ *   keyed by id (a column `{title, owner?}`, a card `{label, column, href?, detail?, busy?}`), and `order`
  *   an array of ids. The action [DROP], with context `{card, column}`, writes the card's `column` leaf.
  * - **`Chat`** binds `messages`, an append-only array of `{id, author, text, at}`. The action
  *   [SEND], with context `{id, text}`, appends the message as the actor's, stamped with the
