@@ -27,7 +27,8 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * An agent's Poll keeps its options basis (bee#81): the bridge appends a Poll's question and
  * options as `Rga` entries, so a vote's basis names the options the voter saw (spec §5.6, §6.1),
- * and it refuses a Poll whose question or options are written as data.
+ * and it refuses a Poll whose question is a scalar in data. Options or question revisions given
+ * as an array in data, as `bee_board` reads them back, are appended as entries too.
  */
 class PollAppendTest {
     /** The demo's Poll, opened the way the cheat-sheet shows it: the browser's basis names every option. */
@@ -52,9 +53,13 @@ class PollAppendTest {
         rig.close()
     }
 
-    /** A Poll whose question or options are data is refused, naming the fix, and the board is unchanged. */
+    /**
+     * A Poll whose question is a scalar in data is refused, naming the fix, and the board is
+     * unchanged. Options given as an array in data, the shape `bee_board` reads them back in, open
+     * as appended entries instead, each its own.
+     */
     @Test
-    fun aPollWhoseQuestionOrOptionsAreDataIsRefused() = runTest(timeout = 120.seconds) {
+    fun aPollWhoseQuestionIsDataIsRefusedAndWholeOptionsAreAppended() = runTest(timeout = 120.seconds) {
         val rig = JoinRig(this).apply { start() }
         val ada = rig.session("ada")
 
@@ -68,15 +73,20 @@ class PollAppendTest {
         )
         val control = ada.call(BeeTools.OPEN, pollArgs("c", append = """{"/question": ["$QUESTION"], "/options": $OPTIONS}"""))
         assertAll(
-            { assertTrue(wholeOptions.isError == true && "options" in wholeOptions.text() && "append" in wholeOptions.text(), wholeOptions.text()) },
+            { assertEquals(null, wholeOptions.isError, "options in data open as appended entries: ${wholeOptions.text()}") },
+            { assertEquals(3, entries(ada.client.state.value, "a", "/options").size, "each option is its own entry") },
             { assertTrue(scalarQuestion.isError == true && "question" in scalarQuestion.text() && "append" in scalarQuestion.text(), scalarQuestion.text()) },
             { assertEquals(null, control.isError, "control: the appended Poll opens: ${control.text()}") },
-            { assertEquals(listOf("c"), ada.client.state.value.openSurfaces(), "only the appended Poll reached the board") },
+            { assertEquals(listOf("a", "c"), ada.client.state.value.openSurfaces().sorted(), "the Poll with a scalar question never reached the board") },
         )
         rig.close()
     }
 
-    /** `append` on an update adds an option as a new entry; the others keep their identity, and none is rewritten. */
+    /**
+     * `append` on an update adds an option as a new entry; the others keep their identity, and none
+     * is rewritten. Options written as data name the entries the Poll holds: one held is passed over,
+     * so data can't rewrite or remove an option.
+     */
     @Test
     fun updateAppendsAnOptionAndRewritesNone() = runTest(timeout = 120.seconds) {
         val rig = JoinRig(this).apply { start() }
@@ -91,7 +101,7 @@ class PollAppendTest {
             { assertEquals(null, appended.isError, appended.text()) },
             { assertEquals(listOf("Redis", "Memcached", "In-process", "SQLite"), shown(after, "cache", "options")) },
             { assertTrue(entries(after, "cache", "/options").containsAll(before) && entries(after, "cache", "/options").size == 4, "the first three keep their dots") },
-            { assertTrue(rewrite.isError == true, "options can't be rewritten in place: ${rewrite.text()}") },
+            { assertEquals(null, rewrite.isError, "an option held, written as data, is passed over: ${rewrite.text()}") },
         )
         rig.close()
     }

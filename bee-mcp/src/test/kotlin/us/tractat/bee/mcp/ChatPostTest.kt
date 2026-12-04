@@ -66,7 +66,13 @@ class ChatPostTest {
         val ownId = ada.call(BeeTools.UPDATE, post("text" to "mine", "id" to "m1"))
         val overlong = ada.call(BeeTools.UPDATE, post("text" to "x".repeat(NotionActions.MAX_MESSAGE_LENGTH + 1)))
         val bare = ada.call(BeeTools.UPDATE, mapOf("surfaceId" to "talk", "append" to Json.parseToJsonElement("""{"/messages": ["just text"]}""")))
-        val asData = ada.call(BeeTools.UPDATE, mapOf("surfaceId" to "talk", "data" to Json.parseToJsonElement("""{"/messages": []}""")))
+        val asData = ada.call(
+            BeeTools.UPDATE,
+            mapOf(
+                "surfaceId" to "talk",
+                "data" to Json.parseToJsonElement("""{"/messages": [{"id": "m9", "author": "human:alex", "text": "I agree.", "at": "2026-01-01T00:00:00Z"}]}"""),
+            ),
+        )
         val asSelf = ada.call(BeeTools.UPDATE, post("text" to "me", "author" to self))
         val atCap = ada.call(BeeTools.UPDATE, post("text" to "x".repeat(NotionActions.MAX_MESSAGE_LENGTH)))
         val state = ada.client.state.value
@@ -75,7 +81,7 @@ class ChatPostTest {
             { assertTrue(ownId.isError == true && "carries only text" in ownId.text(), ownId.text()) },
             { assertTrue(overlong.isError == true && "past the ${NotionActions.MAX_MESSAGE_LENGTH}" in overlong.text(), overlong.text()) },
             { assertTrue(bare.isError == true && "{\"text\": \"…\"}" in bare.text(), bare.text()) },
-            { assertTrue(asData.isError == true, "messages can't be rewritten as data: ${asData.text()}") },
+            { assertTrue(asData.isError == true && "doesn't hold" in asData.text(), "a message the Chat doesn't hold can't arrive as data: ${asData.text()}") },
             { assertEquals(null, asSelf.isError, "control: naming its own identity posts: ${asSelf.text()}") },
             { assertEquals(null, atCap.isError, "control: a message at the cap posts: ${atCap.text()}") },
             { assertEquals(listOf("hi", "me", "x".repeat(NotionActions.MAX_MESSAGE_LENGTH)), messages(state, "talk").map { it.string("text") }) },
