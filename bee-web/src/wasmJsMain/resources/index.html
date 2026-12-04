@@ -337,6 +337,47 @@
     #details summary { cursor: pointer; }
     #records { padding-left: 20px; }
     #pair-again { order: 1; align-self: center; margin-top: 12px; }
+    /* The board-only view (BoardOnlyView.kt, bee#168): `?view=board` or the `f` key. The board is
+       the whole tab: no bar, history or Details, and no width cap. One surface fills the width;
+       several share it in equal columns, each at least 32rem, newest first. `i` shows the bar
+       (who is attached) over the board, without moving it. */
+    :root[data-view="board"] #bar,
+    :root[data-view="board"] #history,
+    :root[data-view="board"] #details { display: none; }
+    :root[data-view="board"] #board {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 32rem), 1fr));
+      align-content: start;
+      align-items: start;
+      gap: 12px;
+      max-width: none;
+      padding: 8px;
+      /* Sized by its content, not stretched to the tab: a board that gets shorter shrinks its box,
+         so the ResizeObserver fires and fitting zooms it back up. */
+      flex: none;
+    }
+    :root[data-view="board"] #board > :not(.bee-card) { grid-column: 1 / -1; }
+    :root[data-view="board"][data-reveal] #bar {
+      display: flex;
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 2;
+      box-shadow: 0 2px 8px rgb(0 0 0 / 0.12);
+    }
+    :root[data-view="board"] #invite {
+      position: fixed;
+      top: 56px;
+      right: 16px;
+      z-index: 2;
+      width: min(400px, calc(100vw - 32px));
+      max-height: calc(100vh - 72px);
+      margin: 0;
+      overflow: auto;
+      box-shadow: 0 4px 16px rgb(0 0 0 / 0.18);
+    }
+
     /* At phone width the strip takes a line of its own, under bee and the online line. */
     @media (max-width: 600px) {
       #bar { flex-wrap: wrap; row-gap: 6px; }

@@ -22,6 +22,7 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
 import org.w3c.dom.Element
+import org.w3c.dom.HTMLElement
 import org.w3c.dom.url.URLSearchParams
 import us.tractat.bee.core.ActionRecord
 import us.tractat.bee.core.BoardClient
@@ -313,6 +314,8 @@ private fun startBoard(http: HttpClient, actor: PeerIdentity, viewer: Viewer, sc
     // Who views this page, for a Notion that marks the viewer's own choice (bee-notions' Poll).
     root.setAttribute("data-viewer", actor.toString())
     val shell = PageShell.around(root)
+    // The board as the whole tab, for a projector (bee#168): `?view=board`, or the `f` key.
+    BoardOnlyView.start(root as HTMLElement, URLSearchParams(window.location.search.toJsString()))
     val status = shell.status
     val problem = shell.problem
     val store = shell.store

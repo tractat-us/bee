@@ -358,6 +358,10 @@ until you make a new link, so share it only with people you'd admit anyway.
 To skip the code on a phone, press **Invite** on your own board and scan the QR code it shows.
 The code is the join link, so show it only to the people you mean to invite.
 
+To show only the board, press `f`, or open the page with `?view=board`. The board then fills the
+tab and shrinks to fit without scrolling. Press `i` to show who is attached. It leaves the Invite
+code closed, so a shared screen never shows the join link. Press `f` or `Escape` to go back.
+
 ### Cutting a device off
 
 The host keeps its keys in its data dir, in a file named `keys` that only you can read. A
