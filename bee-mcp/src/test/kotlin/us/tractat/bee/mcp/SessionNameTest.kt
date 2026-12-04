@@ -22,6 +22,16 @@ class SessionNameTest {
         { assertEquals("sam-claude", HttpBridges.sessionNameFrom(" s:a#m ", AgentTool.Claude), "':' and '#' dropped") },
     )
 
+    /** `?name=claude` shows as `claude`, not `claude-claude`. */
+    @Test
+    fun aNameThatAlreadyEndsInTheToolGetsItOnce() = assertAll(
+        { assertEquals("claude", HttpBridges.sessionNameFrom("claude", AgentTool.Claude)) },
+        { assertEquals("sam-claude", HttpBridges.sessionNameFrom("sam-claude", AgentTool.Claude)) },
+        { assertEquals("Sam-Claude", HttpBridges.sessionNameFrom("Sam-Claude", AgentTool.Claude), "matched whatever the case") },
+        { assertEquals("codex", HttpBridges.sessionNameFrom("codex", AgentTool.Codex)) },
+        { assertEquals("claude-codex", HttpBridges.sessionNameFrom("claude", AgentTool.Codex), "another tool's suffix still gets this one's") },
+    )
+
     @Test
     fun aClientsToolIsReadLooselyFromItsName() = assertAll(
         { assertEquals(AgentTool.Claude, AgentTool.of("Claude-Code")) },

@@ -429,12 +429,17 @@ class HttpBridges internal constructor(
          * The session name for a `?name=` of [raw] from a client that is [tool]: `<name>-<tool>`.
          * Claude Code's is `<name>-claude`, as `bee-up` and `bee-join` name a person's sessions and
          * as every session was named before bee#224, so its kept identities still resume. When it
-         * names nobody, the tool's suffix alone. A peer name can't hold ':' or '#', so those are
-         * dropped.
+         * names nobody, the tool's suffix alone. A name that already ends in the suffix, as
+         * `?name=claude` or `?name=sam-claude` does, gets it once, not twice. A peer name can't
+         * hold ':' or '#', so those are dropped.
          */
         fun sessionNameFrom(raw: String?, tool: AgentTool): String {
             val person = personFrom(raw)
-            return if (person.isEmpty()) tool.suffix else "$person-${tool.suffix}"
+            return when {
+                person.isEmpty() -> tool.suffix
+                person.endsWith(tool.suffix, ignoreCase = true) -> person
+                else -> "$person-${tool.suffix}"
+            }
         }
 
         private fun personFrom(raw: String?): String = raw.orEmpty().filterNot { it == ':' || it == '#' }.trim()
