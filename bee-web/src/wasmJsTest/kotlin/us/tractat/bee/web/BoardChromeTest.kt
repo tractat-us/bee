@@ -139,6 +139,50 @@ class BoardChromeTest {
         )
     }
 
+    /**
+     * Two of iain's agents, one gone and one here: the card's opener, its unheard line, its claim
+     * badge and the chip each say which. The one that left counts though it's off the strip.
+     */
+    @Test
+    fun twoAgentsWithOneNameEachShowTheirInstance() {
+        val gone = PeerIdentity.agent("iain", Random(8))
+        val here = PeerIdentity.agent("iain", Random(9))
+        BoardChrome(root, strip).show(
+            BoardView(
+                cards = listOf(CardView("lunch", "Pick a lunch spot", gone, OpenerState.Departed(DepartReason.Left), listOf(ClaimBadge("lunch-pick", here, orphaned = false)))),
+                peers = listOf(PeerView(here, PeerState.Waiting, null)),
+            ),
+        )
+
+        assertAll(
+            { assertEquals("🤖 iain #${here.instance.take(4)}", strip.peer(here).text(".bee-peer-name")) },
+            { assertEquals("🤖 iain #${gone.instance.take(4)}", root.text(".bee-card-opener")) },
+            { assertEquals("🤖 iain #${gone.instance.take(4)} left — answers here wait for another session", root.text(".bee-card-unheard")) },
+            { assertEquals("claimed by 🤖 iain #${here.instance.take(4)}", root.text(".bee-badge")) },
+        )
+    }
+
+    /** A card that hasn't changed still gains the instance when a second iain arrives, and loses it when they go. */
+    @Test
+    fun aCardRenamesItsOpenerWhenAnotherAgentTakesItsName() {
+        val first = PeerIdentity.agent("iain", Random(10))
+        val second = PeerIdentity.agent("iain", Random(11))
+        val card = CardView("lunch", "Pick a lunch spot", first, OpenerState.Listening(null), emptyList())
+        val chrome = BoardChrome(root, strip)
+        chrome.show(BoardView(listOf(card), listOf(PeerView(first, PeerState.Waiting, null))))
+        val alone = root.text(".bee-card-opener")
+        chrome.show(BoardView(listOf(card), listOf(PeerView(first, PeerState.Waiting, null), PeerView(second, PeerState.Waiting, null))))
+        val beside = root.text(".bee-card-opener") to strip.peer(first).text(".bee-peer-name")
+        chrome.show(BoardView(listOf(card), listOf(PeerView(first, PeerState.Waiting, null))))
+
+        assertAll(
+            { assertEquals("🤖 iain", alone) },
+            { assertEquals("🤖 iain #${first.instance.take(4)}" to "🤖 iain #${first.instance.take(4)}", beside) },
+            { assertEquals("🤖 iain", root.text(".bee-card-opener"), "alone again") },
+            { assertEquals("🤖 iain", strip.peer(first).text(".bee-peer-name"), "alone again") },
+        )
+    }
+
     /** A board with one card [who] opened, and [who] in the strip, both departed for [reason]. */
     private fun departed(who: PeerIdentity, reason: DepartReason) = BoardView(
         cards = listOf(CardView("lunch", "Pick a lunch spot", who, OpenerState.Departed(reason), emptyList())),

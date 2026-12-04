@@ -12,10 +12,27 @@ import kotlin.test.assertNull
 class PeerLookTest {
     @Test
     fun anAgentReadsWithTheBotFaceAndAPersonOrTheHostWithout() = assertAll(
-        { assertEquals("🤖 iain", PeerLook.label(PeerIdentity.agent("iain", Random(1)))) },
-        { assertEquals("iain", PeerLook.label(PeerIdentity.human("iain"))) },
-        { assertEquals("bee-host", PeerLook.label(PeerIdentity.host("bee-host"))) },
+        { assertEquals("🤖 iain", PeerLook.label(PeerIdentity.agent("iain", Random(1)), emptySet())) },
+        { assertEquals("iain", PeerLook.label(PeerIdentity.human("iain"), setOf("iain"))) },
+        { assertEquals("bee-host", PeerLook.label(PeerIdentity.host("bee-host"), emptySet())) },
     )
+
+    /** Two agents named iain (a person's Claude and Codex, say) read apart; one alone, or beside the person iain, doesn't need to. */
+    @Test
+    fun onlyAgentsThatShareANameShowTheirInstance() {
+        val claude = PeerIdentity.agent("iain", Random(1))
+        val codex = PeerIdentity.agent("iain", Random(2))
+        val alike = PeerLook.alike(listOf(claude, codex, PeerIdentity.agent("alex", Random(3))))
+
+        assertAll(
+            { assertEquals(setOf("iain"), alike) },
+            { assertEquals("🤖 iain #${claude.instance.take(4)}", PeerLook.label(claude, alike)) },
+            { assertNotEquals(PeerLook.label(claude, alike), PeerLook.label(codex, alike)) },
+            { assertEquals("🤖 alex", PeerLook.label(PeerIdentity.agent("alex", Random(3)), alike), "an agent alone in its name") },
+            { assertEquals(emptySet(), PeerLook.alike(listOf(claude, claude)), "one identity shown twice is one agent") },
+            { assertEquals(emptySet(), PeerLook.alike(listOf(claude, PeerIdentity.human("iain"))), "the 🤖 already tells an agent from its person") },
+        )
+    }
 
     /** The same name and kind, on any page, after any reload or `/clear`, is the same colour. */
     @Test
