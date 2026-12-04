@@ -95,7 +95,7 @@ export async function startHttpAgent(url) {
 
   const initialize = async () => {
     sessionId = null;
-    // Stands in for a teammate's Claude Code, so the host names the session `<name>-claude` (#224).
+    // Stands in for a teammate's Claude Code, as one connects (#224).
     await request('initialize', { protocolVersion: PROTOCOL, capabilities: {}, clientInfo: { name: 'claude-code', version: '0' } });
     await post({ jsonrpc: '2.0', method: 'notifications/initialized' }, { expectAnswer: false });
     state.sessions += 1;

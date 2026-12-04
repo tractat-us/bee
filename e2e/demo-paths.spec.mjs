@@ -177,7 +177,7 @@ test('the demo, beat by beat', async ({ browser }) => {
     expect(server.command).toBe(join(rig.kit, 'bee-mcp', 'bin', 'bee-mcp'));
     expect(server.env.JAVA_HOME).toBe(join(rig.kit, 'runtime'));
     rig.owner = await startAgent(server.env.BEE_SESSION_NAME, { server });
-    expect(rig.owner.identity).toMatch(/^agent:iain-claude#/);
+    expect(rig.owner.identity).toMatch(/^agent:iain#/);
 
     rig.ownerPage = await openPage(browser, `http://localhost:${rig.port}/?name=iain`);
     await rig.owner.call('bee_surface_open', {
@@ -209,7 +209,7 @@ test('the demo, beat by beat', async ({ browser }) => {
 
     rig.teammate = await startHttpAgent(mcpUrl);
     rig.httpIdentity.before = rig.teammate.identity;
-    expect(rig.teammate.identity).toMatch(/^agent:alex-claude#/);
+    expect(rig.teammate.identity).toMatch(/^agent:alex#/);
     await expect(peer(rig.ownerPage, rig.teammate.identity)).toBeVisible({ timeout: 15_000 });
   });
 

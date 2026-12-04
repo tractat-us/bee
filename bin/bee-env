@@ -34,15 +34,6 @@ fi
 [ -x "${JAVA_HOME:-}/bin/java" ] || { echo "No Java 25 at ${JAVA_HOME:-(JAVA_HOME unset)}. Set JAVA_HOME to a JDK 25, or use a bee kit." >&2; exit 1; }
 export JAVA_HOME
 
-# The name $1's Claude session goes by: <name>-claude, or the name itself when it already ends in
-# claude, as the bridge names one over HTTP (HttpBridges.sessionNameFrom).
-bee_claude_name() {
-    case $(printf '%s' "$1" | tr '[:upper:]' '[:lower:]') in
-        *claude) printf '%s\n' "$1" ;;
-        *) printf '%s\n' "$1-claude" ;;
-    esac
-}
-
 # Writes an MCP config at $1 that runs the bridge against BEE_HOST $2, named $3.
 bee_write_mcp_config() {
     mkdir -p "$(dirname "$1")"

@@ -84,7 +84,7 @@ class McpHttpTest {
                 { assertEquals(WhiteboardGuide.INSTRUCTIONS, claude.serverInstructions, "the bridge's instructions, in initialize") },
                 { assertFalse(opened.isError == true, "the open succeeded: ${opened.content}") },
                 { assertEquals(PeerKind.Agent, opener?.kind, "opened by an agent") },
-                { assertEquals("ada-claude", opener?.name, "named for ?name=, as bee-up names a session") },
+                { assertEquals("ada", opener?.name, "named for ?name=, as bee-up names a session") },
             )
             claude.close()
         } finally {
@@ -93,25 +93,30 @@ class McpHttpTest {
     }
 
     /**
-     * A session is named for the tool its client says it is, in `initialize`'s `clientInfo`:
-     * Claude Code's `-claude`, as before; Codex's `-codex`; any other client's a neutral `-agent`.
+     * A session is named for its person alone, whatever its tool. One that names nobody goes by
+     * the tool its client says it is, in `initialize`'s `clientInfo`: `claude`, `codex`, or a
+     * neutral `agent` for any other client.
      */
     @Test
-    fun aSessionIsNamedForTheToolItsClientSaysItIs() = runBlocking {
+    fun aSessionIsNamedForItsPersonOrElseTheToolItsClientSaysItIs() = runBlocking {
         val host = startHost()
         try {
-            val claude = connect(url(host, "?name=ada"), CLAUDE_CODE)
-            val codex = connect(url(host, "?name=sam"), CODEX)
-            val other = connect(url(host, "?name=lee"), Implementation("some-editor", "1.0"))
-            val claudeIs = drawAndLearnWho(claude, host, "ada-surface").name
-            val codexIs = drawAndLearnWho(codex, host, "sam-surface").name
-            val otherIs = drawAndLearnWho(other, host, "lee-surface").name
-            assertAll(
-                { assertEquals("ada-claude", claudeIs, "Claude Code keeps its name") },
-                { assertEquals("sam-codex", codexIs, "Codex is named as Codex") },
-                { assertEquals("lee-agent", otherIs, "anything else, a neutral name") },
+            val sessions = listOf(
+                connect(url(host, "?name=ada"), CLAUDE_CODE),
+                connect(url(host, "?name=sam"), CODEX),
+                connect(url(host, ""), CLAUDE_CODE),
+                connect(url(host, ""), CODEX),
+                connect(url(host, ""), Implementation("some-editor", "1.0")),
             )
-            listOf(claude, codex, other).forEach { it.close() }
+            val names = sessions.mapIndexed { i, session -> drawAndLearnWho(session, host, "surface-$i").name }
+            assertAll(
+                { assertEquals("ada", names[0], "Claude Code's, for its person") },
+                { assertEquals("sam", names[1], "Codex's, for its person") },
+                { assertEquals("claude", names[2], "no name: Claude Code's tool") },
+                { assertEquals("codex", names[3], "no name: Codex's tool") },
+                { assertEquals("agent", names[4], "no name, any other client: a neutral name") },
+            )
+            sessions.forEach { it.close() }
         } finally {
             host.close()
         }
@@ -151,8 +156,8 @@ class McpHttpTest {
             val session = requireNotNull(opened.headers[SESSION_HEADER]) { "rig: initialize answers a session: ${opened.status}" }
             val deleted = http.delete(url) { header(SESSION_HEADER, session) }.status
             val departed = withTimeout(TIMEOUT) {
-                host.state.first { state -> state.departures().any { it.identity.name == "flo-claude" } }
-                    .departures().first { it.identity.name == "flo-claude" }
+                host.state.first { state -> state.departures().any { it.identity.name == "flo" } }
+                    .departures().first { it.identity.name == "flo" }
             }
             assertAll(
                 { assertEquals(HttpStatusCode.OK, deleted, "rig: the DELETE closed the session") },
@@ -210,13 +215,13 @@ class McpHttpTest {
             // The control: a session that does initialize shows, so a trace of gus would have.
             val claude = connect(url(host, "?name=hal"))
             drawAndLearnWho(claude, host, "hal-surface")
-            withTimeout(TIMEOUT) { host.state.first { state -> state.latestPresence().any { it.identity.name == "hal-claude" } } }
+            withTimeout(TIMEOUT) { host.state.first { state -> state.latestPresence().any { it.identity.name == "hal" } } }
             val state = host.state.value
             assertAll(
                 { assertEquals(HttpStatusCode.BadRequest, refused, "rig: the SDK refuses the version") },
                 { assertEquals(0, gone, "the host keeps no bridge for it") },
-                { assertTrue(state.latestPresence().none { it.identity.name == "gus-claude" }, "never on the roster") },
-                { assertTrue(state.departures().none { it.identity.name == "gus-claude" }, "never departed") },
+                { assertTrue(state.latestPresence().none { it.identity.name == "gus" }, "never on the roster") },
+                { assertTrue(state.departures().none { it.identity.name == "gus" }, "never departed") },
             )
             claude.close()
         } finally {
@@ -250,25 +255,28 @@ class McpHttpTest {
     /**
      * The host reads an opening POST's body for its `clientInfo` only when the body states a length
      * of at most 64 KiB: that read keeps the whole body in memory, so a chunked or a larger one is
-     * left to the SDK alone. Either still opens a session, named the neutral `-agent` though its
-     * client says it is Claude Code. Whether the host kept a body can't be seen from outside, so the
-     * name stands in for it: a body the host read names its session `-claude`, as the control's
-     * stated length does.
+     * left to the SDK alone. Either still opens a session, which, naming nobody, goes by the neutral
+     * `agent` though its client says it is Claude Code. Whether the host kept a body can't be seen
+     * from outside, so the name stands in for it: a body the host read names its session `claude`,
+     * as the control's stated length does. Each opens in turn, so each name is that session's.
      */
     @Test
     fun anOpeningBodyOfNoStatedLengthOrOver64KiBIsLeftUnreadAndNamedAgent() = runBlocking {
         val host = startHost()
         try {
-            val stated = http.post(url(host, "?name=pip")) { initializeBody() }
-            val chunked = http.post(url(host, "?name=kit")) { chunkedInitializeBody() }
-            val oversized = http.post(url(host, "?name=max")) { initializeBody(INITIALIZE + " ".repeat(OVER_64_KIB)) }
-            val names = withTimeout(TIMEOUT) { listOf("pip", "kit", "max").map { nameOnBoard(host, it) } }
+            val seen = mutableSetOf<PeerIdentity>()
+            val stated = http.post(url(host, "")) { initializeBody() }
+            val statedIs = withTimeout(TIMEOUT) { newcomer(host, seen) }
+            val chunked = http.post(url(host, "")) { chunkedInitializeBody() }
+            val chunkedIs = withTimeout(TIMEOUT) { newcomer(host, seen) }
+            val oversized = http.post(url(host, "")) { initializeBody(INITIALIZE + " ".repeat(OVER_64_KIB)) }
+            val oversizedIs = withTimeout(TIMEOUT) { newcomer(host, seen) }
             assertAll(
                 { assertTrue(listOf(stated, chunked, oversized).all { it.status == HttpStatusCode.OK }, "every initialize opens") },
                 { assertTrue(listOf(stated, chunked, oversized).all { it.headers[SESSION_HEADER] != null }, "each answers a session") },
-                { assertEquals("pip-claude", names[0], "control: a body of stated length is read for its clientInfo") },
-                { assertEquals("kit-agent", names[1], "a chunked body is not read") },
-                { assertEquals("max-agent", names[2], "a body over 64 KiB is not read") },
+                { assertEquals("claude", statedIs.name, "control: a body of stated length is read for its clientInfo") },
+                { assertEquals("agent", chunkedIs.name, "a chunked body is not read") },
+                { assertEquals("agent", oversizedIs.name, "a body over 64 KiB is not read") },
             )
         } finally {
             host.close()
@@ -320,11 +328,11 @@ class McpHttpTest {
     private suspend fun departureOf(host: BeeHost, who: PeerIdentity): Departure =
         host.state.first { state -> state.departures().any { it.identity == who } }.departures().first { it.identity == who }
 
-    /** The name of the first session on the board whose `?name=` was [person]. */
-    private suspend fun nameOnBoard(host: BeeHost, person: String): String {
-        val ours = { identity: PeerIdentity -> identity.name.startsWith("$person-") }
-        return host.state.first { state -> state.latestPresence().any { ours(it.identity) } }
-            .latestPresence().first { ours(it.identity) }.identity.name
+    /** The first agent on [host]'s roster not in [seen], added to it. */
+    private suspend fun newcomer(host: BeeHost, seen: MutableSet<PeerIdentity>): PeerIdentity {
+        val new = { identity: PeerIdentity -> identity.kind == PeerKind.Agent && identity !in seen }
+        return host.state.first { state -> state.latestPresence().any { new(it.identity) } }
+            .latestPresence().first { new(it.identity) }.identity.also { seen += it }
     }
 
     private suspend fun awaitCount(host: BeeHost, n: Int): Int {

@@ -39,7 +39,7 @@ EOF
     exit 1
 fi
 
-bee_write_mcp_config "$bee_home/mcp.json" "$link" "$(bee_claude_name "$name")"
+bee_write_mcp_config "$bee_home/mcp.json" "$link" "$name"
 page="$link&name=$name"
 
 echo
@@ -47,7 +47,7 @@ echo "Joined: $base is reachable."
 echo
 echo "  You, in a browser:    $page"
 echo "  Your Claude session:  claude --mcp-config $bee_home/mcp.json --allowedTools 'mcp__bee__*'"
-echo "                        then type  /mcp__bee__whiteboard  (as a prompt, it goes before --mcp-config)"
+echo "                        then type  /mcp__bee__whiteboard"
 echo
 echo "  The link's key is now in $bee_home/mcp.json (readable only by you). It keeps working across"
 echo "  the host's restarts, until its owner runs bee-up --new-link or --forget-devices."
