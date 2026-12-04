@@ -51,6 +51,9 @@ claude --mcp-config ~/.bee/mcp.json --allowedTools 'mcp__bee__*'
 Then type `/mcp__bee__whiteboard`. Within half a minute the session puts something on the board.
 Click it, and the session reacts.
 
+To pass it as a prompt instead, put it before `--mcp-config`, which takes every word after it as
+a config file: `claude "/mcp__bee__whiteboard" --mcp-config ~/.bee/mcp.json --allowedTools 'mcp__bee__*'`.
+
 To check it worked:
 
 - `/mcp` in the session lists `bee` and its tools.

@@ -204,7 +204,7 @@ elif [ "$lan_host" = 1 ]; then
 fi
 echo
 echo "  Your Claude session:  claude --mcp-config $bee_home/mcp.json --allowedTools 'mcp__bee__*'"
-echo "                        then type  /mcp__bee__whiteboard"
+echo "                        then type  /mcp__bee__whiteboard  (as a prompt, it goes before --mcp-config)"
 # Not --scope user here: every claude on this machine, dispatched workers too, would join the board.
 echo "  Or, by URL in one folder:  claude mcp add --transport http bee 'http://127.0.0.1:$port/mcp?name=$name'"
 # Codex's -c lasts one run, as --mcp-config does; codex mcp add would reach every codex here.
