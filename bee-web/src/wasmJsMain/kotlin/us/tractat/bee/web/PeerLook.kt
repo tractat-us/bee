@@ -12,9 +12,11 @@ import us.tractat.bee.core.PeerKind
  *
  * - **An agent reads `🤖 <name>`** ([label]), from its kind, so it costs no prompt and no agent can
  *   leave it off and pass as a person. A person and the host read as their name alone.
- * - **The instance isn't shown.** The 🤖 is what tells the person alex from a session named alex.
- *   The whole identity, instance and all, is each name's tooltip and its `data-peer`, for two of one
- *   person's agents, which share a name.
+ * - **The instance shows only when two agents look alike** ([alike]): when more than one agent
+ *   identity the page shows has one name (a person's Claude and Codex, or two Claude sessions),
+ *   each reads `🤖 iain #6b3c`, its instance's first four hex, so a claim badge or an unheard line
+ *   says which one. Otherwise it is left off: the 🤖 is what tells the person alex from a session
+ *   named alex. The whole identity is always each name's tooltip and its `data-peer`.
  * - **Each peer has its own colour** ([hue]): one of [HUES] slots, the page's `--peer-0`… tokens,
  *   which its name is drawn in. Each reads as text on the page's backgrounds, light and dark. It comes from the name alone, so it is the same on every
  *   viewer's page and across reloads. A person's agents take the slot [HUES]/2 on from theirs, so
@@ -27,11 +29,19 @@ internal object PeerLook {
     /** What marks an agent's name. */
     const val AGENT_MARK: String = "🤖"
 
-    /** [identity]'s name as the page shows it: `🤖 iain` for an agent, `iain` for a person. */
-    fun label(identity: PeerIdentity): String = when (identity.kind) {
-        PeerKind.Agent -> "$AGENT_MARK ${identity.name}"
+    /**
+     * [identity]'s name as the page shows it: `🤖 iain` for an agent, `iain` for a person. An agent
+     * whose name is in [alike] reads `🤖 iain #6b3c`.
+     */
+    fun label(identity: PeerIdentity, alike: Set<String>): String = when (identity.kind) {
+        PeerKind.Agent ->
+            if (identity.name in alike) "$AGENT_MARK ${identity.name} #${identity.instance.take(SHOWN_INSTANCE)}" else "$AGENT_MARK ${identity.name}"
         PeerKind.Human, PeerKind.Host -> identity.name
     }
+
+    /** The names more than one distinct agent identity among [shown] has: the ones [label] adds an instance to. */
+    fun alike(shown: Iterable<PeerIdentity>): Set<String> =
+        shown.filter { it.kind == PeerKind.Agent }.distinct().groupingBy { it.name }.eachCount().filterValues { it > 1 }.keys
 
     /** [identity]'s colour slot, `0 until` [HUES]; null for the host, which the page draws uncoloured. */
     fun hue(identity: PeerIdentity): Int? {
@@ -44,19 +54,22 @@ internal object PeerLook {
     }
 
     /**
-     * [identity] as a `span.bee-who` with [className]: its [label], its [hue] as `data-hue` (the
-     * page's CSS colours it), and the whole identity as `data-peer` and its tooltip.
+     * [identity] as a `span.bee-who` with [className]: its [label] given [alike], its [hue] as
+     * `data-hue` (the page's CSS colours it), and the whole identity as `data-peer` and its tooltip.
      */
-    fun element(identity: PeerIdentity, className: String): Element = document.createElement("span").also {
+    fun element(identity: PeerIdentity, className: String, alike: Set<String>): Element = document.createElement("span").also {
         it.className = "$className $WHO_CLASS"
         it.setAttribute("data-peer", identity.toString())
         it.setAttribute("title", identity.toString())
         hue(identity)?.let { hue -> it.setAttribute(HUE, hue.toString()) }
-        it.textContent = label(identity)
+        it.textContent = label(identity, alike)
     }
 
     const val WHO_CLASS: String = "bee-who"
     const val HUE: String = "data-hue"
+
+    /** How many of an agent's instance hex digits [label] shows, when it shows them. */
+    private const val SHOWN_INSTANCE = 4
 
     /**
      * FNV-1a over [name]'s UTF-16 units, then MurmurHash3's finalizer, which spreads short names
