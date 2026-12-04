@@ -84,12 +84,13 @@ Hosted bee is a test host for now, so it starts clean each time it starts (Iain,
 
 - **The board is as it was**, under the same id. Only who may reach it is forgotten.
 - **The owner key still works.** Open the owner link in a new tab to get back on. A Claude whose
-  `claude mcp` line holds the owner key gets straight back on too, though as a new peer.
+  `claude mcp` line holds the owner key gets straight back on too, as the same participant: its
+  surfaces and claims are still its own.
 - **Everyone else is off.** Their invites, keys and Claude lines stop working. They get back on
   by a new invite or a code, then copy a new line from **Bring your Claude**.
-- **Every Claude comes back as a new peer**, the owner's included. The one it was departs about
-  a minute after the boot, so the board asks what to do with any claim it held, as it does for
-  anyone who leaves.
+- **Every other Claude comes back as a new peer.** The one it was departs within a minute of the
+  boot, so the board asks what to do with any claim it held, as it does for anyone who leaves.
+  So does the owner's, if the owner key changed since the last start.
 
 That is every start, not only a deploy. Rotating the owner key restarts the app, Fly restarts it
 when it moves the machine, and it restarts the host after the JVM runs out of heap
