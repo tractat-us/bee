@@ -25,8 +25,9 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * `bee_wait_action` and `bee_list_actions`: waiting on a surface, or on all of the session's own
- * surfaces, without polling, bounded (A10). `surfaceId` names the one surface; without it, or
- * blank, both read the surfaces this session opened ([ActionScope.Board]).
+ * surfaces, without polling, bounded (A10). `surfaceId` names the one surface, and `surfaceIds`
+ * several ([ActionScope.Surfaces]), as a session following a board it didn't open names them;
+ * without either, or blank, both read the surfaces this session opened ([ActionScope.Board]).
  *
  * A wait returns within its timeout, 45 s unless the caller picks another up to 60 s, so it ends
  * before a client's tool-call timeout does. While it holds, it sends a progress notification every
@@ -46,9 +47,10 @@ object WaitTool {
             description = "Waits for the next action record on the shared board, such as a click or a card dragged. " +
                 "Omit surfaceId to wait on all of your own surfaces at once, the ones this session opened, including ones " +
                 "opened after the wait began: the way to react to whatever a person does on any of them. Another session's " +
-                "surfaces are left out, so two sessions never take each other's clicks. Pass surfaceId to wait on that one surface only. " +
+                "surfaces are left out, so two sessions never take each other's clicks. Pass surfaceId to wait on that one surface only, " +
+                "or surfaceIds to wait on several at once, as when following a board someone else opened: name only the surfaces you were asked to follow. " +
                 "Returns {record?, timedOut, cursor} within timeoutSeconds (default 45, at most 60); the record names its surfaceId. " +
-                "Pass the returned cursor to the next call to keep reading from where this one stopped, with or without surfaceId. " +
+                "Pass the returned cursor to the next call to keep reading from where this one stopped, in any scope. " +
                 "A record is returned with the claim token this session holds it under; one whose claim a person " +
                 "reassigned to this session, from another that left, arrives here too, under the reassign's token. " +
                 "A record this session wrote itself, such as its own Chat message, never arrives: you never hear yourself. " +
@@ -58,6 +60,11 @@ object WaitTool {
                     putJsonObject("surfaceId") {
                         put("type", "string")
                         put("description", "The one surface to wait on; omit to wait on all of your own surfaces.")
+                    }
+                    putJsonObject("surfaceIds") {
+                        put("type", "array")
+                        putJsonObject("items") { put("type", "string") }
+                        put("description", "Several surfaces to wait on at once, in place of surfaceId; omit to wait on all of your own surfaces.")
                     }
                     putJsonObject("cursor") {
                         put("type", "string")
@@ -76,7 +83,8 @@ object WaitTool {
             name = LIST,
             toolAnnotations = ToolHints.READ,
             description = "Lists the action records on the shared board, without waiting. " +
-                "Omit surfaceId to list the records on all of your own surfaces, the ones this session opened; pass it to list that one surface's. " +
+                "Omit surfaceId to list the records on all of your own surfaces, the ones this session opened; pass it to list that one surface's, " +
+                "or surfaceIds to list several surfaces' at once. " +
                 "Returns {records, cursor}; each record names its surfaceId. Pass a cursor a previous call returned as since " +
                 "to list only the records after it. Records this session wrote itself are left out, and a pairing surface " +
                 "the host opened is refused, as bee_wait_action does both. Just after connecting it waits a moment for the " +
@@ -86,6 +94,11 @@ object WaitTool {
                     putJsonObject("surfaceId") {
                         put("type", "string")
                         put("description", "The one surface to list; omit to list all of your own surfaces.")
+                    }
+                    putJsonObject("surfaceIds") {
+                        put("type", "array")
+                        putJsonObject("items") { put("type", "string") }
+                        put("description", "Several surfaces to list at once, in place of surfaceId.")
                     }
                     putJsonObject("since") { put("type", "string") }
                 },
@@ -131,6 +144,7 @@ object WaitTool {
                         total = timeout.inWholeSeconds.toDouble(),
                         message = when (scope) {
                             is ActionScope.Surface -> "Waiting on ${scope.id}"
+                            is ActionScope.Surfaces -> "Waiting on ${scope.ids.joinToString(", ")}"
                             ActionScope.Board -> "Waiting on your surfaces"
                         },
                     ),
@@ -178,9 +192,28 @@ object WaitTool {
         }
     }
 
-    /** `surfaceId`: that one surface when given, the session's own surfaces when absent or blank. */
-    private fun CallToolRequest.scope(): ActionScope =
-        optionalString("surfaceId")?.takeUnless(String::isBlank)?.let(ActionScope::Surface) ?: ActionScope.Board
+    /**
+     * `surfaceId` and `surfaceIds`, together: the surfaces they name, one or several, or the
+     * session's own surfaces when both are absent or blank. A `surfaceIds` that isn't an array of
+     * strings is refused.
+     */
+    private fun CallToolRequest.scope(): ActionScope {
+        val named = (listOfNotNull(optionalString("surfaceId")) + optionalStrings("surfaceIds")).filterNot(String::isBlank).toSet()
+        return when (named.size) {
+            0 -> ActionScope.Board
+            1 -> ActionScope.Surface(named.single())
+            else -> ActionScope.Surfaces(named)
+        }
+    }
+
+    /** An array-of-strings argument, empty when it's absent or JSON `null`. Anything else is refused. */
+    private fun CallToolRequest.optionalStrings(key: String): List<String> {
+        val value = arguments?.get(key)
+        if (value == null || value is JsonNull) return emptyList()
+        val refusal = Refusal("$key must be an array of strings; got $value.")
+        val array = value as? JsonArray ?: throw refusal
+        return array.map { element -> (element as? JsonPrimitive)?.takeIf { it.isString }?.content ?: throw refusal }
+    }
 
     /**
      * `timeoutSeconds`: a JSON integer from 1 to 60, [DEFAULT_TIMEOUT] when absent. A string such as

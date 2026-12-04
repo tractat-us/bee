@@ -43,6 +43,17 @@ sealed interface ActionScope {
     data class Surface(val id: String) : ActionScope
 
     /**
+     * The records on the surfaces named in [ids], in sequence order across them: one wait loop
+     * following several surfaces, as a session following a presenter's board does. Each is taken
+     * in as a [Surface] scope takes it in, whoever opened it; a surface not named stays out.
+     */
+    data class Surfaces(val ids: Set<String>) : ActionScope {
+        init {
+            require(ids.isNotEmpty()) { "A Surfaces scope names at least one surface." }
+        }
+    }
+
+    /**
      * The records on this session's own surfaces: those its bridge process opened, under its
      * identity now or one it held before a `/clear`, including surfaces opened after the wait
      * began. Never another session's surfaces, the companion's, an orphan decision or a pairing

@@ -72,7 +72,10 @@ laptop that runs the board:
 claude --model claude-haiku-5-5 "/mcp__bee__whiteboard <surfaceId>" --append-system-prompt "When I drop a card in Now, put up a short surface with that card's notes. When I drop it in Done, close that surface." --mcp-config ~/.bee/mcp.json --allowedTools 'mcp__bee__*'
 ```
 
-- **`<surfaceId>`** is your board's id. The session that drew it can tell you.
+- **`<surfaceId>`** is your board's id. The session that drew it can tell you. If your board has
+  more than one surface, such as the talk and a Questions surface, put one id here and name them
+  all with the cues, as "Follow talk and questions." or "Follow the whole board." The session
+  follows them all at once, and hears a move on any of them as soon as you make it.
 - **The cues** go in `--append-system-prompt`, in your own words. The prompt may pass only its
   first word, so the cues wouldn't reach the session there.
 - **A light model is enough.** The work is mechanical, and a light model's shorter turns bring

@@ -23,7 +23,9 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
@@ -197,6 +199,33 @@ class WaitToolTest {
         assertEquals(listOf<ActionScope>(ActionScope.Board, ActionScope.Board), source.scopes)
     }
 
+    /**
+     * surfaceIds names several surfaces, one of them reads as surfaceId does, and surfaceId joins
+     * the set; a surfaceIds that isn't an array of strings is refused before the source is asked.
+     */
+    @Test
+    fun surfaceIdsNameTheSurfacesAWaitOrListReads() = runTest {
+        val client = connect()
+        fun ids(vararg id: String) = JsonArray(id.map(::JsonPrimitive))
+
+        client.wait(mapOf("surfaceIds" to ids("poll", "kanban"), "timeoutSeconds" to 1))
+        client.call(WaitTool.LIST, mapOf("surfaceIds" to ids("poll", ""))).page()
+        client.call(WaitTool.LIST, mapOf("surfaceId" to "chat", "surfaceIds" to ids("poll"))).page()
+        val notArray = client.call(WaitTool.LIST, mapOf("surfaceIds" to "poll"))
+        val notStrings = client.call(WaitTool.WAIT, mapOf("surfaceIds" to JsonArray(listOf(JsonPrimitive(1)))))
+
+        assertAll(
+            {
+                assertEquals(
+                    listOf(ActionScope.Surfaces(setOf("poll", "kanban")), ActionScope.Surface("poll"), ActionScope.Surfaces(setOf("chat", "poll"))),
+                    source.scopes,
+                )
+            },
+            { assertEquals(true, notArray.isError, "a string is refused: ${notArray.text()}") },
+            { assertEquals(true, notStrings.isError, "an array of numbers is refused: ${notStrings.text()}") },
+        )
+    }
+
     private suspend fun TestScope.connect(): Client {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val server = Server(
@@ -261,6 +290,7 @@ private class FakeActionSource : ActionSource {
 
     private fun List<Pair<String, JsonObject>>.inScope(scope: ActionScope): List<JsonObject> = when (scope) {
         is ActionScope.Surface -> filter { it.first == scope.id }.map { it.second }
+        is ActionScope.Surfaces -> filter { it.first in scope.ids }.map { it.second }
         ActionScope.Board -> map { it.second }
     }
 
