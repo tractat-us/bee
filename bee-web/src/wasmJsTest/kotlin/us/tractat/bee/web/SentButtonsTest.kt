@@ -120,6 +120,16 @@ class SentButtonsTest {
         )
     }
 
+    @Test
+    fun aRepeatableButtonIsNeverTracked() {
+        val state = board(repeatable = true)
+        sent.pressed(FILE, view(state), record(state), view(state))
+        assertAll(
+            { assertEquals(false, sent.waits(FILE), "a second press records") },
+            { assertEquals(emptyList(), marks, "it never reads sent") },
+        )
+    }
+
     private companion object {
         val PAGE = ReplicaId("web-a")
         val HOST = ReplicaId("host")
@@ -131,15 +141,15 @@ class SentButtonsTest {
         val P = ProposalId("node-a", 0, 1)
 
         /** An ask with a Button and a note, and alex's press of the Button recorded on it. */
-        fun board(): BoardState {
+        fun board(repeatable: Boolean = false): BoardState {
             val opened = BoardState.EMPTY.piece {
-                it.openSurface(PAGE, ASK, SurfaceMeta("File it?", NOTIONS_CATALOG_ID, agent, T0), components(), buildJsonObject { put("note", "waiting") })
+                it.openSurface(PAGE, ASK, SurfaceMeta("File it?", NOTIONS_CATALOG_ID, agent, T0), components(repeatable), buildJsonObject { put("note", "waiting") })
             }
             val record = ActionRecord(ASK, "file", alex, "file", JsonObject(emptyMap()), Basis.capture(opened, ASK), T0)
             return opened.piece { it.appendRecord(PAGE, record) }
         }
 
-        fun components(): List<JsonObject> = listOf(
+        fun components(repeatable: Boolean = false): List<JsonObject> = listOf(
             buildJsonObject {
                 put("id", "root")
                 put("component", "Column")
@@ -150,6 +160,7 @@ class SentButtonsTest {
                 put("component", "Button")
                 put("child", "file_label")
                 putJsonObject("action") { putJsonObject("event") { put("name", "file") } }
+                if (repeatable) put("repeatable", true)
             },
             buildJsonObject {
                 put("id", "file_label")
