@@ -15,8 +15,9 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * A session that keeps a surface's spec in a file redraws it from what `bee_board` read back: the
  * components `bee_board` returns go back to `bee_surface_open` and `bee_surface_update` unchanged,
- * and draw the same surface. Bindings read back as A2UI v1.0's `{"@path"}`, which is what both
- * tools take, so no conversion pass is needed.
+ * and draw the same surface. Bindings read back as A2UI v1.0's `{"@path"}`. The bridge validates
+ * Poll, Board and Chat bindings in that spelling; other properties pass through and are upgraded on
+ * read. Either way no conversion pass is needed.
  */
 class SurfaceRoundTripTest {
     @Test
