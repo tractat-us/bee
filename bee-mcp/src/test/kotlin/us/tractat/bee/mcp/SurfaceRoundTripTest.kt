@@ -54,6 +54,50 @@ class SurfaceRoundTripTest {
         rig.close()
     }
 
+    /**
+     * A Board card's busy passes the bridge and reads back as written: set while an agent works on
+     * the card, cleared with false when it's done (bee never removes a key, so false is the clear).
+     * Control: a busy that isn't true or false is refused, so the green writes above mean something.
+     */
+    @Test
+    fun aBoardCardsBusyIsWrittenAndClearedAndReadsBack() = runTest(timeout = 120.seconds) {
+        val rig = JoinRig(this).apply { start() }
+        val ada = rig.session("ada")
+        val opened = ada.call(
+            BeeTools.OPEN,
+            mapOf(
+                "surfaceId" to "questions",
+                "title" to "Questions",
+                "components" to Json.parseToJsonElement(BOARD).jsonArray,
+                "data" to Json.parseToJsonElement(
+                    """{"columns":{"items":{"asked":{"title":"Asked"}},"order":["asked"]},""" +
+                        """"cards":{"items":{"q1":{"label":"Why?","column":"asked","busy":true}},"order":["q1"]}}""",
+                ),
+            ),
+        )
+        val whileBusy = ada.busy("questions", "q1")
+        val cleared = ada.call(BeeTools.UPDATE, mapOf("surfaceId" to "questions", "data" to Json.parseToJsonElement("""{"/cards/items/q1/busy": false}""")))
+        val afterClear = ada.busy("questions", "q1")
+        val refused = ada.call(BeeTools.UPDATE, mapOf("surfaceId" to "questions", "data" to Json.parseToJsonElement("""{"/cards/items/q1/busy": "yes"}""")))
+        val afterRefused = ada.busy("questions", "q1")
+        assertAll(
+            { assertEquals(null, opened.isError, "a busy card opens: ${opened.text()}") },
+            { assertEquals("true", whileBusy, "busy reads back as written") },
+            { assertEquals(null, cleared.isError, "busy clears with false: ${cleared.text()}") },
+            { assertEquals("false", afterClear, "the clear reads back") },
+            { assertEquals(true, refused.isError, "control: a busy that isn't true or false is refused: ${refused.text()}") },
+            { assertEquals("false", afterRefused, "the refused write changed nothing") },
+        )
+        rig.close()
+    }
+
+    /** The `busy` [card] on surface [surfaceId] holds, as `bee_board` reads it back, or null. */
+    private suspend fun Session.busy(surfaceId: String, card: String): String? =
+        call(BeeTools.BOARD, emptyMap()).json().getValue("open").jsonArray.map { it.jsonObject }
+            .single { it.getValue("surfaceId").jsonPrimitive.content == surfaceId }
+            .getValue("data").jsonObject["cards"]?.jsonObject?.get("items")?.jsonObject?.get(card)?.jsonObject?.get("busy")
+            ?.jsonPrimitive?.toString()
+
     /** Each open surface's components as `bee_board` returns them, by surface id. */
     private suspend fun Session.components(): Map<String, JsonArray> =
         call(BeeTools.BOARD, emptyMap()).json().getValue("open").jsonArray.map { it.jsonObject }
@@ -62,6 +106,8 @@ class SurfaceRoundTripTest {
     private fun JsonArray.byId(): Map<String, JsonObject> = associate { it.jsonObject.getValue("id").jsonPrimitive.content to it.jsonObject }
 
     private companion object {
+        val BOARD = """[{"id":"root","component":"Board","columns":{"@path":"/columns"},"cards":{"@path":"/cards"}}]"""
+
         /**
          * A surface with a binding in every place one can sit: a property, a Button's event context,
          * a function call's argument, a List's template, a Tabs title, and a Poll's three.
