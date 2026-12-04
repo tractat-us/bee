@@ -167,13 +167,23 @@ object WhiteboardGuide {
     /** The [EXAMPLES_TOOL] tool's result: every entry in [EXAMPLES]. */
     val CHEAT_SHEET: String = "$SURFACES\n${EXAMPLES.joinToString("\n") { it.render() }}"
 
-    /** The prompt's text: join as a whiteboarding partner, start on [topic] (or ask for one), keep the board current, loop. */
+    /**
+     * The prompt's text: join as a whiteboarding partner, start on [topic] (or ask for one), draw what people ask for, loop.
+     *
+     * One rule serves a session that leads the board and one that follows a person presenting a prepared board:
+     * draw what people ask for; otherwise the board stands as it is, and a click changes only what it's about
+     * ([#323](https://github.com/tractat-us/bee/issues/323)). The loop stops on Done or when no person is attached,
+     * not after a quiet spell, since a talk has quiet spells; the re-read of bee_board is what bounds the polling
+     * until a wait wakes on an action ([#233](https://github.com/tractat-us/bee/issues/233)).
+     */
     fun prompt(topic: String?): String {
         val start = topic?.takeIf { it.isNotBlank() }
             ?.let {
                 "The topic is what the person typed after the command: \"$it\", though that may be only its first word, " +
-                    "so take the whole of what they typed. Start with one small surface that frames it, then build on it " +
-                    "as people talk. If the topic is unclear, ask on the board."
+                    "so take the whole of what they typed. If it names surfaces already on the board, they are the topic: " +
+                    "work with them as they stand. Otherwise start with one small surface that frames it. The topic may say " +
+                    "what a cue does, in the person's words, as \"when I drop a card in Now, bring its tab forward\": do just that. " +
+                    "If the topic is unclear, ask on the board."
             }
             ?: "Ask, on the board, what to work on: a surface with a field and a Send button (the field entry in the bee server's instructions). Wait for the answer, then draw it."
         return """
@@ -181,9 +191,9 @@ object WhiteboardGuide {
             |
             |1. Call bee_board to see what is up and who is here, set your bee_presence status, and call $EXAMPLES_TOOL for every component that renders.
             |2. $start
-            |3. Keep the board current as the conversation moves: update your surfaces in place as things are decided, open a new surface for a new topic (one that supersedes another opens with replaces naming it), close the ones that are settled. When you ask a question, put the way to answer on the board too: Buttons for the options, or a field and a Send button.
-            |4. Put a Done button on your main surface. Then loop: bee_wait_action with no surfaceId (all your surfaces) and timeoutSeconds 20, passing back the cursor it returned, act on each record, bee_action_done it, and redraw. Re-read bee_board now and then for what others changed.
-            |5. Stop when someone clicks Done or says, here or on the board, that they are done; when bee_board shows no person attached; or when no record has arrived for about 10 minutes. Leave a short summary surface of what was decided, clear your bee_presence status, and say here that you have stopped.
+            |3. Draw what people ask for; otherwise the board stands as it is. As things are decided, update your surfaces in place, open a new surface for a new topic (one that supersedes another opens with replaces naming it), and close the ones that are settled. When you ask a question, put the way to answer on the board too: Buttons for the options, or a field and a Send button.
+            |4. Put a Done button on your main surface, if you opened one. Then loop: bee_wait_action with timeoutSeconds 20, no surfaceId (all your surfaces) or the topic's own surfaceId if someone else opened it, passing back the cursor it returned. Act on each record, bee_action_done it, and change only what the record is about. Re-read bee_board now and then for what others changed.
+            |5. Stop when someone clicks Done or says, here or on the board, that they are done, or when bee_board shows no person attached. A quiet spell is no reason to stop. If anything was decided, leave a short summary surface of it; clear your bee_presence status, and say here that you have stopped.
         """.trimMargin()
     }
 
@@ -191,8 +201,8 @@ object WhiteboardGuide {
     fun register(server: Server) {
         server.addPrompt(
             name = PROMPT,
-            description = "Join the bee board as a whiteboarding partner: draw a topic, or ask on the board what to work on, " +
-                "keep the board current, and react to clicks and typing until someone says done.",
+            description = "Join the bee board as a whiteboarding partner: draw a topic, work with a board already up, or ask on " +
+                "the board what to work on; draw what people ask for, and react to clicks and typing until someone says done.",
             arguments = listOf(
                 PromptArgument(
                     name = TOPIC,
