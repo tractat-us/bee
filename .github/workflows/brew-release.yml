@@ -109,11 +109,15 @@ jobs:
           up="$smoke/bee-$VERSION/bee-up"
           trap '"$up" --stop || true' EXIT
           timeout 120 "$up" --name smoke --port 8262 --local --data-dir "$smoke/data"
-          curl -fsS http://127.0.0.1:8262/ | grep -q '<html'
-          curl -fsS -X POST 'http://127.0.0.1:8262/mcp?name=smoke' \
+          # Read each whole response before matching it. `curl … | grep -q` lets grep exit at the
+          # first match, curl then fails writing the rest (exit 23), and pipefail fails the step:
+          # v0.4.1's first run died that way on a page that had served fine.
+          page=$(curl -fsS http://127.0.0.1:8262/)
+          grep -q '<html' <<<"$page"
+          init=$(curl -fsS -X POST 'http://127.0.0.1:8262/mcp?name=smoke' \
             -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
-            -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"smoke","version":"0"}}}' \
-            | grep -q '"serverInfo"'
+            -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"smoke","version":"0"}}}')
+          grep -q '"serverInfo"' <<<"$init"
           echo "The tarball's host served / and answered MCP initialize."
 
       - name: Compute SHA-256
