@@ -390,6 +390,34 @@ class BeeToolsTest {
         rig.close()
     }
 
+    /**
+     * `bee_board` counts the people attached as `peopleAttached`, sessions left out, however long ago a
+     * person last acted: someone watching a talk never clicks, and a following session that read an
+     * old `lastActedAt` as gone stopped while they were there.
+     */
+    @Test
+    fun boardCountsPeopleAttachedHoweverLongAgoTheyActed() = runTest(timeout = 120.seconds) {
+        val rig = JoinRig(this).apply { start() }
+        val ada = rig.session("ada")
+        rig.session("bo")
+        val sessionsOnly = ada.call(BeeTools.BOARD, emptyMap()).json()
+
+        val iain = PeerIdentity.human("iain")
+        val loadedAt = rig.claims.clock()
+        Presence(rig.browser(), ReplicaId("web-iain"), kotlinx.coroutines.flow.emptyFlow(), rig.claims.clock, backgroundScope) { throw it }
+            .update(iain, status = null, lastActedAt = loadedAt)
+        delay(1.hours)
+        val withPerson = ada.call(BeeTools.BOARD, emptyMap()).json()
+        val iainEntry = withPerson.getValue("attached").jsonArray.map { it.jsonObject }
+            .single { it.getValue("identity").jsonPrimitive.content == iain.toString() }
+        assertAll(
+            { assertEquals(0, sessionsOnly["peopleAttached"]?.jsonPrimitive?.content?.toInt(), "two sessions, no person: $sessionsOnly") },
+            { assertEquals(loadedAt.toString(), iainEntry.getValue("lastActedAt").jsonPrimitive.content, "rig: iain last acted an hour ago") },
+            { assertEquals(1, withPerson["peopleAttached"]?.jsonPrimitive?.content?.toInt(), "iain is attached: $withPerson") },
+        )
+        rig.close()
+    }
+
     /** `bee_board` names the caller as `you`, so a session can tell itself apart from a namesake (#136). */
     @Test
     fun boardSaysWhichAttachedAgentIsTheCaller() = runTest(timeout = 120.seconds) {
