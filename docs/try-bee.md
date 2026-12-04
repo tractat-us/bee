@@ -17,7 +17,7 @@ You need the link the board's owner sent you. It looks like `http://192.168.1.5:
 1. Add your name to the end of the link, `&name=<you>`, and open it in your browser. The board
    opens, and shows who else is on it. Without a name, you appear as `you`.
 
-2. Bring your Claude. Press **Bring your Claude** in the board's header, then **Copy**, and
+2. Bring your Claude. Press **Join** in the board's header, then **A Claude** and **Copy**, and
    paste the line into a terminal. It looks like this:
 
     ```sh
@@ -181,7 +181,7 @@ one.
 
     Either one prints a new link, and the board survives it. Send the new link to the people you
     still want on the board. To bring their Claude back, they open the new link and paste
-    its **Bring your Claude** line, which replaces the old one.
+    the line under **Join**'s **A Claude**, which replaces the old one.
 
 ## Stop or uninstall
 

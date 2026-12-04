@@ -91,8 +91,8 @@ What else to know:
 The board's owner sends you a join link, such as `http://192.168.1.5:8233/?k=…`. Add
 `&name=<you>` to it and open it in your browser: you're on the board.
 
-To bring your Claude session, press **Bring your Claude** in the board's bar, then **Copy**, and
-paste the line into a terminal. It registers bee with Claude Code for every folder, replacing any
+To bring your Claude session, press **Join** in the board's bar, then **A Claude** and **Copy**,
+and paste the line into a terminal. It registers bee with Claude Code for every folder, replacing any
 bee you added before, and needs nothing installed. Start `claude` and type
 `/mcp__bee__whiteboard`. [An agent with nothing installed](#an-agent-with-nothing-installed) says
 what to expect.
@@ -355,12 +355,14 @@ The join link carries a key (`?k=…`), so a device that opens it skips the code
 the key out of the address bar as it loads. Anyone holding the link gets in, across host restarts,
 until you make a new link, so share it only with people you'd admit anyway.
 
-To skip the code on a phone, press **Invite** on your own board and scan the QR code it shows.
-The code is the join link, so show it only to the people you mean to invite.
+To skip the code on a phone, press **Join** on your own board and scan the QR code it shows.
+**Join** opens on **A phone or laptop**, and the code is the join link, so show it only to the
+people you mean to invite. A host on this computer alone (`bee-up --local`, or `bee-host` without
+`--lan`) has no code to show: **Join** says so, and says how to restart it.
 
 To show only the board, press `f`, or open the page with `?view=board`. The board then fills the
 tab, without the surfaces' titles, and grows or shrinks to fit without scrolling. Press `i` to show
-who is attached. It leaves the Invite code closed, so a shared screen never shows the join link.
+who is attached. It leaves **Join** closed, so a shared screen never shows the join link.
 Press `f` or `Escape` to go back, titles and all.
 
 ### Cutting a device off
@@ -431,7 +433,7 @@ machine shares the keyless URL.
     it, the server exists only in the folder they ran the command in.
 3. They start `claude` and type `/mcp__bee__whiteboard`.
 
-The board's **Bring your Claude** panel offers the same line, filled in for whoever opened the
+The board's **Join** panel offers the same line under **A Claude**, filled in for whoever opened the
 page, with `claude mcp remove --scope user bee` ahead of it so it can be run again for a new link.
 On the host's own machine the panel offers the owner's lines instead: first the kit's
 `claude --mcp-config ~/.bee/mcp.json --allowedTools 'mcp__bee__*'`, as `bee-up` prints it (with

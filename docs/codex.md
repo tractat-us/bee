@@ -13,7 +13,7 @@ board, and reacts when someone clicks.
 
 ## Get the line
 
-Open the board in your browser and press **Bring your Claude**. The last line in the panel, under
+Open the board in your browser and press **Join**, then **A Claude**. The last line there, under
 "Using Codex?", is yours, with your key and name filled in. Copy it and run it in a terminal.
 
 The line is the board's address, then `/mcp`, then who you are:

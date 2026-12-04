@@ -21,8 +21,8 @@ script for two laptops.
 ## Three ways in
 
 **Join a coworker's board.** They send you a link. Open it in a browser and you're on the board.
-To bring your Claude session too, press **Bring your Claude** on the board, paste the line it
-gives you into a terminal, start `claude`, and type `/mcp__bee__whiteboard`. Nothing gets
+To bring your Claude session too, press **Join** on the board, then **A Claude**, paste the line
+it gives you into a terminal, start `claude`, and type `/mcp__bee__whiteboard`. Nothing gets
 installed.
 
 **Run your own.** `brew install tractat-us/tap/bee`, then `bee-up --name <you>`, starts a board on

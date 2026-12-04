@@ -32,7 +32,7 @@ Allow five minutes, and do these with your teammate in the room, on the laptops 
     with no server in the cloud.
 
 3. **Your teammate joins.** They open the link in a browser, with `&name=<them>` added to the end.
-   Then they press **Bring your Claude**, copy its one line, paste it into a terminal, and start
+   Then they press **Join**, then **A Claude**, copy its one line, paste it into a terminal, and start
    `claude`. A link and one pasted line put a person and their Claude on the board, with no
    account and nothing installed.
 
@@ -48,13 +48,13 @@ Allow five minutes, and do these with your teammate in the room, on the laptops 
 
 5. **Warm up.** Each of you asks your Claude "what's on the bee board?" once.
 
-If you have a phone, press **Invite** on your board and scan its QR code with the phone. The
+If you have a phone, press **Join** on your board and scan its QR code with the phone. The
 phone joins the board, with nothing installed. Anyone who scans the code gets on, so show it only
 to the people you mean to invite.
 
 Two habits for the demo itself. Press **Esc** before you type to a session that's waiting on the
-board, or it may hold your message for up to 20 seconds. And close **Bring your Claude** before
-your teammate's screen is shown to the room: the panel shows their key.
+board, or it may hold your message for up to 20 seconds. And close **Join** before
+your teammate's screen is shown to the room: its **A Claude** line shows their key.
 
 ## The demo
 
@@ -104,8 +104,8 @@ word, or one hyphenated word.
 ## On the hosted board
 
 The same demo runs at `https://bee.tractat.us`, with no laptop hosting it. Anyone on the board
-presses **Invite** and sends you the link it shows. Open it, type your name, press **Join**, and
-you're on. The link works for a day, for anyone who has it. Then **Bring your Claude** gives you
+presses **Join** and sends you the link it shows. Open it, type your name, press **Join**, and
+you're on. The link works for a day, for anyone who has it. Then **Join**'s **A Claude** gives you
 one line, with your own key in it: don't share it. Without a link, the bare address shows you a
 six-digit code for someone on the board to type in. [Running hosted bee](deploy.md) covers the
 owner's side.

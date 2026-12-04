@@ -33,12 +33,12 @@ get onto it. A rule here binds every subsystem that puts something in front of a
 
 3.  **On a hosted board, an invite link admits whoever opens it, for a day, and asks their name
     ([#215](https://github.com/tractat-us/bee/issues/215), ruling of 2026-11-09).** Anyone on
-    the board may press Invite and share the link. Whoever opens it types a name and joins, with
+    the board may press Join and share the link. Whoever opens it types a name and joins, with
     a key of their own, and nobody on the board has to let them in. The link is reusable until it
     lapses, 24 hours after it was made. Every count is bounded: 25 devices per link, 10 live
     links per key, 100 live on the board, and 100 devices a day by invite. That last count is
     kept in memory, so it starts again whenever the host restarts: each deploy, or a crash. A
-    tab's Invite never shows a link that stopped working. Without a link, a device pairs by
+    tab's Join never shows a link that stopped working. Without a link, a device pairs by
     code, as in invariant 2. Enforcer: `InvitesTest` and `HostedInviteTest`, and
     `hosted.spec.mjs` in a browser.
 
@@ -58,7 +58,7 @@ get onto it. A rule here binds every subsystem that puts something in front of a
   [`ClosedSurfaces.kt`](../../bee-host/src/main/kotlin/us/tractat/bee/host/ClosedSurfaces.kt),
   [#274](https://github.com/tractat-us/bee/issues/274)).
 - **Three ways onto a hosted board.** The owner opens it with the owner key. Anyone on it
-  presses Invite for a link, and whoever opens that link types a name and presses Join
+  presses Join for a link, and whoever opens that link types a name and presses Join
   ([`JoinByInvite.kt`](../../bee-web/src/wasmJsMain/kotlin/us/tractat/bee/web/JoinByInvite.kt),
   [`Invites.kt`](../../bee-host/src/main/kotlin/us/tractat/bee/host/Invites.kt)). Without a
   link, the page shows a code for someone on the board to type in. The runbook is
@@ -73,7 +73,7 @@ get onto it. A rule here binds every subsystem that puts something in front of a
   twice its size, and a tall one shrinks, down to half. It grows only when the view opens, the
   window resizes, a tab is switched or a surface opens or closes, and shrinks between those only
   when the board outgrows the tab, so it holds still under a presenter. `i` shows the attached people over the board without
-  moving it, never the headers or the Invite code. It has no control on the page
+  moving it, never the headers or Join's code. It has no control on the page
   ([`BoardOnlyView.kt`](../../bee-web/src/wasmJsMain/kotlin/us/tractat/bee/web/BoardOnlyView.kt)).
 
 Iain's product rulings in the spec stand beside invariant 1 and aren't restated here: bee is a
