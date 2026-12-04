@@ -21,6 +21,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -30,10 +31,12 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.slf4j.LoggerFactory
 import us.tractat.bee.core.BoardId
+import us.tractat.bee.core.DepartReason
 import us.tractat.bee.core.PeerIdentity
 import us.tractat.bee.core.PeerKind
 import us.tractat.bee.host.Handshakes.Companion.SWITCHING
 import us.tractat.bee.mcp.BeeTools
+import us.tractat.bee.mcp.KeptSessionFile
 import us.tractat.kuilt.test.assertAll
 import java.nio.file.Files
 import kotlin.test.AfterTest
@@ -41,8 +44,10 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
 
 /**
  * A Claude reaching a public host over MCP Streamable HTTP, as the owner's `claude mcp add
@@ -121,6 +126,71 @@ class PublicMcpTest {
                 { assertEquals(SWITCHING, Handshakes(host.port).upgrade(board)) },
                 { assertFalse(FAKE_OWNER_KEY in keyFile, "never saved") },
                 { assertFalse(KeyHash.of(FAKE_OWNER_KEY).value in keyFile, "nor its hash") },
+            )
+        } finally {
+            host.close()
+        }
+    }
+
+    /**
+     * `--forget-devices` on a hosted board, as every restart of bee.tractat.us is: the owner key
+     * still admits, so the owner's Claude comes back as the same participant (Iain, 2026-12-04).
+     * A paired device's key admits no more, so a session kept on it ends at the first check.
+     */
+    @Test
+    fun theOwnersClaudeComesBackAsItselfAfterForgetDevices() = runBlocking {
+        val first = BeeHost.start(scope, fakePublicHost(dir))
+        val ticket = assertIs<Opened.Ticket>(first.pairing.open(Caller.forwarded(ANOTHER_MACHINE)))
+        val device = assertIs<Attempt.Admitted>(first.pairing.attempt(ticket.id, PeerIdentity.human("alex"), ticket.code)).key.value
+        val (iain, alex) = try {
+            drawAndLearnWho(connect(mcp(first, "?name=iain&k=$FAKE_OWNER_KEY")), first, "iain-plan") to
+                drawAndLearnWho(connect(mcp(first, "?name=alex&k=$device")), first, "alex-plan")
+        } finally {
+            first.close()
+        }
+        val host = BeeHost.start(scope, fakePublicHost(dir, "--forget-devices"))
+        try {
+            val departed = withTimeout(Departures.CHECK_EVERY + TIMEOUT) { host.state.first { s -> s.departures().any { it.identity == alex } } }
+                .departures()
+            // The rig: the check has retired every session whose wait the forget ended, so the
+            // owner's, had it been ended with them, is gone before its client comes back.
+            val kept = KeptSessionFile(dir.resolve(KeptSessionFile.NAME))
+            withTimeout(TIMEOUT) { while (kept.load().any { it.waitingSince == Instant.DISTANT_PAST }) delay(50) }
+            val claude = connect(mcp(host, "?name=iain&k=$FAKE_OWNER_KEY"))
+            val after = drawAndLearnWho(claude, host, "iain-after")
+            claude.close()
+            assertAll(
+                { assertEquals(iain, after, "the owner key still admits: the same participant") },
+                { assertTrue(host.state.value.departures().none { it.identity == iain }, "never departed: ${host.state.value.departures()}") },
+                { assertEquals(DepartReason.Quiet, departed.single { it.identity == alex }.reason, "a paired device's key is forgotten, so its session ends") },
+            )
+        } finally {
+            host.close()
+        }
+    }
+
+    /**
+     * An owner key rotated between boots is a key that admits no more: a session kept on the old
+     * one ends at the forget's first check, as a paired device's does, and the new key is a new caller.
+     */
+    @Test
+    fun aSessionKeptOnARotatedAwayOwnerKeyEndsAfterForgetDevices() = runBlocking {
+        val first = BeeHost.start(scope, fakePublicHost(dir))
+        val before = try {
+            drawAndLearnWho(connect(mcp(first, "?name=iain&k=$FAKE_OWNER_KEY")), first, "iain-plan")
+        } finally {
+            first.close()
+        }
+        val host = BeeHost.start(scope, fakePublicHost(dir, "--forget-devices", ownerKey = ROTATED_OWNER_KEY))
+        try {
+            val departed = withTimeout(Departures.CHECK_EVERY + TIMEOUT) { host.state.first { s -> s.departures().any { it.identity == before } } }
+                .departures()
+            val claude = connect(mcp(host, "?name=iain&k=$ROTATED_OWNER_KEY"))
+            val after = drawAndLearnWho(claude, host, "iain-after")
+            claude.close()
+            assertAll(
+                { assertEquals(DepartReason.Quiet, departed.single { it.identity == before }.reason, "the old owner key admits no more") },
+                { assertNotEquals(before, after, "the new owner key's Claude is a new participant") },
             )
         } finally {
             host.close()
@@ -211,5 +281,6 @@ class PublicMcpTest {
 
     private companion object {
         val TIMEOUT = 20.seconds
+        const val ANOTHER_MACHINE = "203.0.113.20"
     }
 }
