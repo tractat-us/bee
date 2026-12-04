@@ -182,9 +182,28 @@ class WhiteboardGuideTest {
             { assertTrue("Ask, on the board, what to work on" in without, without) },
             { assertEquals(without, blank, "a blank topic is no topic") },
             { assertTrue("bee_wait_action" in without && "Done" in without, "it loops on waits until done") },
-            { assertTrue("no person attached" in without && "10 minutes" in without, "it stops when the room is idle") },
+            { assertTrue("no person attached" in without, "it stops when nobody is in the room") },
         )
         rig.close()
+    }
+
+    /**
+     * A person may lead a prepared board while the session follows (#323): the prompt draws only what people ask
+     * for, a click changes only what it's about, a board already up is the topic, and a quiet spell in a talk
+     * doesn't end the session.
+     */
+    @Test
+    fun whiteboardPromptFollowsAPersonWhoLeadsTheBoard() {
+        val prompt = WhiteboardGuide.prompt("my talk board")
+        val stop = prompt.lines().single { it.startsWith("5.") }
+        assertAll(
+            { assertTrue("Draw what people ask for; otherwise the board stands as it is." in prompt, prompt) },
+            { assertTrue("change only what the record is about" in prompt, "a click changes only what it's about") },
+            { assertTrue("redraw" !in prompt, "nothing tells the session to redraw on every click") },
+            { assertTrue("surfaces already on the board, they are the topic" in prompt, "a board already up is the topic") },
+            { assertTrue("what a cue does, in the person's words" in prompt, "cues map to actions in the topic's own words") },
+            { assertTrue(Regex("""\d+ minutes""").find(stop) == null, "no quiet timeout ends the session: $stop") },
+        )
     }
 
     private fun String.componentType(): String =
