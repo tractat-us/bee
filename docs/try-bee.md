@@ -139,11 +139,21 @@ Otherwise it may hold your message for up to 20 seconds.
 
 ## When it doesn't work
 
-**The link won't open from another laptop.** Many office Wi-Fi networks stop laptops reaching
-each other, even on the same network. bee needs one thing only: the other laptop must reach port
-8233 on the board's laptop. The quickest fix is a phone hotspot that both laptops join. The owner
-then runs `bee-up` again, which prints a new address, and sends the new link. If that fails,
-each person runs [their own board](#your-own-board) instead.
+**The link won't open on a phone or another laptop.** bee needs one thing only: the other
+device must reach port 8233 on the board's laptop. Two things on the way can stop it, and the
+page can't see either from its side:
+
+- Office and guest Wi-Fi networks often keep devices from reaching each other, even on the same
+  network. The network drops the phone's traffic before it ever reaches the board's laptop.
+- A managed laptop's firewall, one that lets in only the apps on its list, may block `java`,
+  which runs the board.
+
+A hosted board gets round both, since everyone reaches it over the internet: a
+[link to the hosted board](#join-someones-board) at `bee.tractat.us` opens from any network.
+Hosted bee is a test board for now, so ask whoever runs it for a link. Without one, a phone
+hotspot that both devices join may work: the owner runs `bee-up` again, which prints a new
+address, and sends the new link. If that fails too, each person runs
+[their own board](#your-own-board).
 
 **Nobody can reach your board.** macOS's firewall may be blocking `java`. Open System Settings →
 Network → Firewall → Options and allow `java` incoming connections.

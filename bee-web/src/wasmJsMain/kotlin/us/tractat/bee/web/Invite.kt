@@ -108,6 +108,10 @@ internal sealed interface PhoneChoice {
  * - **A hosted board's link admits whoever opens it, for a day** (bee#215). The pane mints it each
  *   time it is [shown] ([InviteSource.Minted]): the public URL with a secret in its fragment. The
  *   pane says so under the code, since on a shared screen the audience can scan it too.
+ * - **On a `--lan` host, what to do when a phone can't open the link.** An office or guest network
+ *   may keep devices from reaching each other, and a managed firewall may block the host; the page
+ *   can't see either from its side. One quiet line under the code says so, and that a hosted board
+ *   joins across networks, linking to the docs' troubleshooting ([NETWORK_HELP_URL]).
  * - **The phone's name, only when asked for.** A link carries no name, so whoever opens it joins
  *   as `human:guest`, until they add `?name=`. "Name on the phone" puts one in the link, as the
  *   page opening it reads it: `?k=…&name=<name>` on a `--lan` host, and `/?name=<name>#i=…` on a
@@ -121,12 +125,25 @@ internal sealed interface PhoneChoice {
  * DOM hooks: `#invite` (`hidden` while the other choice shows, `tabindex="0"` while it holds only
  * words), its `#invite-qr` (an `<svg>` whose `data-text` is the link it encodes), `#invite-scan`,
  * `#invite-name` (the phone's name), `#invite-link`, `#invite-copy`, `#invite-copied`, when the host has more links
- * `#invite-others`, and in place of all of those `#invite-unreachable`.
+ * `#invite-others`, on a `--lan` host `#invite-network` (with its link, `#invite-network-help`), and in place of all of those `#invite-unreachable`.
  */
 internal class InvitePane(container: Element) {
     val pane: HTMLElement = (element("div", PANE_ID) as HTMLElement).also { container.appendChild(it) }
     private val code: Element = element("div", "invite-code")
     private val scan: Element = element("p", "invite-scan")
+    private val network: Element = element("p", "invite-network").also { hint ->
+        hint.appendChild(document.createTextNode("If it won't open on the phone, "))
+        hint.appendChild(
+            element("a", "invite-network-help").also {
+                it.textContent = "this network may keep devices from reaching this computer"
+                it.setAttribute("href", NETWORK_HELP_URL)
+                // A new tab, so a click never takes this tab off a live board.
+                it.setAttribute("target", "_blank")
+                it.setAttribute("rel", "noopener")
+            },
+        )
+        hint.appendChild(document.createTextNode(". A hosted board at bee.tractat.us joins across networks."))
+    }
     private val line: Element = element("code", "invite-link")
     private val row: Element = element("div", "invite-line").also { row ->
         row.appendChild(line)
@@ -194,6 +211,7 @@ internal class InvitePane(container: Element) {
             is PhoneChoice.Scan -> {
                 pane.appendChild(code)
                 pane.appendChild(scan.also { it.textContent = scanText(choice.source) })
+                if (onThisNetwork(choice.source)) pane.appendChild(network)
                 pane.appendChild(naming)
                 pane.appendChild(row)
                 pane.appendChild(copied)
@@ -293,6 +311,13 @@ internal class InvitePane(container: Element) {
 
         /** The standard's light margin around the symbol, in modules. */
         private const val QUIET_ZONE = 4
+
+        /** Where [network]'s link goes: try bee's troubleshooting, whose first entry is a link a phone or laptop can't open. */
+        const val NETWORK_HELP_URL: String = "${PageShell.DOCS_URL}try-bee/#when-it-doesnt-work"
+
+        /** Whether [source] is a `--lan` host's link, which only a device that can reach this computer opens. */
+        private fun onThisNetwork(source: InviteSource): Boolean =
+            source is InviteSource.Fixed && source.links.joins == InviteLinks.Joins.OnThisNetwork
 
         /** Where a device that scans the code can join from, and for a hosted board's minted link, for how long (bee#145, bee#215). */
         private fun scanText(source: InviteSource): String = when (source) {

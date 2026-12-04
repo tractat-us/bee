@@ -64,6 +64,13 @@ test('the owner on loopback opens Join on the phone choice: a QR code of the joi
   await expect(claude(page)).toBeHidden();
   await expect(page.locator('#invite-link')).toHaveText(link);
   await expect(phone(page)).toContainText('Scan to join on a phone or laptop on this network.');
+  // A network may drop a phone's traffic before it reaches this computer, which the page can't
+  // see: one quiet line says so, and where a board joins across networks.
+  await expect(page.locator('#invite-network')).toHaveText(
+    "If it won't open on the phone, this network may keep devices from reaching this computer. " +
+      'A hosted board at bee.tractat.us joins across networks.',
+  );
+  await expect(page.locator('#invite-network-help')).toHaveAttribute('href', 'https://tractat-us.github.io/bee/try-bee/#when-it-doesnt-work');
 
   const qr = page.locator('#invite-qr');
   await expect(qr).toHaveAttribute('data-text', link);
