@@ -122,6 +122,8 @@ test('the owner admits a teammate by code, and the teammate brings their Claude 
   await expect(owner.locator('#invite-link')).toHaveText(INVITE_LINK());
   await expect(owner.locator('#invite')).toContainText('Scan to join on a phone or laptop.');
   await expect(owner.locator('#invite')).not.toContainText('on this network');
+  // A hosted board joins across networks, so it has no line about a network keeping a phone out.
+  await expect(owner.locator('#invite-network')).toHaveCount(0);
 
   const alex = await device(browser, '203.0.113.21');
   await alex.goto(`${origin}/?name=alex`);
