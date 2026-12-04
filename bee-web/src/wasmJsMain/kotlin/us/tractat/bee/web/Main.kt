@@ -33,6 +33,7 @@ import us.tractat.bee.core.ClaimsConnection
 import us.tractat.bee.core.ClaimsLink
 import us.tractat.bee.core.HostAddress
 import us.tractat.bee.core.InviteLinks
+import us.tractat.bee.core.InviteRefusal
 import us.tractat.bee.core.InviteWire
 import us.tractat.bee.core.MintedInvite
 import us.tractat.bee.core.OrphanAnswers
@@ -472,6 +473,9 @@ private fun mintInvite(path: String, done: (Result<MintedInvite>) -> Unit) {
             when {
                 minted != null -> Result.success(minted)
                 status == HTTP_TOO_MANY && !text.isNullOrBlank() -> Result.failure(IllegalStateException(text))
+                // The key stopped working since Join asked for the link: forgotten by the host, say.
+                status == HTTP_FORBIDDEN && PhoneChoice.refusalOf(text) == InviteRefusal.Reason.NotAdmitted ->
+                    Result.failure(IllegalStateException(PhoneChoice.NOT_ADMITTED.plain))
                 else -> Result.failure(IllegalStateException("Couldn't make a link. Close this and try again."))
             },
         )
@@ -479,6 +483,7 @@ private fun mintInvite(path: String, done: (Result<MintedInvite>) -> Unit) {
 }
 
 private const val HTTP_TOO_MANY = 429
+private const val HTTP_FORBIDDEN = 403
 
 /** Where this tab keeps the invite it minted, as its key is kept: the tab's own storage (bee#215). */
 private const val MINTED_STORAGE = "bee.invite.minted"
