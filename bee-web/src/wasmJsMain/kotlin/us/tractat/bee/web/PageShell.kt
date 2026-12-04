@@ -6,8 +6,8 @@ import org.w3c.dom.Element
 /**
  * The page around the board, made once the page may show the board (after pairing, if it pairs):
  *
- * - a bar above it ([bar], `#bar`), with the attached strip ([peers], `#peers`) and whether the
- *   page is online ([status], `#status`);
+ * - a bar above it ([bar], `#bar`), with the bee mark (`#brand`, a link to [DOCS_URL]), the
+ *   attached strip ([peers], `#peers`) and whether the page is online ([status], `#status`);
  * - [problem] (`#problem`), under the bar, shown only when it says something;
  * - a collapsed "Details" (`#details`) after the board, holding what the page knows for debugging:
  *   whether this tab keeps the board ([store], `#store`) and every action record ([records],
@@ -29,9 +29,13 @@ class PageShell private constructor(
             val page = requireNotNull(board.parentElement) { "#board isn't on the page." }
             val bar = page.insertBefore(element("header", "bar"), board) as Element
             bar.appendChild(
-                element("span", "brand").also {
-                    it.setAttribute("role", "img")
-                    it.setAttribute("aria-label", "bee")
+                element("a", "brand").also {
+                    it.setAttribute("href", DOCS_URL)
+                    // A new tab, so a click never takes this tab off a live board.
+                    it.setAttribute("target", "_blank")
+                    it.setAttribute("rel", "noopener")
+                    it.setAttribute("aria-label", DOCS_LABEL)
+                    it.setAttribute("title", DOCS_LABEL)
                     it.innerHTML = BEE_MARK
                 },
             )
@@ -44,6 +48,11 @@ class PageShell private constructor(
             val records = details.appendChild(element("ol", "records")) as Element
             return PageShell(bar, peers, status, problem, store, records)
         }
+
+        /** Where the bee mark (`#brand`) links: bee's docs. A menu may replace the link later. */
+        const val DOCS_URL: String = "https://tractat-us.github.io/bee/"
+
+        private const val DOCS_LABEL = "bee docs"
 
         /**
          * The bee mark, in the text colour (`#brand` sets the page's accent): the shapes of the
