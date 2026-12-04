@@ -13,6 +13,7 @@ import io.ktor.server.routing.post
 import kotlinx.serialization.json.Json
 import us.tractat.bee.core.InviteEnd
 import us.tractat.bee.core.InviteLinks
+import us.tractat.bee.core.InviteRefusal
 import us.tractat.bee.core.InviteWire
 import us.tractat.bee.core.MintedInvite
 import us.tractat.bee.core.PairingWire
@@ -79,7 +80,7 @@ fun Route.inviteEndpoint(invitation: Invitation, pairing: Pairing, peers: PeerAd
         call.response.header(HttpHeaders.CacheControl, "no-store")
         if (invitation !is Invitation.Public) return@post call.respond(HttpStatusCode.NotFound, "Only a hosted board mints invites: this one's join link is at GET.")
         val key = keyOf(call)?.takeIf(pairing::admits)
-            ?: return@post call.respond(HttpStatusCode.Forbidden, "Only someone already on the board may invite.")
+            ?: return@post call.refuse(InviteRefusal(InviteRefusal.Reason.NotAdmitted, "Only someone already on the board may invite."))
         val kept = call.receiveAtMost(MAX_KEPT_BYTES)
             ?: return@post call.respondText("A mint carries the tab's invite, or nothing.", status = HttpStatusCode.PayloadTooLarge)
         // The minter is kept as its key's hash, never the key.
@@ -115,12 +116,15 @@ fun Route.inviteEndpoint(invitation: Invitation, pairing: Pairing, peers: PeerAd
             Invitation.Closed -> call.respond(HttpStatusCode.NotFound, "This host is on this machine alone: start it with --lan to invite others.")
             // The owner's own page on a LAN host holds no key: a keyed page is a viewer's, even one
             // on this machine by the LAN name, and a viewer doesn't pass its key on.
-            is Invitation.Open -> call.respondLinks(peers.of(call).local && keyOf(call) == null, "Only the board's owner, on the host's own machine, may ask for its join link.") {
+            is Invitation.Open -> call.respondLinks(
+                peers.of(call).local && keyOf(call) == null,
+                InviteRefusal(InviteRefusal.Reason.NotTheOwnersPage, "Only the board's owner, on the host's own machine, may ask for its join link."),
+            ) {
                 val port = arrivals.of(call).port
                 val link = { authority: String -> "http://$authority:$port/${keyed()}" }
                 InviteLinks(numeric = invitation.addresses().map(link), named = link(invitation.name))
             }
-            is Invitation.Public -> call.respondLinks(pairing.admits(keyOf(call)), "Only someone already on the board may ask for its link.") {
+            is Invitation.Public -> call.respondLinks(pairing.admits(keyOf(call)), InviteRefusal(InviteRefusal.Reason.NotAdmitted, "Only someone already on the board may ask for its link.")) {
                 InviteLinks(numeric = emptyList(), named = invitation.url.page, joins = InviteLinks.Joins.Anywhere)
             }
         }
@@ -141,14 +145,18 @@ private fun statusOf(redeemed: Redeemed): HttpStatusCode = when (redeemed) {
 /** The key [call] presents in its `?k=`, if any. */
 private fun keyOf(call: ApplicationCall): String? = call.request.queryParameters[PairingWire.KEY_PARAM]?.takeIf { it.isNotEmpty() }
 
-/** Answers with [links] when the caller is [owner]; otherwise a 403 saying [refusal], and no key. */
-private suspend fun ApplicationCall.respondLinks(owner: Boolean, refusal: String, links: () -> InviteLinks) {
+/** Answers with [links] when the caller is [owner]; otherwise a 403 carrying [refusal], and no key. */
+private suspend fun ApplicationCall.respondLinks(owner: Boolean, refusal: InviteRefusal, links: () -> InviteLinks) {
     if (owner) {
         respondText(Json.encodeToString(InviteLinks.serializer(), links()), ContentType.Application.Json)
     } else {
-        respond(HttpStatusCode.Forbidden, refusal)
+        refuse(refusal)
     }
 }
+
+/** A 403 whose body says why ([InviteRefusal]): the page tells a key the host doesn't admit from a page off a `--lan` host's machine. */
+private suspend fun ApplicationCall.refuse(refusal: InviteRefusal) =
+    respondText(Json.encodeToString(InviteRefusal.serializer(), refusal), ContentType.Application.Json, HttpStatusCode.Forbidden)
 
 /**
  * This machine's IPv4 addresses on the network, as `bin/bee-up` lists them, from each interface

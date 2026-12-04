@@ -43,7 +43,28 @@ class PhoneChoiceTest {
 
     @Test
     fun aLanHostAskedFromElsewhereSendsThePhoneToTheBoardsComputer() {
-        assertEquals(PhoneChoice.ELSEWHERE, choice(403, "Only the board's owner…"))
+        assertEquals(PhoneChoice.ELSEWHERE, choice(403, """{"refused":"not-the-owners-page","why":"Only the board's owner…"}"""))
+    }
+
+    /** A hosted board that forgot this tab's key (#325): the way back is to pair again, not the board's own computer. */
+    @Test
+    fun aHostedBoardThatNoLongerAdmitsTheTabSaysToPairAgain() {
+        val choice = choice(403, """{"refused":"not-admitted","why":"Only someone already on the board may ask for its link."}""")
+        assertAll(
+            { assertEquals(PhoneChoice.NOT_ADMITTED, choice) },
+            { assertContains(assertIs<PhoneChoice.Unreachable>(choice).plain, "Pair this screen again") },
+        )
+    }
+
+    /** An older host, or a proxy's own 403, says nothing the page can read: it reads as it did before refusals said why. */
+    @Test
+    fun aRefusalThatDoesNotSayWhyReadsAsBefore() {
+        assertAll(
+            { assertEquals(PhoneChoice.ELSEWHERE, choice(403, "Only the board's owner, on the host's own machine, may ask for its join link.")) },
+            { assertEquals(PhoneChoice.ELSEWHERE, choice(403, null)) },
+            { assertEquals(PhoneChoice.ELSEWHERE, choice(403, """{"refused":"a-reason-from-a-newer-host","why":"…"}""")) },
+            { assertEquals(PhoneChoice.ELSEWHERE, choice(403, "<html>Forbidden</html>")) },
+        )
     }
 
     @Test

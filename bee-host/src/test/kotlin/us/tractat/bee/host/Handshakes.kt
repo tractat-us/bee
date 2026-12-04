@@ -1,5 +1,8 @@
 package us.tractat.bee.host
 
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import java.io.InputStream
 import java.net.InetSocketAddress
 import java.net.Socket
@@ -105,4 +108,16 @@ internal class Handshakes(private val port: Int) {
             return line.split(' ')[1]
         }
     }
+}
+
+/**
+ * The word an invite refusal's [body] gives for why, as it is on the wire (`"refused"` in an
+ * [us.tractat.bee.core.InviteRefusal]), read without its serializer so a renamed reason reds; or
+ * null when the body isn't a JSON object or names no reason.
+ */
+internal fun refusedOf(body: String): String? = try {
+    (Json.parseToJsonElement(body) as? JsonObject)?.get("refused")?.let { (it as? JsonPrimitive)?.content }
+} catch (_: IllegalArgumentException) {
+    // kotlinx.serialization's SerializationException is an IllegalArgumentException.
+    null
 }

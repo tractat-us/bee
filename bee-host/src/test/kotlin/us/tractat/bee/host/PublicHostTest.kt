@@ -151,6 +151,23 @@ class PublicHostTest {
         )
     }
 
+    /**
+     * A hosted board's refusal says the page isn't admitted, in a body the page reads, so a tab
+     * whose key the host forgot isn't sent to "the board's own computer" as a `--lan` page is.
+     */
+    @Test
+    fun aHostedBoardRefusesTheLinkAsNotAdmitted() {
+        val refusals = listOf(
+            calls.fetch(InviteLinks.PATH, "127.0.0.1:${host.port}"),
+            calls.fetch(InviteLinks.PATH, PUBLIC_HOST, *CLIENT, SAME_ORIGIN),
+            calls.fetch("${InviteLinks.PATH}?k=forgotten-key", PUBLIC_HOST, *CLIENT, SAME_ORIGIN),
+        )
+        assertAll(
+            { assertEquals(listOf(FORBIDDEN, FORBIDDEN, FORBIDDEN), refusals.map { it.first }) },
+            { assertEquals(List(3) { "not-admitted" }, refusals.map { refusedOf(it.second) }, "the wire's word for it") },
+        )
+    }
+
     /** Only paired device keys write on a hosted board (bee#159): the join link's key admits nothing. */
     @Test
     fun theJoinKeyAdmitsNothing() = runBlocking {

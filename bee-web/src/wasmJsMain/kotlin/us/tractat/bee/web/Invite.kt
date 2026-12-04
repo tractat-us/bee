@@ -4,6 +4,7 @@ import kotlinx.browser.document
 import org.w3c.dom.Element
 import org.w3c.dom.HTMLElement
 import us.tractat.bee.core.InviteLinks
+import us.tractat.bee.core.InviteRefusal
 import us.tractat.bee.core.MintedInvite
 
 /** Where the phone pane's link comes from. */
@@ -44,8 +45,19 @@ internal sealed interface PhoneChoice {
                 "restart it with `bee-up` (without `--local`), or `bee-host --lan`.",
         )
 
-        /** A `--lan` host asked by a page other than its owner's own (another device, or a keyed tab), which answers 403. */
+        /**
+         * A `--lan` host asked by a page other than its owner's own (another device, or a keyed tab),
+         * which answers 403 ([InviteRefusal.Reason.NotTheOwnersPage]); also any 403 that doesn't say
+         * why, from an older host or a proxy.
+         */
         val ELSEWHERE = Unreachable("Only the board's own computer can show a code to scan. Open Join there to bring in a phone.")
+
+        /**
+         * A hosted board that no longer admits this tab's key (it forgot its devices, say), which
+         * answers 403 ([InviteRefusal.Reason.NotAdmitted]). A reload keeps the key, so the way back
+         * is the page's own re-pair control, which shows while the tab is offline.
+         */
+        val NOT_ADMITTED = Unreachable("This tab is no longer admitted to the board. Choose “Pair this screen again” to pair it afresh.")
 
         /** No host answered, or not with links. */
         val UNANSWERED = Unreachable("Couldn't ask the board for a join link. Reload the page to try again.")
@@ -65,10 +77,16 @@ internal sealed interface PhoneChoice {
                     },
                 )
                 status == HTTP_NOT_FOUND -> LOOPBACK
-                status == HTTP_FORBIDDEN -> ELSEWHERE
+                status == HTTP_FORBIDDEN -> when (refusalOf(text)) {
+                    InviteRefusal.Reason.NotAdmitted -> NOT_ADMITTED
+                    InviteRefusal.Reason.NotTheOwnersPage, null -> ELSEWHERE
+                }
                 else -> UNANSWERED
             }
         }
+
+        /** Why a 403's [text] says the host refused, or null when it doesn't say in words this page knows. */
+        internal fun refusalOf(text: String?): InviteRefusal.Reason? = text?.let { decodeOrNull(InviteRefusal.serializer(), it) }?.refused
 
         private const val HTTP_FORBIDDEN = 403
         private const val HTTP_NOT_FOUND = 404

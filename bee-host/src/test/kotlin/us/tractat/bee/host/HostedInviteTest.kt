@@ -96,10 +96,14 @@ class HostedInviteTest {
 
     @Test
     fun onlyAnAdmittedCallerMints() {
+        val noKey = mint(key = "")
+        val joinKey = mint(key = host.pairing.joinKey.value)
+        val loopback = calls.post("/invite", "127.0.0.1:${host.port}", "")
         assertAll(
-            { assertEquals(FORBIDDEN, mint(key = "").first, "no key") },
-            { assertEquals(FORBIDDEN, mint(key = host.pairing.joinKey.value).first, "the join key, which admits nothing on a hosted board") },
-            { assertEquals(FORBIDDEN, calls.post("/invite", "127.0.0.1:${host.port}", "").first, "loopback grants nothing") },
+            { assertEquals(FORBIDDEN, noKey.first, "no key") },
+            { assertEquals(FORBIDDEN, joinKey.first, "the join key, which admits nothing on a hosted board") },
+            { assertEquals(FORBIDDEN, loopback.first, "loopback grants nothing") },
+            { assertEquals(List(3) { "not-admitted" }, listOf(noKey, joinKey, loopback).map { refusedOf(it.second) }, "each says why, as the page reads it") },
             { assertEquals(OK, mint().first, "rig: the owner key mints") },
         )
     }
