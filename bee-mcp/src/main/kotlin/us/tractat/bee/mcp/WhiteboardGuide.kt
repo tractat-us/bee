@@ -208,8 +208,9 @@ object WhiteboardGuide {
      * surfaces the session didn't open stand as they are unless someone asks, its own follow the conversation, and a
      * click changes only what it's about ([#323](https://github.com/tractat-us/bee/issues/323)). A follower waits with
      * `surfaceIds` naming the topic's surfaces, one or several, and any it opens itself, so one wait loop hears them all
-     * ([ActionScope.Surfaces]); a no-surfaceId wait hears only the surfaces the session opened. Following the whole board, it leaves out a surface a
-     * session still attached opened, whose records that session takes. A wait with no cursor starts from the beginning,
+     * ([ActionScope.Surfaces]); a no-surfaceId wait hears only the surfaces the session opened. Following the whole
+     * board, it leaves out a surface a session still attached opened, whose records that session takes, since a claim
+     * has one winner and a session waiting board-wide claims its own surfaces' clicks. A wait with no cursor starts from the beginning,
      * so the follower starts from the cursor a bee_list_actions of those surfaces returns, which names every record
      * already on them, and doesn't act on a rehearsal's records unless the person asks. Any actor's record can fire a
      * cue, so only the person who set the cues fires one, known by the `human:` identity they joined as: a self-chosen
