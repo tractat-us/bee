@@ -23,9 +23,9 @@ import org.w3c.dom.url.URLSearchParams
  *   text is too small to read and the page scrolls instead. It fits again whenever the tab or the
  *   board changes size, a switch to a shorter or taller tab of a Tabs included.
  * - **Chrome on request.** `i` toggles `data-reveal`, which shows the bar (the attached people)
- *   over the board, and the surfaces' headers. It never opens the Invite panel: on a hosted board that shows a live join
- *   link and its QR code, which a shared screen would hand to the audience. The revealed bar keeps
- *   its own Invite control for anyone who means to show it.
+ *   over the board, and the surfaces' headers. It never opens the Invite panel: on a hosted board
+ *   that shows a live join link and its QR code, which a shared screen would hand to the audience.
+ *   The revealed bar keeps its own Invite control for anyone who means to show it.
  * - **Escape closes before it leaves.** While the bar is revealed, or the Invite or "Bring your
  *   Claude" panel is open, `Escape` hides those (each panel closes itself) and the view stays.
  *
