@@ -226,6 +226,35 @@ class WhiteboardGuideTest {
         )
     }
 
+    /**
+     * Following someone else's surface in a live talk (#323): a wait without a cursor starts from the beginning, so a
+     * follower first lists the surface and waits from that cursor, or it acts on every rehearsal drop at the start.
+     * Any actor can fire a cue, so only the person who set the cues fires them, and anyone else's record is done
+     * unacted. A drop into a card's own column records nothing (`board.js`), so the Board entry says a repeat cue
+     * is silent.
+     */
+    @Test
+    fun aFollowerSkipsTheRecordsAlreadyThereAndHeedsOnlyItsPresentersCues() {
+        val prompt = WhiteboardGuide.prompt("my talk board")
+        fun step(n: Int) = prompt.lines().single { it.startsWith("$n.") }
+        val board = WhiteboardGuide.EXAMPLES.single { "\"Board\"" in it.components }
+        assertAll(
+            {
+                assertTrue(
+                    "Before the first wait on it, bee_list_actions its surfaceId and start from the cursor that returns" in step(4),
+                    "a follower passes over the records already on the surface: ${step(4)}",
+                )
+            },
+            {
+                assertTrue(
+                    "only when the record's actor is that person; bee_action_done anyone else's without acting on it" in step(2),
+                    "only the person who set the cues fires them: ${step(2)}",
+                )
+            },
+            { assertTrue("a drop into the card's own column records nothing" in board.note, "a repeat cue is silent: ${board.note}") },
+        )
+    }
+
     private fun String.componentType(): String =
         Json.parseToJsonElement(this).jsonArray.first().jsonObject.getValue("component").jsonPrimitive.content
 
