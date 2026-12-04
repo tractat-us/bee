@@ -3,7 +3,7 @@
 // in its own colour, the page's `--peer-0`… tokens. Keep the two in step: the same identity must
 // read the same, in the same colour, in a card's header and in its Chat. One difference: the chrome
 // adds an agent's short instance (`🤖 iain #6b3c`) while two agents it shows share a name
-// (PeerLook.alike). A Notion sees no peers but its own, so it shows the name alone; the whole
+// (PeerLook.alike). A Notion has no view of the board's peers, so it shows the name alone; the whole
 // identity is still its tooltip.
 import { html } from 'lit';
 
