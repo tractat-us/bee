@@ -237,7 +237,7 @@ private class PairingPanel(screen: String?, private val admitted: (String) -> Un
     fun request() {
         again.setAttribute("hidden", "")
         prompt.textContent = "Asking the host for a code…"
-        postText(PairingWire.PATH + query, "", REQUEST_TIMEOUT_MS) { status, text ->
+        postText(PairingWire.PATH + query, "") { status, text ->
             when (val opening = text?.takeIf { status == HTTP_OK }?.let { decodeOrNull(PairingPoll.serializer(), it) }) {
                 is PairingPoll.Opened -> show(opening.code, opening.token)
                 is PairingPoll.Refused -> ended(endedText(opening.ended.reason))
@@ -270,7 +270,7 @@ private class PairingPanel(screen: String?, private val admitted: (String) -> Un
      */
     private fun poll(token: String, answeredAt: Instant) {
         window.setTimeout({
-            postText(PairingWire.POLL_PATH, token, REQUEST_TIMEOUT_MS) { status, text ->
+            postText(PairingWire.POLL_PATH, token) { status, text ->
                 val answer = text?.takeIf { status == HTTP_OK }?.let { decodeOrNull(PairingMessage.serializer(), it) }
                 when {
                     answer != null -> show(answer, token)
@@ -460,7 +460,7 @@ private fun askPhoneChoice(query: String, answer: (PhoneChoice) -> Unit) {
 private fun mintInvite(path: String, done: (Result<MintedInvite>) -> Unit) {
     val held = sessionStorage.getItem(MINTED_STORAGE)?.let { decodeOrNull(MintedInvite.serializer(), it) }
     val secret = held?.link?.substringAfter("#${InviteWire.SECRET_PARAM}=", missingDelimiterValue = "").orEmpty()
-    postText(path, secret, REQUEST_TIMEOUT_MS) { status, text ->
+    postText(path, secret) { status, text ->
         val minted = text?.takeIf { status == HTTP_OK }?.let { decodeOrNull(MintedInvite.serializer(), it) }
         // Once the host answers, the tab holds only what it gave now: a refusal means the old link
         // didn't work either, or the host would have given it back. No answer (status 0) keeps it.
@@ -526,16 +526,6 @@ private suspend fun askBoardId(): HostAnswer {
 )
 private external fun fetchText(path: String, onDone: (String?, Boolean) -> Unit)
 
-/** Fetches [path] past every cache and calls [onDone] with its status and text, or with 0 and null when no host answered. */
-@JsFun(
-    """(path, onDone) => {
-        fetch(path, { cache: 'no-store' })
-            .then((r) => r.text().then((text) => [r.status, text]))
-            .then(([status, text]) => onDone(status, text), () => onDone(0, null));
-    }""",
-)
-private external fun getText(path: String, onDone: (Int, String?) -> Unit)
-
 internal val REQUEST_TIMEOUT_MS = PairingWire.REQUEST_TIMEOUT.inWholeMilliseconds.toInt()
 
 /**
@@ -553,17 +543,25 @@ internal const val HTTP_OK = 200
 private const val HTTP_NOT_FOUND = 404
 
 /**
- * `POST`s [body] to [path] past every cache, giving up after [timeoutMs], and calls [onDone] with
- * the status and the text: status 0 and no text when the fetch itself failed or timed out.
+ * Sends [method] to [path] past every cache, with [body] if any, giving up after [timeoutMs], and
+ * calls [onDone] with the status and the text: status 0 and no text when the fetch itself failed
+ * or timed out. Every request has the timeout, since a proxy that holds a response back would
+ * otherwise leave the page waiting for ever (bee#209).
  */
 @JsFun(
-    """(path, body, timeoutMs, onDone) => {
-        fetch(path, { method: 'POST', body, cache: 'no-store', signal: AbortSignal.timeout(timeoutMs) })
+    """(method, path, body, timeoutMs, onDone) => {
+        fetch(path, { method, body, cache: 'no-store', signal: AbortSignal.timeout(timeoutMs) })
             .then((r) => r.text().then((text) => [r.status, text]))
             .then(([status, text]) => onDone(status, text), () => onDone(0, null));
     }""",
 )
-internal external fun postText(path: String, body: String, timeoutMs: Int, onDone: (Int, String?) -> Unit)
+private external fun requestText(method: String, path: String, body: String?, timeoutMs: Int, onDone: (Int, String?) -> Unit)
+
+/** `GET`s [path] through [requestText], giving up after [REQUEST_TIMEOUT_MS]. */
+internal fun getText(path: String, onDone: (Int, String?) -> Unit) = requestText("GET", path, null, REQUEST_TIMEOUT_MS, onDone)
+
+/** `POST`s [body] to [path] through [requestText], giving up after [REQUEST_TIMEOUT_MS]. */
+internal fun postText(path: String, body: String, onDone: (Int, String?) -> Unit) = requestText("POST", path, body, REQUEST_TIMEOUT_MS, onDone)
 
 /** The copy this tab reads and may keep: one [board]'s, in [store]. */
 private class Copy(val store: BrowserStore, val board: BoardId)
