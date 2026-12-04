@@ -32,9 +32,10 @@ const AFTER_DRAG_MS = 300;
 
 /**
  * Board's properties, each a data binding to an ordered collection `{items, order}`: `columns`
- * (items `{title, owner?}`) and `cards` (items `{label, column, href?, detail?}`), with `order` an
- * array of ids. A card's label links to its `href`, an http: or https: URL, in a new tab; its
- * `detail` is one muted line under the label (bee#197).
+ * (items `{title, owner?}`) and `cards` (items `{label, column, href?, detail?, busy?}`), with `order`
+ * an array of ids. A card's label links to its `href`, an http: or https: URL, in a new tab; its
+ * `detail` is one muted line under the label (bee#197). While `busy` is true the card shows a quiet
+ * working marker after its label; it changes nothing else about the card.
  * Keep SurfaceValidator.BOARD (bee-a2ui) in step: the bridge refuses what the renderer can't draw.
  */
 export const BoardApi = {
@@ -43,8 +44,9 @@ export const BoardApi = {
     .omit({ text: true, variant: true })
     .extend({
       columns: DynamicValueSchema.describe('REF:#/$defs/DynamicValue|The columns: {items: {id: {title, owner?}}, order: [id]}.'),
-      cards: DynamicValueSchema.describe('REF:#/$defs/DynamicValue|The cards: {items: {id: {label, column, href?, detail?}}, order: [id]}. '
-        + 'href is an http: or https: URL the label links to; detail is one short line under the label.'),
+      cards: DynamicValueSchema.describe('REF:#/$defs/DynamicValue|The cards: {items: {id: {label, column, href?, detail?, busy?}}, order: [id]}. '
+        + 'href is an http: or https: URL the label links to; detail is one short line under the label; '
+        + 'busy, true or false, shows a working marker while an agent works on the card.'),
     })
     .strict(),
 };
@@ -107,6 +109,30 @@ const DETAIL = `display:block;margin-top:0.15rem;color:${MUTED};font-size:0.85re
   + 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
 const CARD_OPEN = `border:2px solid ${ACCENT};padding:calc(0.6rem - 1px) calc(0.75rem - 1px)`;
 const MENU = 'display:flex;flex-direction:column;gap:0.4rem;margin-top:0.5rem';
+// The working marker: a small dot in the muted colour that pulses softly, and holds still for
+// anyone who asks for reduced motion. Inline styles can't hold keyframes or a media query, so
+// this one rule set goes into the document once (busyStyle).
+const BUSY_STYLE_ID = 'bee-board-busy-style';
+const BUSY_CSS = `
+  .bee-board .busy-dot { display:inline-block; width:0.45em; height:0.45em; margin-left:0.45em;
+    vertical-align:middle; border-radius:50%; background:${MUTED};
+    animation: bee-board-busy 1.6s ease-in-out infinite; }
+  @keyframes bee-board-busy { 0%, 100% { opacity: 0.9; } 50% { opacity: 0.25; } }
+  @media (prefers-reduced-motion: reduce) { .bee-board .busy-dot { animation: none; opacity: 0.7; } }
+`;
+// Read by screen readers, invisible on the page.
+const HIDDEN = 'position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;'
+  + 'clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap';
+
+/** Adds the working marker's rules to `doc` once, however many boards it holds. */
+function busyStyle(doc) {
+  if (!doc?.head || doc.getElementById(BUSY_STYLE_ID)) return;
+  const style = doc.createElement('style');
+  style.id = BUSY_STYLE_ID;
+  style.textContent = BUSY_CSS;
+  doc.head.append(style);
+}
+
 const MOVE = `min-height:2.75rem;padding:0.5rem 0.75rem;border:1px solid ${ACCENT};border-radius:8px;`
   + `background:color-mix(in srgb, ${ACCENT} 14%, ${CARD});color:${INK};font:inherit;text-align:left;cursor:pointer`;
 
@@ -137,6 +163,7 @@ export class BoardElement extends A2uiLitElement {
 
   connectedCallback() {
     super.connectedCallback();
+    busyStyle(this.ownerDocument);
     document.addEventListener('pointerdown', this.onPressAnywhere, true);
   }
 
@@ -175,8 +202,9 @@ export class BoardElement extends A2uiLitElement {
   card(card, columns) {
     const label = String(card.label ?? card.id);
     const open = this.menu?.card === card.id;
+    const busy = card.busy === true;
     return html`<li class="card" draggable="true" tabindex="0" data-card=${card.id}
-        aria-haspopup="true" aria-expanded=${open ? 'true' : 'false'}
+        aria-haspopup="true" aria-expanded=${open ? 'true' : 'false'} aria-busy=${busy ? 'true' : nothing}
         style="${CARD_ROW};${open ? CARD_OPEN : ''}"
         @click=${(event) => this.tap(event, card)}
         @keydown=${(event) => this.key(event, card)}
@@ -188,7 +216,7 @@ export class BoardElement extends A2uiLitElement {
         @dragend=${(event) => {
           this.dragging = null;
           this.dragEndedAt = event.timeStamp;
-        }}>${this.label(card, label)}${this.detail(card)}${open ? this.moveMenu(card, label, columns) : nothing}</li>`;
+        }}>${this.label(card, label)}${busy ? this.busyMarker() : nothing}${this.detail(card)}${open ? this.moveMenu(card, label, columns) : nothing}</li>`;
   }
 
   /**
@@ -201,6 +229,14 @@ export class BoardElement extends A2uiLitElement {
     // The title names the host, so a userinfo trick (https://bee.tractat.us@evil.com) shows on hover.
     return html`<a class="label" href=${href} title=${new URL(href).host} target="_blank" rel="noopener noreferrer"
         draggable="false" style=${LINK} @click=${(event) => { if (this.endsDrag(event)) event.preventDefault(); }}>${label}</a>`;
+  }
+
+  /**
+   * The working marker a busy card shows after its label: a dot, hidden from screen readers,
+   * and the word "working" for them in its place. Display only: the card moves and opens as ever.
+   */
+  busyMarker() {
+    return html`<span class="busy"><span class="busy-dot" aria-hidden="true"></span><span style=${HIDDEN}>working</span></span>`;
   }
 
   /** The card's detail: one muted line, cut with an ellipsis, its whole text on hover. */
