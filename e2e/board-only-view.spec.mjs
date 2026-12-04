@@ -154,6 +154,43 @@ test('Escape with a panel open closes the panel and stays in the view', async ({
   expect(await view(page)).toBeNull();
 });
 
+// The bee mark in the bar links to the docs (PageShell.DOCS_URL), in a new tab: a click never
+// takes a presenter's tab off a live board. Routed, so the test never leaves the machine.
+const DOCS = 'https://tractat-us.github.io/bee/';
+
+test('the bee mark links to the docs in a new tab, and the board stays', async ({ page, context }) => {
+  await context.route(`${DOCS}**`, (route) => route.fulfill({ contentType: 'text/html', body: '<title>bee docs</title>' }));
+  await open(page, '/?name=alex');
+  const brand = page.locator('#bar #brand');
+  await expect(brand).toHaveAttribute('href', DOCS);
+  await expect(brand).toHaveAttribute('target', '_blank');
+  await expect(brand).toHaveAttribute('rel', /\bnoopener\b/);
+  await expect(brand).toHaveAccessibleName('bee docs');
+  await expect(brand).toHaveAttribute('title', 'bee docs');
+  const [docs] = await Promise.all([context.waitForEvent('page'), brand.click()]);
+  await docs.waitForLoadState();
+  expect(docs.url()).toBe(DOCS);
+  await docs.close();
+  expect(new URL(page.url()).pathname).toBe('/');
+  await expect(card(page, BOARD)).toBeVisible();
+});
+
+test('with focus on the bee mark in the revealed bar, f and Escape still work', async ({ page }) => {
+  await open(page, '/?name=alex&view=board');
+  await page.keyboard.press('i');
+  await page.locator('#bar #brand').focus();
+  await expect(page.locator('#bar #brand')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#bar')).toBeHidden();
+  expect(await view(page)).toBe('board');
+
+  await page.keyboard.press('i');
+  await page.locator('#bar #brand').focus();
+  await page.keyboard.press('f');
+  expect(await view(page)).toBeNull();
+  await expect(page.locator('#bar')).toBeVisible();
+});
+
 // Last: it closes the tall Board the tests above need.
 // A board that gets shorter by itself holds its zoom, so it never moves under a presenter; the
 // next refit, here the surface closing, grows it past full size to fill the tab.
