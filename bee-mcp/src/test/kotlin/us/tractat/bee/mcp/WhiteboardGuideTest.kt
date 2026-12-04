@@ -70,6 +70,18 @@ class WhiteboardGuideTest {
         rig.close()
     }
 
+    /** The cheat-sheet shows a Tabs' shape, not only its name: a `tabs` list of `{title, child}`, here two. */
+    @Test
+    fun theCheatSheetShowsTabsHoldingTwoChildren() {
+        val tabs = WhiteboardGuide.EXAMPLES.flatMap { Json.parseToJsonElement(it.components).jsonArray.map { c -> c.jsonObject } }
+            .filter { it["component"]?.jsonPrimitive?.content == "Tabs" }
+        val entries = tabs.singleOrNull()?.get("tabs")?.jsonArray.orEmpty().map { it.jsonObject }
+        assertAll(
+            { assertEquals(1, tabs.size, "one cheat-sheet entry draws a Tabs") },
+            { assertEquals(listOf(setOf("title", "child"), setOf("title", "child")), entries.map { it.keys }, "two tabs, each {title, child}") },
+        )
+    }
+
     /** Each cheat-sheet entry opens through `bee_surface_open`, the validator a session's own surfaces meet. */
     @Test
     fun everyCheatSheetSurfaceOpens() = runTest(timeout = 120.seconds) {
