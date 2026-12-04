@@ -93,10 +93,15 @@ object NotionActions {
     }
 
     /** The id of the Chat in [view] whose `messages` binds [pointer], or null if no Chat binds it. */
-    fun chatAt(view: SurfaceView, pointer: String): String? {
+    fun chatAt(view: SurfaceView, pointer: String): String? = boundAt(view, SurfaceValidator.CHAT, "messages", pointer)
+
+    /** The id of the Poll in [view] whose `options` binds [pointer], or null if no Poll binds it. */
+    fun pollOptionsAt(view: SurfaceView, pointer: String): String? = boundAt(view, SurfaceValidator.POLL, "options", pointer)
+
+    private fun boundAt(view: SurfaceView, type: String, property: String, pointer: String): String? {
         val at = normalized(pointer) ?: return null
         return view.components.entries.firstOrNull { (_, component) ->
-            component.type() == SurfaceValidator.CHAT && component.boundPath("messages")?.let(::normalized) == at
+            component.type() == type && component.boundPath(property)?.let(::normalized) == at
         }?.key
     }
 

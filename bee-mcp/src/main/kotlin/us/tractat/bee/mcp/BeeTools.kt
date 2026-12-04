@@ -80,8 +80,9 @@ object BeeTools {
                 "result's closed lists them. A closed surface is removed a day after its close, and its id is " +
                 "refused for good after that: use a new surfaceId. Notions adds " +
                 "Poll, which binds question, options and answers by {\"@path\": \"/…\"}: question revisions and " +
-                "options go in append, never data (options as strings or {id, label}), and answers is an object " +
-                "keyed by peer, which each answer writes. It also adds " +
+                "options: append to add; a read-back's data reopens as-is (options as strings or {id, label}). " +
+                "answers is an object keyed by peer, which each answer writes; a session never writes another " +
+                "peer's answer, so a read-back's answers are passed over. It also adds " +
                 "Board, which binds columns and cards, each {items: {<id>: …}, order: [<id>]}, a column {title, " +
                 "owner?} and a card {label, column, href?, detail?, busy?}: href, an http: or https: URL, makes the label " +
                 "a link, and detail is one short line under it; an empty href or detail clears it. busy true shows a working " +
@@ -120,7 +121,11 @@ object BeeTools {
                 "unchanged, if the result would be malformed. To redraw the surface whole, send every component of " +
                 "the new spec, root included, and each top-level data key: a component the new root no longer " +
                 "reaches stops showing. The id stays, so a session waiting on it keeps hearing it. A data path keeps " +
-                "its type, and an object written there merges its keys. Never close and reopen a surface to redraw it.",
+                "its type, and an object written there merges its keys. Never close and reopen a surface to redraw it. " +
+                "To keep drags, read the surface with bee_board and save that as your spec before you redraw: its data " +
+                "goes back as it reads, and a Poll's options or a Chat's messages it already holds are passed over, " +
+                "as is another peer's Poll answer. Read back right before you redraw; a redraw from an older " +
+                "read-back undoes moves made since.",
             inputSchema = schema(required = listOf("surfaceId")) {
                 putJsonObject("surfaceId") { put("type", "string") }
                 putJsonObject("title") { put("type", "string"); put("description", "The surface's new title. Omitted, the title is left alone.") }
