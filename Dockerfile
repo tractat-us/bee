@@ -24,4 +24,6 @@ ENTRYPOINT ["/bin/sh", "-c", "chown bee:bee /data && exec setpriv --reuid=bee --
 # --public-url is hosted mode (#145). In it the host refuses to start without BEE_OWNER_KEY, a Fly
 # secret on the app (docs/deploy.md). JVM flags come from BEE_HOST_OPTS in fly.toml. Fly's proxy
 # names each client in Fly-Client-IP; its rightmost X-Forwarded-For entry is the app's own address.
+# On Fly, fly.toml's [processes] replaces this CMD with its own line, which adds --forget-devices:
+# change the command there too.
 CMD ["/app/bin/bee-host", "--public-url", "https://bee.tractat.us/", "--client-ip-header", "Fly-Client-IP", "--port", "8080", "--data-dir", "/data"]
