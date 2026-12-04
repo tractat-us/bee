@@ -19,6 +19,18 @@ kill_timeout = "10s"
 [deploy]
   strategy = "rolling"
 
+# The host's command, in place of the image's CMD (the Dockerfile's ENTRYPOINT still runs it as
+# `bee`). It is the CMD plus --forget-devices: hosted bee is a test host, and starts clean on every
+# boot (Iain, 2026-12-04). Every boot forgets every device, every invite and every pass, and makes
+# a new host key; the board itself, and the owner key, survive. That is every boot, not only a
+# deploy: a `fly secrets` change, Fly moving the machine, and Fly restarting it after
+# -XX:+ExitOnOutOfMemoryError (below) all forget too. Each boot sets the old `identity/` and
+# `revocations/` aside under /data, never deleted. To stop forgetting, drop --forget-devices
+# here and run the deploy workflow. docs/deploy.md has what a forget does to each person.
+# The group is named `app`, Fly's default, so the machine stays the same one, with its volume.
+[processes]
+  app = "/app/bin/bee-host --public-url https://bee.tractat.us/ --client-ip-header Fly-Client-IP --port 8080 --data-dir /data --forget-devices"
+
 [env]
   # Heap sized for the 1 GB VM below. Idle, the host's whole process is about 135 MB resident
   # (2026-11-08), and the kernel and Fly's init take about 110 MB. Each MCP session holds a replica
@@ -37,6 +49,8 @@ kill_timeout = "10s"
   destination = "/data"
 
 [http_service]
+  # flyctl refuses a service with no processes once [processes] names any.
+  processes = ["app"]
   internal_port = 8080
   force_https = true
   # Never stopped: the host is the board's always-on replica and its one Raft voter, and its
