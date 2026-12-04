@@ -147,7 +147,7 @@ bee-tractat-us` reports it.
 [`deploy.yml`](../.github/workflows/deploy.yml) are the whole of it. The image holds a Java 25
 runtime and `bee-host`'s distribution, with the page it serves. It builds nothing, so no build
 credential reaches Fly. The host runs as the unprivileged user `bee`, on a `shared-cpu-1x` machine
-with 512 MB of memory and a 256 MB heap.
+with 1 GB of memory and a 576 MB heap. Its GC log is `/data/gc.log`.
 
 The host starts with `--client-ip-header Fly-Client-IP` because Fly's proxy puts the app's own
 address rightmost in `X-Forwarded-For`: read from there, every caller shares one address, and one
