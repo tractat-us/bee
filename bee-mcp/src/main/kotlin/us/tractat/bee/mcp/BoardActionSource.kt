@@ -236,13 +236,14 @@ class BoardActionSource internal constructor(
     private fun recordsIn(state: BoardState, scope: ActionScope, granted: Set<ClaimTarget>): List<Pair<RecordId, ActionRecord>> =
         when (scope) {
             is ActionScope.Surface -> state.records(scope.id)
+            is ActionScope.Surfaces -> state.records().filter { (_, record) -> record.surfaceId in scope.ids }
             ActionScope.Board -> state.records().filter { (id, record) ->
                 HANDLED_ELSEWHERE.none(record.surfaceId::startsWith) && (bridge.opened(state, record.surfaceId) || target(id) in granted)
             }
         }.filterNot { (_, record) -> bridge.wrote(record) }
 
     /**
-     * Refuses a one-surface wait or list on a pairing surface the host opened, such as a join
+     * Refuses a wait or list naming a pairing surface the host opened, alone or among others, such as a join
      * request (spec §6.2, bee#72). The host handles its records itself, without a claim, as their
      * only handler, so an agent has no business with them, and a record it took would hand it the
      * code a person typed. Other surfaces the host opens, such as an orphan decision, stay open to
@@ -254,11 +255,17 @@ class BoardActionSource internal constructor(
      * can still read the records off its own replica. The host doesn't rely on it.
      */
     private fun refuseJoinRequests(state: BoardState, scope: ActionScope) {
-        val surfaceId = (scope as? ActionScope.Surface)?.id ?: return
-        if (!PairingSurfaces.isPairing(surfaceId)) return
-        val openedBy = state.meta(surfaceId)?.openedBy ?: return
-        if (openedBy.kind == PeerKind.Host) {
-            throw BridgeRefusal("Surface $surfaceId is the host's pairing surface ($openedBy): the host handles its records itself, so no session waits on or lists them.")
+        val named = when (scope) {
+            is ActionScope.Surface -> setOf(scope.id)
+            is ActionScope.Surfaces -> scope.ids
+            ActionScope.Board -> return
+        }
+        for (surfaceId in named) {
+            if (!PairingSurfaces.isPairing(surfaceId)) continue
+            val openedBy = state.meta(surfaceId)?.openedBy ?: continue
+            if (openedBy.kind == PeerKind.Host) {
+                throw BridgeRefusal("Surface $surfaceId is the host's pairing surface ($openedBy): the host handles its records itself, so no session waits on or lists them.")
+            }
         }
     }
 
