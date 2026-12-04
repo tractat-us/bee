@@ -1,0 +1,79 @@
+package us.tractat.bee.mcp
+
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import us.tractat.kuilt.test.assertAll
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * A session that keeps a surface's spec in a file redraws it from what `bee_board` read back: the
+ * components `bee_board` returns go back to `bee_surface_open` and `bee_surface_update` unchanged,
+ * and draw the same surface. Bindings read back as A2UI v1.0's `{"@path"}`, which is what both
+ * tools take, so no conversion pass is needed.
+ */
+class SurfaceRoundTripTest {
+    @Test
+    fun componentsReadBackFromTheBoardReopenAndUpdateUnchanged() = runTest(timeout = 120.seconds) {
+        val rig = JoinRig(this).apply { start() }
+        val ada = rig.session("ada")
+        val first = ada.call(
+            BeeTools.OPEN,
+            mapOf(
+                "surfaceId" to "talk",
+                "title" to "Talk",
+                "components" to Json.parseToJsonElement(COMPONENTS).jsonArray,
+                "data" to Json.parseToJsonElement("""{"now":"Intro","idea":"","rows":[],"answers":{}}"""),
+                "append" to Json.parseToJsonElement("""{"/question":["Which first?"],"/options":["SSO","Passkeys"]}"""),
+            ),
+        )
+        val readBack = ada.components().getValue("talk")
+
+        val reopened = ada.call(
+            BeeTools.OPEN,
+            mapOf("surfaceId" to "talk_again", "title" to "Talk", "components" to readBack),
+        )
+        val updated = ada.call(BeeTools.UPDATE, mapOf("surfaceId" to "talk", "components" to readBack))
+        val after = ada.components()
+        assertAll(
+            { assertEquals(null, first.isError, "the spec opens: ${first.text()}") },
+            { assertEquals(null, reopened.isError, "the read-back components reopen as they are: ${reopened.text()}") },
+            { assertEquals(null, updated.isError, "the read-back components update as they are: ${updated.text()}") },
+            { assertEquals(readBack, after["talk_again"], "the reopened surface is the same surface") },
+            { assertEquals(readBack, after["talk"], "updating with what was read back changes nothing") },
+            { assertEquals(Json.parseToJsonElement(COMPONENTS).jsonArray.byId(), readBack.byId(), "the board reads the spec back as written") },
+        )
+        rig.close()
+    }
+
+    /** Each open surface's components as `bee_board` returns them, by surface id. */
+    private suspend fun Session.components(): Map<String, JsonArray> =
+        call(BeeTools.BOARD, emptyMap()).json().getValue("open").jsonArray.map { it.jsonObject }
+            .associate { it.getValue("surfaceId").jsonPrimitive.content to it.getValue("components").jsonArray }
+
+    private fun JsonArray.byId(): Map<String, JsonObject> = associate { it.jsonObject.getValue("id").jsonPrimitive.content to it.jsonObject }
+
+    private companion object {
+        /**
+         * A surface with a binding in every place one can sit: a property, a Button's event context,
+         * a function call's argument, a List's template, a Tabs title, and a Poll's three.
+         */
+        val COMPONENTS = """
+            [{"id":"root","component":"Tabs","tabs":[{"title":{"@path":"/now"},"child":"main"},{"title":"Poll","child":"poll"}]},
+             {"id":"main","component":"Column","children":["now","idea","send","rows"]},
+             {"id":"now","component":"Text","text":{"@call":"formatString","args":{"value":{"@path":"/now"}}}},
+             {"id":"idea","component":"TextField","label":"Your idea","value":{"@path":"/idea"}},
+             {"id":"send","component":"Button","child":"send_label","action":{"event":{"name":"submit","context":{"idea":{"@path":"/idea"}}}}},
+             {"id":"send_label","component":"Text","text":"Send"},
+             {"id":"rows","component":"List","children":{"componentId":"row","path":"/rows"}},
+             {"id":"row","component":"Text","text":{"@path":"label"}},
+             {"id":"poll","component":"Poll","question":{"@path":"/question"},"options":{"@path":"/options"},"answers":{"@path":"/answers"}}]
+        """.trimIndent()
+    }
+}
