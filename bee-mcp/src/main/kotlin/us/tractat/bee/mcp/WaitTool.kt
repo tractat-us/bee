@@ -86,7 +86,7 @@ object WaitTool {
                 "Omit surfaceId to list the records on all of your own surfaces, the ones this session opened; pass it to list that one surface's, " +
                 "or surfaceIds to list several surfaces' at once. " +
                 "Returns {records, cursor}; each record names its surfaceId. Pass the cursor a previous call returned, as cursor " +
-                "as bee_wait_action takes it or as since, to list only the records after it.Records this session wrote itself are left out, and a pairing surface " +
+                "(the name bee_wait_action uses) or as since, to list only the records after it. Records this session wrote itself are left out, and a pairing surface " +
                 "the host opened is refused, as bee_wait_action does both. Just after connecting it waits a moment for the " +
                 "board to arrive; synced false means it hadn't, and records may be missing.",
             inputSchema = ToolSchema(
