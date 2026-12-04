@@ -46,7 +46,7 @@ class HostIdentityTest {
     }
 
     @Test
-    fun aRevocationOutlivesARestart() = runTest {
+    fun aRevocationOutlivesARestartAndANewLink() = runTest {
         val first = boot()
         val device = DeviceKey.generate().id
         val pass = Grant.issue(first.keys.deviceKey(), device, GrantScope.AnyRoomOfIssuer, issuedAt = ISSUED, notAfter = Grant.NO_EXPIRY)
@@ -55,10 +55,14 @@ class HostIdentityTest {
 
         val restarted = boot()
         val after = restarted.trust().verify(pass, device, ROOM, now = ISSUED + 2)
+        val newLink = boot(KeyReset.NewLink)
+        val afterNewLink = newLink.trust().verify(pass, device, ROOM, now = ISSUED + 2)
         assertAll(
             { assertEquals(GrantVerdict.Valid, before, "rig: the pass admitted before it was revoked") },
             { assertEquals(ISSUED + 1, restarted.revocations.notBefore(device), "the cutoff is read back") },
             { assertEquals(GrantVerdict.Revoked, after, "the restarted host refuses the revoked pass") },
+            // --new-link keeps the key, so a list it dropped would let the revoked pass back in.
+            { assertEquals(GrantVerdict.Revoked, afterNewLink, "--new-link keeps the revocations") },
         )
     }
 
@@ -66,10 +70,8 @@ class HostIdentityTest {
     fun forgettingDevicesMakesEveryEarlierPassUntrusted() = runTest {
         val first = boot()
         val device = DeviceKey.generate().id
-        val revoked = DeviceKey.generate().id
         val pass = Grant.issue(first.keys.deviceKey(), device, GrantScope.AnyRoomOfIssuer, issuedAt = ISSUED, notAfter = Grant.NO_EXPIRY)
         val before = first.trust().verify(pass, device, ROOM, now = ISSUED)
-        first.revocations.revoke(revoked, notBefore = ISSUED + 1)
 
         val forgot = boot(KeyReset.ForgetDevices)
         val after = forgot.trust().verify(pass, device, ROOM, now = ISSUED)
@@ -81,12 +83,48 @@ class HostIdentityTest {
             { assertEquals(GrantVerdict.UntrustedIssuer, after, "a pass signed before --forget-devices") },
             { assertNotEquals(pass.issuer.signer, newKey, "the host made a new key") },
             { assertEquals(newKey, nextBoot, "the new key is the one the next restart keeps") },
-            { assertEquals(ISSUED + 1, forgot.revocations.notBefore(revoked), "the revocations survive the reset") },
             {
                 assertEquals(
                     listOf("${HostIdentity.KEY_APP_ID}${HostIdentity.FORGOTTEN_SUFFIX}${BOOTED.toEpochMilliseconds()}"),
-                    aside.filter { it.contains(HostIdentity.FORGOTTEN_SUFFIX) },
+                    aside.filter { it.startsWith("${HostIdentity.KEY_APP_ID}${HostIdentity.FORGOTTEN_SUFFIX}") },
                     "the old key is moved aside, not deleted",
+                )
+            },
+        )
+    }
+
+    /**
+     * A forget is a clean slate (Iain, 2026-12-02, bee#308): a device revoked before it pairs again
+     * after it, on a pass the new key signs.
+     *
+     * A cutoff kept across the forget refuses only a fresh pass dated before it: one issued in the
+     * same millisecond, or by a clock set back across the restart. A pass dated later is good either
+     * way, so this test dates the new pass inside the old cutoff, where keeping the list refuses it.
+     */
+    @Test
+    fun aDeviceRevokedBeforeForgettingDevicesPairsAgainAfter() = runTest {
+        val first = boot()
+        val device = DeviceKey.generate().id
+        first.revocations.revoke(device, notBefore = ISSUED + 1)
+        val old = Grant.issue(first.keys.deviceKey(), device, GrantScope.AnyRoomOfIssuer, issuedAt = ISSUED, notAfter = Grant.NO_EXPIRY)
+        val before = first.trust().verify(old, device, ROOM, now = ISSUED)
+
+        val forgot = boot(KeyReset.ForgetDevices)
+        val paired = Grant.issue(forgot.keys.deviceKey(), device, GrantScope.AnyRoomOfIssuer, issuedAt = ISSUED, notAfter = Grant.NO_EXPIRY)
+        val after = forgot.trust().verify(paired, device, ROOM, now = ISSUED)
+        val restarted = boot()
+        val afterRestart = restarted.trust().verify(paired, device, ROOM, now = ISSUED)
+        val aside = dir.listDirectoryEntries().map { it.name }
+        assertAll(
+            { assertEquals(GrantVerdict.Revoked, before, "rig: before the forget, a pass dated inside the cutoff is refused") },
+            { assertEquals(GrantVerdict.Valid, after, "the device pairs again after --forget-devices") },
+            { assertEquals(null, forgot.revocations.notBefore(device), "the forget clears the revocations") },
+            { assertEquals(GrantVerdict.Valid, afterRestart, "and the next restart doesn't bring them back") },
+            {
+                assertEquals(
+                    listOf("${HostIdentity.REVOCATIONS_DIR}${HostIdentity.FORGOTTEN_SUFFIX}${BOOTED.toEpochMilliseconds()}"),
+                    aside.filter { it.startsWith("${HostIdentity.REVOCATIONS_DIR}${HostIdentity.FORGOTTEN_SUFFIX}") },
+                    "the old list is moved aside, not deleted",
                 )
             },
         )
