@@ -206,13 +206,14 @@ object WhiteboardGuide {
      *
      * One rule serves a session that leads the board and one that follows a person presenting a prepared board:
      * surfaces the session didn't open stand as they are unless someone asks, its own follow the conversation, and a
-     * click changes only what it's about ([#323](https://github.com/tractat-us/bee/issues/323)). A follower waits on
-     * the topic's surface and, once it has opened surfaces too, alternates with a wait on its own; a cursor is good in
-     * either scope ([BoardActionSource]). A wait with no cursor starts from the beginning, so the follower starts from
-     * the cursor a bee_list_actions of that surface returns, which names every record already on it, and doesn't act
-     * on a rehearsal's records unless the person asks. Any actor's record can fire a cue, so only the person who set the
-     * cues fires one, known by the `human:` identity they joined as: a self-chosen name, enough for a cooperative room.
-     * Following more than one surface another session opened is #323's point 3. The loop stops on Done or when no person is attached,
+     * click changes only what it's about ([#323](https://github.com/tractat-us/bee/issues/323)). A follower waits with
+     * `surfaceIds` naming the topic's surfaces, one or several, and any it opens itself, so one wait loop hears them all
+     * ([ActionScope.Surfaces]); a no-surfaceId wait hears only the surfaces the session opened. It leaves out a surface a
+     * session still attached opened, whose records that session takes. A wait with no cursor starts from the beginning,
+     * so the follower starts from the cursor a bee_list_actions of those surfaces returns, which names every record
+     * already on them, and doesn't act on a rehearsal's records unless the person asks. Any actor's record can fire a
+     * cue, so only the person who set the cues fires one, known by the `human:` identity they joined as: a self-chosen
+     * name, enough for a cooperative room. The loop stops on Done or when no person is attached,
      * not after a quiet spell, since a talk has quiet spells. It reads bee_board's peopleAttached, never a lastActedAt: someone
      * watching never clicks, and a follower that read an old lastActedAt as gone stopped mid-talk. Two reads a minute apart ride out
      * a host restart, when the bridge's fresh replica reads 0 until the person's tab redials, within seconds; the re-read of bee_board is what bounds the polling
@@ -237,7 +238,7 @@ object WhiteboardGuide {
             |1. Call bee_board to see what is up and who is here, set your bee_presence status, and call $EXAMPLES_TOOL for every component that renders.
             |2. $start
             |3. Surfaces you didn't open stand as they are unless someone asks; your own follow the conversation: update them in place as things are decided, open a new surface for a new topic (one that supersedes another opens with replaces naming it), and close the ones that are settled.
-            |4. Put a Done button on your main surface, if you opened one. Then loop: bee_wait_action with timeoutSeconds 20, passing back the cursor it returned; with no surfaceId it hears the surfaces you opened. If the topic is a surface someone else opened, wait on its surfaceId, and once you have opened surfaces too, alternate with a wait without one; either wait takes the cursor the other returned. Before the first wait on it, bee_list_actions its surfaceId, again if it says synced false, and start from the cursor that returns, so records already there, such as a rehearsal's, are passed over, unless the person asks you to handle what's already there: then wait from no cursor. Only one such surface can be followed for now. Act on each record, bee_action_done it, and change only what the record is about. Re-read bee_board now and then for what others changed.
+            |4. Put a Done button on your main surface, if you opened one. Then loop: bee_wait_action with timeoutSeconds 20, passing back the cursor it returned; with no surfaceId it hears the surfaces you opened. If the topic is surfaces someone else opened, one, several or the whole board, wait with surfaceIds naming each of them, and each surface you open too, so one wait hears them all; each wait takes the cursor the last returned. Leave out a surface a session still attached opened: its records are that session's. Before the first wait, bee_list_actions with the same surfaceIds, again if it says synced false, and start from the cursor that returns, so records already there, such as a rehearsal's, are passed over, unless the person asks you to handle what's already there: then wait from no cursor. Act on each record, bee_action_done it, and change only what the record is about. Re-read bee_board now and then for what others changed.
             |5. Stop when someone clicks Done or says, here or on the board, that they are done, or when bee_board's peopleAttached is 0 on two reads a minute apart. A person listed in attached is here, however long ago they last acted. A quiet spell is no reason to stop. If you opened the topic's surface, or someone asks, leave a short summary surface of what was decided. Clear your bee_presence status, and say here that you have stopped.
         """.trimMargin()
     }

@@ -220,11 +220,18 @@ class WhiteboardGuideTest {
             },
             {
                 assertTrue(
-                    "If the topic is a surface someone else opened, wait on its surfaceId, and once you have opened surfaces too, " +
-                        "alternate with a wait without one; either wait takes the cursor the other returned." in step(4),
-                    "a follower still hears its own surfaces: ${step(4)}",
+                    "If the topic is surfaces someone else opened, one, several or the whole board, wait with surfaceIds naming each of them, " +
+                        "and each surface you open too, so one wait hears them all; each wait takes the cursor the last returned." in step(4),
+                    "one wait loop follows several surfaces and still hears the follower's own: ${step(4)}",
                 )
             },
+            {
+                assertTrue(
+                    "Leave out a surface a session still attached opened: its records are that session's." in step(4),
+                    "a follower never takes another live session's clicks: ${step(4)}",
+                )
+            },
+            { assertTrue("Only one such surface" !in prompt, "more than one surface can be followed: ${step(4)}") },
             { assertTrue("change only what the record is about" in prompt, "a click changes only what it's about") },
             { assertTrue("redraw" !in prompt, "nothing tells the session to redraw on every click") },
             { assertTrue("surfaces already on the board, they are the topic" in prompt, "a board already up is the topic") },
@@ -255,7 +262,7 @@ class WhiteboardGuideTest {
         assertAll(
             {
                 assertTrue(
-                    "Before the first wait on it, bee_list_actions its surfaceId, again if it says synced false, and start from the cursor that returns" in step(4),
+                    "Before the first wait, bee_list_actions with the same surfaceIds, again if it says synced false, and start from the cursor that returns" in step(4),
                     "a follower passes over the records already on the surface: ${step(4)}",
                 )
             },
