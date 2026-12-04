@@ -129,6 +129,7 @@ test('a name typed for the phone goes into the code, and the page that opens it 
   await field.fill('sam:bot');
   await expect(qr).toHaveCount(0);
   await expect(page.locator('#invite-link')).toHaveText('A name is 1 to 40 characters, with no : or #, and no invisible characters.');
+  await expect(page.locator('#invite-others li')).toHaveCount(0);
   await field.fill('');
   await expect(qr).toHaveAttribute('data-text', link);
 

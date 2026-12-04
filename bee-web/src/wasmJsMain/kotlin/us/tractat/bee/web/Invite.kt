@@ -235,10 +235,12 @@ internal class InvitePane(container: Element) {
         }
     }
 
-    /** Takes the link off show, code and all, and says [why] in its place. */
+    /** Takes the link off show, code, other addresses and all, and says [why] in its place. */
     private fun unshow(why: String) {
         shown = null
         while (code.firstChild != null) code.removeChild(code.firstChild!!)
+        while (others.firstChild != null) others.removeChild(others.firstChild!!)
+        others.remove()
         line.textContent = why
     }
 
