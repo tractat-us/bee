@@ -28,8 +28,11 @@ internal sealed interface PhoneChoice {
     /** A join link to show as a QR code: a `--lan` host's own machine, or any admitted page on a hosted board. */
     class Scan(val source: InviteSource) : PhoneChoice
 
-    /** No link this page can show: [why] says why and what to do. */
-    data class Unreachable(val why: String) : PhoneChoice
+    /** No link this page can show: [why] says why and what to do, each command in it between backticks. */
+    data class Unreachable(val why: String) : PhoneChoice {
+        /** [why] as it reads on the page, without the backticks. */
+        val plain: String get() = why.replace("`", "")
+    }
 
     companion object {
         /**
@@ -38,7 +41,7 @@ internal sealed interface PhoneChoice {
          */
         val LOOPBACK = Unreachable(
             "This board answers only on this computer. To join from a phone on the same Wi-Fi, " +
-                "restart it with bee-up (without --local), or bee-host with --lan.",
+                "restart it with `bee-up` (without `--local`), or `bee-host --lan`.",
         )
 
         /** A `--lan` host asked by a page other than its owner's own (another device, or a keyed tab), which answers 403. */
@@ -127,7 +130,14 @@ internal class InvitePane(container: Element) {
         this.choice = choice
         while (pane.firstChild != null) pane.removeChild(pane.firstChild!!)
         when (choice) {
-            is PhoneChoice.Unreachable -> pane.appendChild(element("p", "invite-unreachable").also { it.textContent = choice.why })
+            is PhoneChoice.Unreachable -> pane.appendChild(
+                element("p", "invite-unreachable").also { why ->
+                    // Between backticks, a command: set in code, so it never breaks across lines.
+                    choice.why.split("`").forEachIndexed { index, part ->
+                        why.appendChild(if (index % 2 == 1) element("code", "").also { it.textContent = part } else document.createTextNode(part))
+                    }
+                },
+            )
             is PhoneChoice.Scan -> {
                 pane.appendChild(code)
                 pane.appendChild(scan.also { it.textContent = scanText(choice.source) })

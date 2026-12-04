@@ -33,11 +33,11 @@ class PhoneChoiceTest {
     /** `bee-up --local`, or `bee-host` without `--lan`: the host answers 404, and the pane says how to restart it. */
     @Test
     fun aLoopbackHostSaysHowToReachAPhone() {
-        val why = assertIs<PhoneChoice.Unreachable>(choice(404, "This host is on this machine alone.")).why
+        val why = assertIs<PhoneChoice.Unreachable>(choice(404, "This host is on this machine alone.")).plain
         assertAll(
-            { assertEquals(PhoneChoice.LOOPBACK.why, why) },
+            { assertEquals(PhoneChoice.LOOPBACK, choice(404, null)) },
             { assertContains(why, "bee-up (without --local)") },
-            { assertContains(why, "bee-host with --lan") },
+            { assertContains(why, "bee-host --lan") },
         )
     }
 

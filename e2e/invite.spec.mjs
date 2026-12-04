@@ -134,8 +134,10 @@ test('on a host without --lan the phone choice says how to restart it, in place 
   await toggle(page).click();
   await expect(phone(page)).toBeVisible();
   await expect(page.locator('#invite-unreachable')).toHaveText(
-    'This board answers only on this computer. To join from a phone on the same Wi-Fi, restart it with bee-up (without --local), or bee-host with --lan.',
+    'This board answers only on this computer. To join from a phone on the same Wi-Fi, restart it with bee-up (without --local), or bee-host --lan.',
   );
+  // Each command is set in code, so none breaks across lines.
+  await expect(page.locator('#invite-unreachable code')).toHaveText(['bee-up', '--local', 'bee-host --lan']);
   await expect(page.locator('#invite-qr')).toHaveCount(0);
   await expect(page.locator('#invite-link')).toHaveCount(0);
 });
