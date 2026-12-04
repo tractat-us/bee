@@ -18,8 +18,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import us.tractat.bee.a2ui.NOTIONS_CATALOG_ID
 import us.tractat.bee.a2ui.NotionActions
 import us.tractat.bee.a2ui.SurfaceValidator
@@ -241,17 +243,19 @@ class BeeBridge(
         val by = beforeWrite()
         val posted = mutableSetOf<JsonElement>()
         var closed = emptyList<String>()
+        val collections = mutableListOf<Pair<String, JsonArray>>()
+        val rest = ReadBackData.take("", data, SurfaceValidator.appendedBindings(components), collections) as? JsonObject ?: JsonObject(emptyMap())
         write(surfaceId, posted) { state ->
             require(state.surfaceDoc(surfaceId) == null) { "Surface $surfaceId is already on the board; update or reopen it." }
             val now = clock()
             val opening: (BoardState) -> Patch<BoardState> = {
-                it.openSurface(author, surfaceId, SurfaceMeta(title, NOTIONS_CATALOG_ID, by, now), components, data)
+                it.openSurface(author, surfaceId, SurfaceMeta(title, NOTIONS_CATALOG_ID, by, now), components, rest)
             }
             // Decided against the very state the closes land on, as [clear] is.
             val open = state.openSurfaces().toSet()
             closed = replaces.distinct().filter { it in open }
             val closing = closed.map { id -> { s: BoardState -> s.closeSurface(author, id, now) } }
-            joined(state, listOf(opening) + appendsTo(surfaceId, appends, posted) + closing)
+            joined(state, listOf(opening) + heldOrAppended(surfaceId, collections) + appendsTo(surfaceId, appends, posted) + closing)
         }
         return closed
     }
@@ -275,15 +279,54 @@ class BeeBridge(
             if (state.isRemoved(surfaceId)) throw SurfaceRemoved(surfaceId)
             // A doc whose open hasn't arrived (bee#171) is no surface yet, so it's refused, not written.
             requireNotNull(state.meta(surfaceId)) { "No surface $surfaceId on the board." }
+            val collections = collections(state.surfaceDoc(surfaceId)?.toSurfaceView(surfaceId), components)
             val writes = buildList<(BoardState) -> Patch<BoardState>> {
                 title?.let { add { s -> s.retitleSurface(author, surfaceId, it) } }
                 if (components.isNotEmpty()) add { it.updateComponents(author, surfaceId, components) }
-                data.forEach { (path, value) -> add { it.updateData(author, surfaceId, path, value) } }
+                data.forEach { (path, value) ->
+                    val taken = mutableListOf<Pair<String, JsonArray>>()
+                    ReadBackData.take(path, value, collections, taken)?.let { rest -> add { it.updateData(author, surfaceId, path, rest) } }
+                    addAll(heldOrAppended(surfaceId, taken))
+                }
                 addAll(appendsTo(surfaceId, appends, posted))
             }
             joined(state, writes)
         }
     }
+
+    /**
+     * The append-only collections a data write to [view] reads as the entries they hold
+     * ([ReadBackData]): each path the surface already holds appended, and each path a Poll or Chat
+     * among its components, as [components] leave them, binds that holds nothing yet. A path written
+     * as a whole array before the bridge could append stays one.
+     */
+    private fun collections(view: SurfaceView?, components: List<JsonObject>): Set<String> {
+        if (view == null) return emptySet()
+        val after = view.components + components.mapNotNull { c -> (c["id"] as? JsonPrimitive)?.content?.let { it to c } }
+        val unheld = SurfaceValidator.appendedBindings(after.values).filter { ReadBackData.valueAt(view.data, it) == null }
+        return view.appended + unheld
+    }
+
+    /**
+     * Writes for each of [collections], a pointer and the entries data names there: those the
+     * collection holds already are passed over, and the rest are appended, in order. A Chat's
+     * messages are never appended this way: a session posts only its own text, through append
+     * ([append]), so one the Chat doesn't hold is refused.
+     */
+    private fun heldOrAppended(surfaceId: String, collections: List<Pair<String, JsonArray>>): List<(BoardState) -> Patch<BoardState>> =
+        collections.map { (pointer, entries) ->
+            { state: BoardState ->
+                val view = state.surfaceDoc(surfaceId)?.toSurfaceView(surfaceId)
+                val missing = ReadBackData.missing(entries, view?.data?.let { ReadBackData.valueAt(it, pointer) } as? JsonArray)
+                val chat = view?.let { NotionActions.chatAt(it, pointer) }
+                require(chat == null || missing.isEmpty()) {
+                    "Chat \"$chat\" doesn't hold ${missing.size} of the messages data names at $pointer. Data there lists the " +
+                        "messages the Chat holds, as bee_board reads them back; post a new one with append " +
+                        "{\"$pointer\": [{\"text\": \"…\"}]}."
+                }
+                joined(state, missing.map { entry -> { s: BoardState -> s.appendEntry(author, surfaceId, pointer, entry) } })
+            }
+        }
 
     private fun appendsTo(
         surfaceId: String,
