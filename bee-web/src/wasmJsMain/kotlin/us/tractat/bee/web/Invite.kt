@@ -121,8 +121,11 @@ internal class InvitePane(container: Element) {
     /** The link the pane shows, once it has one. */
     private var shown: String? = null
 
+    /** How many mints the pane has asked for: only the answer to the latest is shown. */
+    private var asked = 0
+
     init {
-        pane.appendChild(element("p", "invite-asking").also { it.textContent = "Asking the board for a join link…" })
+        pane.appendChild(element("p", "invite-asking").also { it.textContent = ASKING })
     }
 
     /** Fills the pane with what the host answered. */
@@ -159,21 +162,29 @@ internal class InvitePane(container: Element) {
         copied.textContent = ""
     }
 
+    /**
+     * Asks for the tab's link, showing none until the host answers: the last one shown may have
+     * stopped working since. Asks can overlap (the pane closed and reopened before an answer came),
+     * and their answers can arrive in either order, so only the latest ask's is shown.
+     */
     private fun mint(source: InviteSource.Minted) {
-        if (shown == null) line.textContent = "Making a link…"
+        val ask = ++asked
+        unshow(ASKING)
         source.mint { result ->
-            result.fold(
-                onSuccess = { invite ->
-                    if (invite.link != shown) show(InviteLinks(numeric = emptyList(), named = invite.link, joins = InviteLinks.Joins.Anywhere))
-                },
-                onFailure = { failure ->
-                    // A link that may have stopped working is never left on show.
-                    shown = null
-                    while (code.firstChild != null) code.removeChild(code.firstChild!!)
-                    line.textContent = failure.message ?: "Couldn't make a link. Close this and try again."
-                },
-            )
+            if (ask == asked) {
+                result.fold(
+                    onSuccess = { invite -> show(InviteLinks(numeric = emptyList(), named = invite.link, joins = InviteLinks.Joins.Anywhere)) },
+                    onFailure = { failure -> unshow(failure.message ?: "Couldn't make a link. Close this and try again.") },
+                )
+            }
         }
+    }
+
+    /** Takes the link off show, code and all, and says [why] in its place. */
+    private fun unshow(why: String) {
+        shown = null
+        while (code.firstChild != null) code.removeChild(code.firstChild!!)
+        line.textContent = why
     }
 
     /** Shows [links]: the primary one as a code and as text, and the rest in a list. */
@@ -200,6 +211,9 @@ internal class InvitePane(container: Element) {
 
     companion object {
         private const val PANE_ID = "invite"
+
+        /** What the pane says while it waits for the host. */
+        private const val ASKING = "Asking the board for a join link…"
         private const val SVG_NS = "http://www.w3.org/2000/svg"
 
         /** The code's side on screen, in CSS pixels, when the panel is that wide. */
