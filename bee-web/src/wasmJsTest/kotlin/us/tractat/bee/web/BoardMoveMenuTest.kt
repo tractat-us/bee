@@ -74,6 +74,7 @@ class BoardMoveMenuTest {
             { assertEquals("c1", action.context["card"]?.jsonPrimitive?.content) },
             { assertEquals("doing", action.context["column"]?.jsonPrimitive?.content) },
             { assertFalse("before" in action.context, "a move to another column names no place: ${action.context}") },
+            { assertEquals("todo", action.context["from"]?.jsonPrimitive?.content, "the column it left") },
         )
         awaitTrue("the menu closes once a column is chosen") { root.querySelector(".move") == null }
     }
@@ -100,8 +101,8 @@ class BoardMoveMenuTest {
         assertAll(
             { assertEquals(listOf<String?>("Move down"), firstLabels, "the first card can only go down") },
             { assertEquals(listOf<String?>("Move up"), lastLabels, "the last card can only go up") },
-            { assertEquals("""{"card":"c1","column":"todo","before":null}""", down.toString(), "down past the last card ends the column") },
-            { assertEquals("""{"card":"c2","column":"todo","before":"c1"}""", up.toString()) },
+            { assertEquals("""{"card":"c1","column":"todo","from":"todo","before":null}""", down.toString(), "down past the last card ends the column") },
+            { assertEquals("""{"card":"c2","column":"todo","from":"todo","before":"c1"}""", up.toString()) },
         )
     }
 

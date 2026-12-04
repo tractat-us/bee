@@ -32,11 +32,13 @@ sealed interface NotionEdit {
  *   however many tabs they answer from.
  * - **`Board`** binds `columns` and `cards`, each an ordered collection `{items, order}`: `items`
  *   keyed by id (a column `{title, owner?}`, a card `{label, column, href?, detail?, busy?}`), and `order`
- *   an array of ids. The action [DROP], with context `{card, column, before?}`, writes the card's
- *   `column` leaf. With `before`, it also rewrites the cards' `order` whole, from the order just
- *   read, so the card sits directly above card `before`, or last when `before` is null. Without
- *   `before` the order is left alone. Concurrent reorders resolve as any leaf does: one order
- *   shows, and since the projection shows each card once, none is lost or doubled.
+ *   an array of ids. The action [DROP], with context `{card, column, from?, before?}`, writes the
+ *   card's `column` leaf. With `before`, it also rewrites the cards' `order` whole, from the order
+ *   just read, so the card sits directly above card `before`, or last when `before` is null.
+ *   Without `before` the order is left alone. Concurrent reorders resolve as any leaf does: one
+ *   order shows, and since the projection shows each card once, none is lost or doubled. `from`,
+ *   the column the card left, is for the record's readers only: a drop whose `from` equals its
+ *   `column` is a reorder, not an arrival. Nothing here reads or writes it.
  * - **`Chat`** binds `messages`, an append-only array of `{id, author, text, at}`. The action
  *   [SEND], with context `{id, text}`, appends the message as the actor's, stamped with the
  *   record's time, so two people sending at once both land, each once (bee#214). A session
@@ -50,7 +52,10 @@ object NotionActions {
     /** A `Poll` answer: context `{option}`. */
     const val ANSWER = "answer"
 
-    /** A `Board` drop: context `{card, column, before?}`, `before` a card id or null for the column's end. */
+    /**
+     * A `Board` drop: context `{card, column, from?, before?}`, `from` the column the card left and
+     * `before` a card id or null for the column's end.
+     */
     const val DROP = "drop"
 
     /** A `Chat` send: context `{id, text}`. */

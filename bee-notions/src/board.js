@@ -6,9 +6,10 @@
 // opened with Enter or Space, which shows the other columns on the card as buttons ("Move to
 // Doing"), and "Move up" and "Move down" within its own. Phones need the menu, since few people
 // find the long-press. Either way the move dispatches the A2UI action `drop` with context
-// `{card, column, before?}`: `before` is the card it now sits above, or null at its column's end.
-// A move to another column from the menu carries no `before`, and leaves the card where the order
-// puts it. The page's driver (bee-a2ui's NotionActions) writes the card's `column` leaf, and with
+// `{card, column, from, before?}`: `from` is the column the card was in, so a drop whose `from` is
+// its `column` is a reorder, not an arrival. `before` is the card it now sits above, or null at its
+// column's end. A move to another column from the menu carries no `before`, and leaves the card
+// where the order puts it. `from` is only information: nothing writes it. The page's driver (bee-a2ui's NotionActions) writes the card's `column` leaf, and with
 // `before` the cards' `order` too, each from the register it read, and appends the record. Two
 // concurrent drops of one card leave two values in each leaf, and the projection shows one (the
 // greater), so a card never shows twice.
@@ -115,6 +116,11 @@ export function shifts(ids, card) {
   ];
 }
 
+/** The column `card` is in, as a drop's `from` names it: its `column` as a string, or null if it has none. */
+export function columnOf(card) {
+  return card.column === undefined || card.column === null ? null : String(card.column);
+}
+
 /** The columns a card in `column` can move to, as `{id, title}` in board order: every other one. */
 export function moveTargets(columns, column) {
   return columns
@@ -179,6 +185,8 @@ export class BoardElement extends A2uiLitElement {
   constructor() {
     super();
     this.dragging = null;
+    /** The column the dragged card was in when its drag started. */
+    this.dragFrom = null;
     this.dragEndedAt = -Infinity;
     /** The open move menu, `{card, column, armed, keyboard}`, or null. Never on the board. */
     this.menu = null;
@@ -247,6 +255,7 @@ export class BoardElement extends A2uiLitElement {
         @dragstart=${(event) => {
           this.close();
           this.dragging = card.id;
+          this.dragFrom = columnOf(card);
           event.dataTransfer?.setData(CARD_TYPE, card.id); // lets the browser start a drag; never read back
         }}
         @dragend=${(event) => {
@@ -299,14 +308,14 @@ export class BoardElement extends A2uiLitElement {
           @click=${(event) => {
             event.stopPropagation();
             this.close();
-            this.dispatchDrop(card.id, String(card.column), shift.before);
+            this.dispatchDrop(card.id, columnOf(card), String(card.column), shift.before);
           }}>${shift.label}</button>`)}
       ${moveTargets(columns, card.column).map((target) => html`<button type="button" data-move=${target.id}
           ?disabled=${!this.menu.armed} style=${MOVE}
           @click=${(event) => {
             event.stopPropagation();
             this.close();
-            this.dispatchDrop(card.id, target.id);
+            this.dispatchDrop(card.id, columnOf(card), target.id);
           }}>Move to ${target.title}</button>`)}
     </div>`;
   }
@@ -396,12 +405,15 @@ export class BoardElement extends A2uiLitElement {
     });
     const before = beforeAt(rows, card, event.clientY);
     if (!movesWithin(cardsThere.map((there) => there.id), card, before)) return;
-    this.dispatchDrop(card, column, before);
+    this.dispatchDrop(card, this.dragFrom, column, before);
   }
 
-  /** Dispatches a drop; `before` is a card id, null for the column's end, or undefined for no place. */
-  dispatchDrop(card, column, before) {
-    const context = before === undefined ? { card, column } : { card, column, before };
+  /**
+   * Dispatches a drop of `card` from column `from` into `column`; `before` is a card id, null for
+   * the column's end, or undefined for no place.
+   */
+  dispatchDrop(card, from, column, before) {
+    const context = before === undefined ? { card, column, from } : { card, column, from, before };
     this.context?.dispatchAction({ event: { name: DROP_ACTION, context } });
   }
 }

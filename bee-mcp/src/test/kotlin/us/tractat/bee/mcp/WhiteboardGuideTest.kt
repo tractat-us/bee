@@ -280,6 +280,7 @@ class WhiteboardGuideTest {
                 )
             },
             { assertTrue("a drop that leaves the card where it was records nothing" in board.note, "a repeat cue is silent: ${board.note}") },
+            { assertTrue("a drop whose from equals column is a reorder" in board.note, "a reorder is no arrival: ${board.note}") },
         )
     }
 

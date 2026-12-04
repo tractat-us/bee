@@ -108,6 +108,30 @@ class NotionActionsTest {
         )
     }
 
+    /** `from` is for the record's readers: a drop writes the same with it, whether it names the card's column or another. */
+    @Test
+    fun aDropsFromChangesNoWrite() {
+        val view = board(cards = listOf("c1" to "todo", "c2" to "todo", "c3" to "doing"))
+        fun edits(vararg context: Pair<String, String>) =
+            NotionActions.edit(view, action("board", NotionActions.DROP, *context), "human:alex", AT)
+        assertAll(
+            {
+                assertEquals(
+                    edits("card" to "c1", "column" to "doing"),
+                    edits("card" to "c1", "column" to "doing", "from" to "todo"),
+                    "a move into another column",
+                )
+            },
+            {
+                assertEquals(
+                    listOf(column("c2", "todo"), order("c2", "c1", "c3")),
+                    NotionActions.edit(view, drop("c2", "todo", JsonPrimitive("c1"), from = "todo"), "human:alex", AT),
+                    "a reorder, whose from is its column",
+                )
+            },
+        )
+    }
+
     /** The rewrite starts from the order every page shows: duplicates and unknown ids gone, missing cards after, by id. */
     @Test
     fun aReorderStartsFromTheShownOrder() {
@@ -141,12 +165,15 @@ class NotionActionsTest {
         assertEquals("Board \"board\" keeps its card order append-only, so a drop can't reorder it.", refused.message)
     }
 
-    private fun drop(card: String, column: String, before: JsonElement) = A2uiAction(
+    private fun drop(card: String, column: String, before: JsonElement, from: String? = null) = A2uiAction(
         name = NotionActions.DROP,
         surfaceId = "s",
         sourceComponentId = "board",
         timestamp = "2026-11-08T12:00:00Z",
-        context = JsonObject(mapOf("card" to JsonPrimitive(card), "column" to JsonPrimitive(column), "before" to before)),
+        context = JsonObject(
+            mapOf("card" to JsonPrimitive(card), "column" to JsonPrimitive(column), "before" to before) +
+                listOfNotNull(from?.let { "from" to JsonPrimitive(it) }),
+        ),
     )
 
     private fun column(card: String, column: String) = NotionEdit.Write("/work/cards/items/$card/column", JsonPrimitive(column))

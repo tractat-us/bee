@@ -1,6 +1,7 @@
 // Moving a Board card above or below another, in its own column or another: the drop lands where
 // the pointer let go, every page shows the new order, and the record names the card it now sits
-// above as `before`, so a following session can see where it went. Each test writes records, so
+// above as `before` and the column it left as `from`, so a following session can see where it
+// went, and tell a reorder (`from` is `column`) from an arrival. Each test writes records, so
 // the spec runs its own host (host.mjs), and a real bee-mcp bridge (agent.mjs) opens the board and
 // reads the records back.
 import { test, expect, devices } from '@playwright/test';
@@ -86,7 +87,7 @@ test('a card dragged between two others sits there on every page, and its record
   }
   const { record } = await waited;
   expect(record?.name).toBe('drop');
-  expect(record?.context).toEqual({ card: 'c1', column: 'todo', before: 'c3' });
+  expect(record?.context).toEqual({ card: 'c1', column: 'todo', from: 'todo', before: 'c3' });
   await agent.call('bee_action_done', { recordId: record.recordId, token: record.token });
 });
 
@@ -105,7 +106,7 @@ test('a card dragged from another column lands between the two cards it was drop
     await expect.poll(() => shown(page, id, 'doing')).toEqual([]);
   }
   const { record } = await waited;
-  expect(record?.context).toEqual({ card: 'c4', column: 'todo', before: 'c2' });
+  expect(record?.context).toEqual({ card: 'c4', column: 'todo', from: 'doing', before: 'c2' });
   await agent.call('bee_action_done', { recordId: record.recordId, token: record.token });
 });
 
@@ -125,6 +126,6 @@ test('on a phone, Move up in the tap menu puts the card above the one before it'
     await expect.poll(() => shown(page, id, 'todo'), { timeout: 5_000 }).toEqual(['c2', 'c1', 'c3']);
   }
   const { record } = await waited;
-  expect(record?.context).toEqual({ card: 'c2', column: 'todo', before: 'c1' });
+  expect(record?.context).toEqual({ card: 'c2', column: 'todo', from: 'todo', before: 'c1' });
   await agent.call('bee_action_done', { recordId: record.recordId, token: record.token });
 });
