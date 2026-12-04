@@ -8,6 +8,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -26,6 +27,7 @@ import us.tractat.kuilt.test.assertAll
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -48,7 +50,7 @@ class BoardMoveMenuTest {
         val c1 = card("c1")
         c1.click()
 
-        val moves = awaitMoves()
+        val moves = awaitMoves().filter { it.hasAttribute("data-move") }
         assertAll(
             { assertEquals(listOf("doing", "done"), moves.map { it.getAttribute("data-move") }) },
             { assertEquals(listOf("Move to Doing", "Move to Done"), moves.map { it.textContent }) },
@@ -71,8 +73,36 @@ class BoardMoveMenuTest {
             { assertEquals("drop", action.name) },
             { assertEquals("c1", action.context["card"]?.jsonPrimitive?.content) },
             { assertEquals("doing", action.context["column"]?.jsonPrimitive?.content) },
+            { assertFalse("before" in action.context, "a move to another column names no place: ${action.context}") },
         )
         awaitTrue("the menu closes once a column is chosen") { root.querySelector(".move") == null }
+    }
+
+    /** Up and down move a card within its column: a drop naming its own column and the card it now sits above. */
+    @Test
+    fun upAndDownMoveACardWithinItsColumn() = onEventLoop {
+        val renderer = A2uiRenderer(root)
+        val actions = renderer.actions { }
+        renderer.render(board("shift"))
+
+        suspend fun shift(card: String): Pair<List<String?>, JsonObject> {
+            card(card).click()
+            val shifts = awaitMoves().filter { it.hasAttribute("data-shift") }
+            val labels = shifts.map { it.textContent }
+            awaitTrue("the menu arms") { shifts.none { it.disabled } }
+            shifts.single().click()
+            return labels to withTimeout(UNTIL) { actions.first().action }.context
+        }
+
+        val (firstLabels, down) = shift("c1")
+        awaitTrue("the menu closes") { root.querySelector(".move") == null }
+        val (lastLabels, up) = shift("c2")
+        assertAll(
+            { assertEquals(listOf<String?>("Move down"), firstLabels, "the first card can only go down") },
+            { assertEquals(listOf<String?>("Move up"), lastLabels, "the last card can only go up") },
+            { assertEquals("""{"card":"c1","column":"todo","before":null}""", down.toString(), "down past the last card ends the column") },
+            { assertEquals("""{"card":"c2","column":"todo","before":"c1"}""", up.toString()) },
+        )
     }
 
     @Test

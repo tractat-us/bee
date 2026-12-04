@@ -74,7 +74,7 @@ class SavedV091BoardTest {
             {
                 // A refusal is compared, not thrown: kuilt's assertAll rethrows it, hiding the validator's errors.
                 assertEquals<Any?>(
-                    NotionEdit.Write("/answers/human:alex", JsonPrimitive("Redis")),
+                    listOf(NotionEdit.Write("/answers/human:alex", JsonPrimitive("Redis"))),
                     runCatching { NotionActions.edit(view, answer, "human:alex", AT) }.getOrElse { it.toString() },
                 )
             },

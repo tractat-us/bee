@@ -83,7 +83,8 @@ claude --model claude-haiku-5-5 "/mcp__bee__whiteboard <surfaceId>" --append-sys
 
 It acts only on a move made under the name it knows you by. Anyone else's move isn't a cue. If it
 can't tell which person on the board is you, it asks in the terminal before it starts. Dropping a
-card back into its own column records nothing, so it isn't a cue. A quiet stretch doesn't stop
+card back where it was records nothing, so it isn't a cue. Moving a card up or down within its
+column does record a drop, naming that same column. A quiet stretch doesn't stop
 it. It stops when you tell it you're done, on the board or in its terminal, or when no person is
 left on the board.
 

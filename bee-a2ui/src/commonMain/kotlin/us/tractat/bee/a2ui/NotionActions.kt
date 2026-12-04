@@ -2,6 +2,7 @@ package us.tractat.bee.a2ui
 
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -31,7 +32,11 @@ sealed interface NotionEdit {
  *   however many tabs they answer from.
  * - **`Board`** binds `columns` and `cards`, each an ordered collection `{items, order}`: `items`
  *   keyed by id (a column `{title, owner?}`, a card `{label, column, href?, detail?, busy?}`), and `order`
- *   an array of ids. The action [DROP], with context `{card, column}`, writes the card's `column` leaf.
+ *   an array of ids. The action [DROP], with context `{card, column, before?}`, writes the card's
+ *   `column` leaf. With `before`, it also rewrites the cards' `order` whole, from the order just
+ *   read, so the card sits directly above card `before`, or last when `before` is null. Without
+ *   `before` the order is left alone. Concurrent reorders resolve as any leaf does: one order
+ *   shows, and since the projection shows each card once, none is lost or doubled.
  * - **`Chat`** binds `messages`, an append-only array of `{id, author, text, at}`. The action
  *   [SEND], with context `{id, text}`, appends the message as the actor's, stamped with the
  *   record's time, so two people sending at once both land, each once (bee#214). A session
@@ -45,7 +50,7 @@ object NotionActions {
     /** A `Poll` answer: context `{option}`. */
     const val ANSWER = "answer"
 
-    /** A `Board` drop: context `{card, column}`. */
+    /** A `Board` drop: context `{card, column, before?}`, `before` a card id or null for the column's end. */
     const val DROP = "drop"
 
     /** A `Chat` send: context `{id, text}`. */
@@ -55,19 +60,20 @@ object NotionActions {
     const val MAX_MESSAGE_LENGTH = 2000
 
     /**
-     * The edit [action] by [actor] makes on [view], or null for an action that only records.
+     * The edits [action] by [actor] makes on [view], in order, or none for an action that only records.
      *
      * @param at when the actor acted, the time its record carries: a Chat message is stamped with it
      * @throws IllegalArgumentException for an answer naming no option of the poll, a drop naming
-     *   a card or column the board doesn't hold, or a message with no id or a [textProblem]
+     *   a card or column the board doesn't hold (or a `before` that is neither another card nor
+     *   null), or a message with no id or a [textProblem]
      */
-    fun edit(view: SurfaceView, action: A2uiAction, actor: String, at: Instant): NotionEdit? {
-        val component = view.components[action.sourceComponentId] ?: return null
+    fun edit(view: SurfaceView, action: A2uiAction, actor: String, at: Instant): List<NotionEdit> {
+        val component = view.components[action.sourceComponentId] ?: return emptyList()
         return when (component.type() to action.name) {
-            SurfaceValidator.POLL to ANSWER -> answer(view, component, action, actor)
+            SurfaceValidator.POLL to ANSWER -> listOf(answer(view, component, action, actor))
             SurfaceValidator.BOARD to DROP -> drop(view, component, action)
-            SurfaceValidator.CHAT to SEND -> send(view, component, action, actor, at)
-            else -> null
+            SurfaceValidator.CHAT to SEND -> listOf(send(view, component, action, actor, at))
+            else -> emptyList()
         }
     }
 
@@ -155,13 +161,37 @@ object NotionActions {
         return NotionEdit.Write("${poll.path("answers")}/${SurfaceFormat.escapeSegment(actor)}", JsonPrimitive(option))
     }
 
-    private fun drop(view: SurfaceView, board: JsonObject, action: A2uiAction): NotionEdit {
+    private fun drop(view: SurfaceView, board: JsonObject, action: A2uiAction): List<NotionEdit> {
+        val name = "Board \"${action.sourceComponentId}\""
         val card = action.string("card")
         val column = action.string("column")
         val cards = board.path("cards")
-        require(card in view.items(cards)) { "Board \"${action.sourceComponentId}\" has no card \"$card\"." }
-        require(column in view.items(board.path("columns"))) { "Board \"${action.sourceComponentId}\" has no column \"$column\"." }
-        return NotionEdit.Write("$cards/items/${SurfaceFormat.escapeSegment(card)}/column", JsonPrimitive(column))
+        require(card in view.items(cards)) { "$name has no card \"$card\"." }
+        require(column in view.items(board.path("columns"))) { "$name has no column \"$column\"." }
+        val moved = NotionEdit.Write("$cards/items/${SurfaceFormat.escapeSegment(card)}/column", JsonPrimitive(column))
+        val before = action.context["before"] ?: return listOf(moved)
+        val above = when (before) {
+            JsonNull -> null
+            else -> before.stringOrNull()?.takeIf { it != card && it in view.items(cards) }
+                ?: throw IllegalArgumentException("$name can't put card \"$card\" before $before: that isn't another card.")
+        }
+        val order = "$cards/order"
+        require(normalized(order) !in view.appended) { "$name keeps its card order append-only, so a drop can't reorder it." }
+        val rest = orderedIds(view.at(cards) as JsonObject) - card
+        val at = above?.let(rest::indexOf) ?: rest.size
+        val reordered = rest.subList(0, at) + card + rest.subList(at, rest.size)
+        return listOf(moved, NotionEdit.Write(order, JsonArray(reordered.map(::JsonPrimitive))))
+    }
+
+    /**
+     * An ordered collection's ids as every page shows them (bee-notions' `ordered`): the `order`
+     * array's ids at their first occurrence, without ids that name no item, then every item the
+     * order lacks, sorted by id.
+     */
+    private fun orderedIds(collection: JsonObject): List<String> {
+        val items = (collection["items"] as? JsonObject)?.keys.orEmpty()
+        val listed = (collection["order"] as? JsonArray).orEmpty().mapNotNull { it.stringOrNull() }.filter { it in items }.distinct()
+        return listed + (items - listed.toSet()).sorted()
     }
 
     private fun optionId(entry: JsonElement): String? = when (entry) {

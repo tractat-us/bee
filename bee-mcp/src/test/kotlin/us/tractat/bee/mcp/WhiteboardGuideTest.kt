@@ -279,7 +279,7 @@ class WhiteboardGuideTest {
                     "only someone else's cue is done unacted, not their answer or Done click: ${step(2)}",
                 )
             },
-            { assertTrue("a drop into the card's own column records nothing" in board.note, "a repeat cue is silent: ${board.note}") },
+            { assertTrue("a drop that leaves the card where it was records nothing" in board.note, "a repeat cue is silent: ${board.note}") },
         )
     }
 

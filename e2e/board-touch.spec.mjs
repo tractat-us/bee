@@ -37,7 +37,7 @@ test('tapping a card on a phone moves it in every browser', async ({ browser }) 
 
   await inColumn(phone.page, 'todo', 'c1').tap();
   const menu = board(phone.page).locator('[data-card="c1"] .move');
-  await expect(menu.locator('button')).toHaveText(['Move to Doing', 'Move to Done']);
+  await expect(menu.locator('button')).toHaveText(['Move down', 'Move to Doing', 'Move to Done']);
   // A finger's worth: Apple's 44px minimum.
   for (const button of await menu.locator('button').all()) {
     expect((await button.boundingBox()).height).toBeGreaterThanOrEqual(44);

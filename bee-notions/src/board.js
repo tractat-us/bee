@@ -1,14 +1,17 @@
 // `Board`: columns and draggable cards, the work split (spec §5.6, plan Task 11). Every title and
 // label is bound as Lit text (`${}`), never as markup.
 //
-// A card moves two ways. It can be dragged onto another column: HTML5 drag and drop, from a mouse
-// or a firm long-press on iOS. Or it can be tapped, clicked, or opened with Enter or Space, which
-// shows the other columns on the card as buttons ("Move to Doing"). Phones need the menu, since
-// few people find the long-press. Either way the move dispatches the A2UI action `drop` with
-// context `{card, column}`. The page's driver (bee-a2ui's NotionActions) writes the card's
-// `column` leaf from the register it read and appends the record. Two concurrent drops of one
-// card leave two values in that leaf, and the projection shows one (the greater column id), so a
-// card never shows twice.
+// A card moves two ways. It can be dragged to a place in any column, above or below other cards:
+// HTML5 drag and drop, from a mouse or a firm long-press on iOS. Or it can be tapped, clicked, or
+// opened with Enter or Space, which shows the other columns on the card as buttons ("Move to
+// Doing"), and "Move up" and "Move down" within its own. Phones need the menu, since few people
+// find the long-press. Either way the move dispatches the A2UI action `drop` with context
+// `{card, column, before?}`: `before` is the card it now sits above, or null at its column's end.
+// A move to another column from the menu carries no `before`, and leaves the card where the order
+// puts it. The page's driver (bee-a2ui's NotionActions) writes the card's `column` leaf, and with
+// `before` the cards' `order` too, each from the register it read, and appends the record. Two
+// concurrent drops of one card leave two values in each leaf, and the projection shows one (the
+// greater), so a card never shows twice.
 import { A2uiLitElement } from '@a2ui/lit';
 import { DynamicValueSchema, TextApi } from '@a2ui/web_core/v1_0';
 import { html, nothing } from 'lit';
@@ -78,6 +81,38 @@ export function cardHref(href) {
   } catch {
     return null;
   }
+}
+
+/**
+ * Where a card dropped at `y` lands in a column showing `cards` (`{id, top, height}`, top to
+ * bottom): the first card besides `card` whose middle is below `y`, or null for the column's end.
+ */
+export function beforeAt(cards, card, y) {
+  return cards.find((each) => each.id !== card && y < each.top + each.height / 2)?.id ?? null;
+}
+
+/**
+ * Whether `card` placed above `before` (null: last) in a column showing `ids` would change its
+ * place there. A card from another column always moves.
+ */
+export function movesWithin(ids, card, before) {
+  const at = ids.indexOf(card);
+  if (at < 0) return true;
+  const rest = ids.filter((id) => id !== card);
+  return (before === null ? rest.length : rest.indexOf(before)) !== at;
+}
+
+/**
+ * The menu's moves within a column showing `ids`, as `{label, before}`: "Move up" above the card
+ * before it, and "Move down" above the one after next (null: last). Neither at its end.
+ */
+export function shifts(ids, card) {
+  const at = ids.indexOf(card);
+  if (at < 0) return [];
+  return [
+    ...(at > 0 ? [{ label: 'Move up', before: ids[at - 1] }] : []),
+    ...(at < ids.length - 1 ? [{ label: 'Move down', before: ids[at + 2] ?? null }] : []),
+  ];
 }
 
 /** The columns a card in `column` can move to, as `{id, title}` in board order: every other one. */
@@ -185,7 +220,7 @@ export class BoardElement extends A2uiLitElement {
     return html`<div class="bee-board" style=${BOARD}>
       ${columns.map((column) => this.column(column, cards.filter((card) => String(card.column) === column.id), columns))}
       ${unplaced.length ? html`<section class="unplaced" style=${COLUMN}><h3>No column</h3>
-        <ul style=${LIST}>${unplaced.map((card) => this.card(card, columns))}</ul></section>` : nothing}
+        <ul style=${LIST}>${unplaced.map((card) => this.card(card, columns, []))}</ul></section>` : nothing}
     </div>`;
   }
 
@@ -195,11 +230,12 @@ export class BoardElement extends A2uiLitElement {
         @drop=${(event) => this.drop(event, column.id, cards)}>
       <h3>${String(column.title ?? column.id)}</h3>
       ${column.owner ? html`<p class="owner" style="color:${MUTED}">${String(column.owner)}</p>` : nothing}
-      <ul style=${LIST}>${cards.map((card) => this.card(card, columns))}</ul>
+      <ul style=${LIST}>${cards.map((card) => this.card(card, columns, cards))}</ul>
     </section>`;
   }
 
-  card(card, columns) {
+  /** A card's row; `siblings` are the cards its column shows, for its menu's up and down. */
+  card(card, columns, siblings) {
     const label = String(card.label ?? card.id);
     const open = this.menu?.card === card.id;
     const busy = card.busy === true;
@@ -216,7 +252,7 @@ export class BoardElement extends A2uiLitElement {
         @dragend=${(event) => {
           this.dragging = null;
           this.dragEndedAt = event.timeStamp;
-        }}>${this.label(card, label)}${busy ? this.busyMarker() : nothing}${this.detail(card)}${open ? this.moveMenu(card, label, columns) : nothing}</li>`;
+        }}>${this.label(card, label)}${busy ? this.busyMarker() : nothing}${this.detail(card)}${open ? this.moveMenu(card, label, columns, siblings) : nothing}</li>`;
   }
 
   /**
@@ -250,11 +286,21 @@ export class BoardElement extends A2uiLitElement {
     return Boolean(this.dragging) || event.timeStamp - this.dragEndedAt < AFTER_DRAG_MS;
   }
 
-  /** The open card's menu: a button per column it can move to, disabled until armed. */
-  moveMenu(card, label, columns) {
+  /**
+   * The open card's menu, disabled until armed: up and down within its column, then a button per
+   * column it can move to.
+   */
+  moveMenu(card, label, columns, siblings) {
     // A held key's repeats never press a button: only a fresh press does.
     return html`<div class="move" role="group" aria-label=${`Move ${label}`} style=${MENU}
         @keydown=${(event) => { if (event.repeat) event.preventDefault(); }}>
+      ${shifts(siblings.map((each) => each.id), card.id).map((shift) => html`<button type="button" data-shift
+          ?disabled=${!this.menu.armed} style=${MOVE}
+          @click=${(event) => {
+            event.stopPropagation();
+            this.close();
+            this.dispatchDrop(card.id, String(card.column), shift.before);
+          }}>${shift.label}</button>`)}
       ${moveTargets(columns, card.column).map((target) => html`<button type="button" data-move=${target.id}
           ?disabled=${!this.menu.armed} style=${MOVE}
           @click=${(event) => {
@@ -334,17 +380,29 @@ export class BoardElement extends A2uiLitElement {
     return [...this.querySelectorAll('li[data-card]')].find((li) => li.dataset.card === this.menu.card) ?? null;
   }
 
+  /**
+   * A drop on a column puts the card where the pointer is: above the first card whose middle is
+   * below it, or last. A drop that leaves the card where it was records nothing.
+   */
   drop(event, column, cardsThere) {
     event.preventDefault();
     // Only a drag that started in this element counts: card ids repeat across boards.
     const card = this.dragging;
     this.dragging = null;
-    if (!card || cardsThere.some((there) => there.id === card)) return;
-    this.dispatchDrop(card, column);
+    if (!card) return;
+    const rows = [...event.currentTarget.querySelectorAll('li[data-card]')].map((li) => {
+      const { top, height } = li.getBoundingClientRect();
+      return { id: li.dataset.card, top, height };
+    });
+    const before = beforeAt(rows, card, event.clientY);
+    if (!movesWithin(cardsThere.map((there) => there.id), card, before)) return;
+    this.dispatchDrop(card, column, before);
   }
 
-  dispatchDrop(card, column) {
-    this.context?.dispatchAction({ event: { name: DROP_ACTION, context: { card, column } } });
+  /** Dispatches a drop; `before` is a card id, null for the column's end, or undefined for no place. */
+  dispatchDrop(card, column, before) {
+    const context = before === undefined ? { card, column } : { card, column, before };
+    this.context?.dispatchAction({ event: { name: DROP_ACTION, context } });
   }
 }
 BoardElement.tagName = 'bee-board';
