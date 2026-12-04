@@ -161,6 +161,17 @@ Each card on the board says whether the session that drew it is **listening** fo
 **working**. Once that session has left, crashed or gone quiet, the card greys out and says that
 answers wait for another session. A click there still lands, and another session can take it.
 
+### A session that only follows the board
+
+```sh
+claude --model claude-haiku-5-5 "/mcp__bee__whiteboard <surfaceId>" --append-system-prompt "<cues>" --mcp-config ~/.bee/mcp.json --allowedTools 'mcp__bee__*'
+```
+
+A session that only waits on one prepared surface and runs what each cue maps to is doing
+mechanical work, so a light model is enough, and its shorter turns bring each action sooner after a
+drop. Give it the whole cue mapping in `--append-system-prompt`, since the topic may arrive as one
+word. As in [Run a board](#run-a-board), the prompt goes before `--mcp-config`.
+
 ## A status card for every session
 
 With bee in several sessions at once, the board becomes a dashboard. In each session, type:
