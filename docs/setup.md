@@ -146,9 +146,9 @@ Keep the topic to one word: Claude Code may pass only the first word of what fol
 command. For a longer topic, say it in your next message. Leave the topic off and the session
 asks, on the board, what to work on.
 
-The session draws the topic, keeps the board current as you talk, and reacts to clicks and typing
-on the board. It stops when someone says done, when nobody has the board open, or after about
-10 minutes with no clicks.
+The session draws the topic, or works with surfaces already on the board when the topic names
+them, and reacts to clicks and typing on the board. It leaves surfaces it didn't open as they are
+unless someone asks. It stops when someone says done or when nobody has the board open.
 
 Nothing else needs installing. The bridge briefs every session as it connects: look before
 drawing, one surface (one card on the board) per topic, leave other people's surfaces alone, and wait for clicks on
