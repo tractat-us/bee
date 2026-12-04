@@ -33,7 +33,8 @@ class SurfaceRoundTripTest {
                 "append" to Json.parseToJsonElement("""{"/question":["Which first?"],"/options":["SSO","Passkeys"]}"""),
             ),
         )
-        val readBack = ada.components().getValue("talk")
+        // Read leniently, so a refused open fails on its own message below rather than here.
+        val readBack = ada.components()["talk"] ?: JsonArray(emptyList())
 
         val reopened = ada.call(
             BeeTools.OPEN,
