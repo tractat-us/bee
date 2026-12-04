@@ -226,6 +226,27 @@ class WaitToolTest {
         )
     }
 
+    /**
+     * `bee_list_actions` takes its cursor as `cursor`, the name `bee_wait_action` uses, as well as
+     * `since` (bee#351); both at once is refused, rather than one silently winning.
+     */
+    @Test
+    fun listTakesCursorAsSince() = runTest {
+        source.append("s1", record("a"))
+        source.append("s1", record("b"))
+        val client = connect()
+
+        val since = client.call(WaitTool.LIST, mapOf("surfaceId" to "s1", "since" to "1")).page()
+        val cursor = client.call(WaitTool.LIST, mapOf("surfaceId" to "s1", "cursor" to "1")).page()
+        val both = client.call(WaitTool.LIST, mapOf("surfaceId" to "s1", "cursor" to "1", "since" to "1"))
+
+        assertAll(
+            { assertEquals(listOf(record("b")), since.first, "since reads after the cursor") },
+            { assertEquals(since, cursor, "cursor reads as since does") },
+            { assertTrue(both.isError == true && "cursor" in both.text() && "since" in both.text(), "both at once is refused: ${both.text()}") },
+        )
+    }
+
     private suspend fun TestScope.connect(): Client {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val server = Server(

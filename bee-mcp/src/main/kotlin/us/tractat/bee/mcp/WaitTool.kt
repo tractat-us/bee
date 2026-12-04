@@ -66,7 +66,7 @@ object WaitTool {
                         putJsonObject("items") { put("type", "string") }
                         put("description", "Several surfaces to wait on at once, in place of surfaceId; omit to wait on all of your own surfaces.")
                     }
-                    putJsonObject("cursor") {
+                    putJsonObject(CURSOR) {
                         put("type", "string")
                         put("description", "The cursor a previous call returned; omit to start from the beginning.")
                     }
@@ -85,8 +85,8 @@ object WaitTool {
             description = "Lists the action records on the shared board, without waiting. " +
                 "Omit surfaceId to list the records on all of your own surfaces, the ones this session opened; pass it to list that one surface's, " +
                 "or surfaceIds to list several surfaces' at once. " +
-                "Returns {records, cursor}; each record names its surfaceId. Pass a cursor a previous call returned as since " +
-                "to list only the records after it. Records this session wrote itself are left out, and a pairing surface " +
+                "Returns {records, cursor}; each record names its surfaceId. Pass the cursor a previous call returned, as cursor " +
+                "(the name bee_wait_action uses) or as since, to list only the records after it. Records this session wrote itself are left out, and a pairing surface " +
                 "the host opened is refused, as bee_wait_action does both. Just after connecting it waits a moment for the " +
                 "board to arrive; synced false means it hadn't, and records may be missing.",
             inputSchema = ToolSchema(
@@ -100,7 +100,14 @@ object WaitTool {
                         putJsonObject("items") { put("type", "string") }
                         put("description", "Several surfaces to list at once, in place of surfaceId.")
                     }
-                    putJsonObject("since") { put("type", "string") }
+                    putJsonObject(CURSOR) {
+                        put("type", "string")
+                        put("description", "The cursor a previous call returned; omit to list from the beginning.")
+                    }
+                    putJsonObject(SINCE) {
+                        put("type", "string")
+                        put("description", "The same as cursor, by its older name; pass one or the other.")
+                    }
                 },
             ),
         ) { request -> listActions(request, source) }
@@ -112,7 +119,7 @@ object WaitTool {
         progressEvery: Duration,
     ): CallToolResult = refusing {
         val scope = request.scope()
-        val cursor = request.optionalString("cursor")
+        val cursor = request.optionalString(CURSOR)
         val timeout = request.timeout()
         val progressToken = request.params.meta?.progressToken
         val result = coroutineScope {
@@ -154,7 +161,7 @@ object WaitTool {
     }
 
     private suspend fun listActions(request: CallToolRequest, source: ActionSource): CallToolResult = refusing {
-        val page = source.list(request.scope(), request.optionalString("since"))
+        val page = source.list(request.scope(), request.listCursor())
         val json = buildJsonObject {
             put("records", JsonArray(page.records))
             put("cursor", page.cursor)
@@ -191,6 +198,20 @@ object WaitTool {
             else -> throw Refusal("$key must be a string; got $value.")
         }
     }
+
+    /**
+     * `bee_list_actions`' cursor, passed as `cursor`, the name `bee_wait_action` uses, or as `since`,
+     * its older name (bee#351). Both at once is refused rather than one silently winning.
+     */
+    private fun CallToolRequest.listCursor(): String? {
+        val cursor = optionalString(CURSOR)
+        val since = optionalString(SINCE)
+        if (cursor != null && since != null) throw Refusal("Pass $CURSOR or $SINCE, not both: they are the same argument.")
+        return cursor ?: since
+    }
+
+    private const val CURSOR = "cursor"
+    private const val SINCE = "since"
 
     /**
      * `surfaceId` and `surfaceIds`, together: the surfaces they name, one or several, or the

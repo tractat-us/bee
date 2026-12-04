@@ -9,7 +9,8 @@ import kotlin.coroutines.CoroutineContext
 
 /**
  * The bridge's MCP server as a Claude session meets it: the [WhiteboardGuide]'s instructions in
- * `initialize`, its `whiteboard` prompt, the [CheckinGuide]'s `checkin` prompt, and every tool. `main` serves this one, and so do the
+ * `initialize`, its `whiteboard` prompt, the [CheckinGuide]'s `checkin` prompt, and every tool, each refusing an argument it doesn't
+ * declare ([StrictArguments]). `main` serves this one, and so do the
  * bridge's tests, so they see what a session sees.
  */
 object BeeServer {
@@ -30,6 +31,7 @@ object BeeServer {
         BeeTools.register(server, bridge)
         WhiteboardGuide.register(server)
         CheckinGuide.register(server)
+        StrictArguments.enforce(server)
         return server
     }
 }
