@@ -1,6 +1,7 @@
 package us.tractat.bee.web
 
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import org.w3c.dom.Element
 import us.tractat.bee.a2ui.SurfaceView
 import us.tractat.bee.core.BoardState
@@ -29,6 +30,8 @@ data class ButtonPress(val surfaceId: String, val componentId: String, val insta
  * take minutes, or never come, so the page acknowledges a press itself: the button reads sent
  * ([NotionsSent.markSent]) from the moment its record is written, and a press on it then is
  * refused, so a double click writes one record. Each instance of a templated Button is its own.
+ * A Button with `repeatable: true` never reads sent, so every press records: a form's submit, or
+ * a question asked again while a session works on the last. Only a Button locks: an `Ask` never does.
  * It reads sent until:
  *
  * - **the record is handled:** the host mirrors its claim as [ClaimView.DONE] once an agent calls
@@ -57,10 +60,10 @@ class SentButtons(private val mark: (press: ButtonPress, sent: Boolean) -> Unit)
 
     /**
      * [press] wrote [record], against [against], the surface as the board held it then; [seen] is
-     * the surface as the person saw it. Shown as sent if it's a Button.
+     * the surface as the person saw it. Shown as sent if it's a Button that isn't `repeatable`.
      */
     fun pressed(press: ButtonPress, seen: SurfaceView?, record: RecordId, against: SurfaceView) {
-        if (!seen.isButton(press.componentId)) return
+        if (!seen.locks(press.componentId)) return
         waiting[press] = Waiting(record, against)
         mark(press, true)
     }
@@ -85,7 +88,12 @@ class SentButtons(private val mark: (press: ButtonPress, sent: Boolean) -> Unit)
     }
 
     private companion object {
-        fun SurfaceView?.isButton(componentId: String): Boolean =
-            (this?.components?.get(componentId)?.get("component") as? JsonPrimitive)?.content == "Button"
+        /** Whether [componentId] is a Button that locks once pressed: any but a `repeatable: true` one. */
+        fun SurfaceView?.locks(componentId: String): Boolean {
+            val component = this?.components?.get(componentId) ?: return false
+            val type = (component["component"] as? JsonPrimitive)?.content
+            val repeatable = (component["repeatable"] as? JsonPrimitive)?.booleanOrNull == true
+            return type == "Button" && !repeatable
+        }
     }
 }

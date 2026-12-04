@@ -64,6 +64,8 @@ test('a pressed button reads sent at once, with no agent answering, and a double
   // Nobody waits on this surface: whatever the button shows, the page showed it by itself.
   await button.dblclick();
   await expect(button).toHaveAttribute('aria-disabled', 'true', { timeout: 2_000 });
+  // Its title says why a press now does nothing.
+  await expect(button).toHaveAttribute('title', 'Sent: waiting for a session');
   // The name a screen reader hears is unchanged, and the button stays focusable: aria-disabled,
   // not disabled (as Sketch's Send, bee#193). Playwright reads aria-disabled as disabled.
   await expect(button).toHaveAccessibleName('Yes, file it');
@@ -105,6 +107,7 @@ test('the sent look holds while an agent works on the press, and clears once it 
 
   await agent.call('bee_action_done', { recordId: record.recordId, token: record.token });
   await expect(button).not.toHaveAttribute('aria-disabled', 'true', { timeout: 10_000 });
+  await expect(button).not.toHaveAttribute('title');
   await button.click();
   await expect(records(page, id)).toHaveCount(2, { timeout: 5_000 });
 });
@@ -158,4 +161,29 @@ test('each row of a templated list is its own button: pressing one leaves the ot
   // A second record for either row would land within a moment; give it one.
   await page.waitForTimeout(500);
   await expect(records(page, id)).toHaveCount(2);
+});
+
+test('a repeatable button never reads sent: two quick presses write two records, before either is handled', async ({ page }) => {
+  const id = 'button-sent-repeatable';
+  await agent.call('bee_surface_open', {
+    surfaceId: id,
+    title: 'Submit',
+    components: [
+      { id: 'root', component: 'Column', children: ['submit'] },
+      { id: 'submit', component: 'Button', child: 'submit_label', repeatable: true, action: { event: { name: 'submit' } } },
+      { id: 'submit_label', component: 'Text', text: 'Submit' },
+    ],
+  });
+  await open(page, 'alex');
+  await expect(page.locator('.bee-invalid-surface')).toHaveCount(0);
+  const button = surface(page, id).getByRole('button', { name: 'Submit' });
+  await expect(button).toBeVisible({ timeout: 10_000 });
+
+  // Nobody marks either record done.
+  await button.click();
+  await expect(records(page, id)).toHaveCount(1, { timeout: 5_000 });
+  await expect(button).not.toHaveAttribute('aria-disabled', 'true');
+  await button.click();
+  await expect(records(page, id)).toHaveCount(2, { timeout: 5_000 });
+  await expect(button).not.toHaveAttribute('aria-disabled', 'true');
 });

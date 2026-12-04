@@ -150,3 +150,21 @@ test('a Questions tab: an Ask over a Board, for the screenshot', async ({ page }
   await field(page, 'questions-tab').fill('Can a phone join without the app?');
   await page.screenshot({ path: testInfo.outputPath('ask.png') });
 });
+
+test('an Ask never waits on its last send: two questions record before either is handled', async ({ page }) => {
+  await agent.call('bee_surface_open', {
+    surfaceId: 'parallel',
+    title: 'Questions',
+    components: [{ id: 'root', component: 'Ask', placeholder: 'Ask a question' }],
+  });
+  await openPage(page);
+  await expect(ask(page, 'parallel')).toBeVisible(SEEN);
+
+  // Nobody claims or marks either record done, as a session still working on the first would not.
+  await field(page, 'parallel').fill('First question?');
+  await field(page, 'parallel').press('Enter');
+  await field(page, 'parallel').fill('Second question?');
+  await field(page, 'parallel').press('Enter');
+  const texts = async () => (await agent.call('bee_list_actions', { surfaceId: 'parallel' })).records.map((r) => r.context.text);
+  await expect.poll(texts, SEEN).toEqual(['First question?', 'Second question?']);
+});
