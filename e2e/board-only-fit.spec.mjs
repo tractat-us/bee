@@ -47,7 +47,7 @@ test.beforeAll(async () => {
       { id: 'short', component: 'Board', columns: { '@path': '/short/columns' }, cards: { '@path': '/short/cards' } },
       { id: 'tall', component: 'Board', columns: { '@path': '/tall/columns' }, cards: { '@path': '/tall/cards' } },
     ],
-    data: { short: board(4), tall: board(24) },
+    data: { short: board(8), tall: board(24) },
   });
 });
 
@@ -91,7 +91,7 @@ test('a short Board grows to fill a 1920×1080 tab, no scroll either way, never 
   expect(await scrolls(page)).toBe(false);
   // It fills the tab: the board reaches well down it, not the lower third left empty.
   const bottom = await page.evaluate(() => document.getElementById('board').getBoundingClientRect().bottom);
-  expect(bottom).toBeGreaterThan(1080 * 0.85);
+  expect(bottom).toBeGreaterThan(1080 * 0.9);
 });
 
 test('switching to a taller tab shrinks the board to fit, and back to the shorter one grows it again', async ({ page }) => {
