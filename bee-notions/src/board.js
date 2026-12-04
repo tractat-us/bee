@@ -14,7 +14,7 @@
 // concurrent drops of one card leave two values in each leaf, and the projection shows one (the
 // greater), so a card never shows twice.
 import { A2uiLitElement } from '@a2ui/lit';
-import { DynamicValueSchema, TextApi } from '@a2ui/web_core/v1_0';
+import { DynamicBooleanSchema, DynamicValueSchema, TextApi } from '@a2ui/web_core/v1_0';
 import { html, nothing } from 'lit';
 import { BoundData } from './bound-data.js';
 
@@ -39,7 +39,9 @@ const AFTER_DRAG_MS = 300;
  * (items `{title, owner?}`) and `cards` (items `{label, column, href?, detail?, busy?}`), with `order`
  * an array of ids. A card's label links to its `href`, an http: or https: URL, in a new tab; its
  * `detail` is one muted line under the label (bee#197). While `busy` is true the card shows a quiet
- * working marker after its label; it changes nothing else about the card.
+ * working marker after its label; it changes nothing else about the card. With the Board's own
+ * `wrapDetail` true, every detail wraps and shows in full: on a shared screen nobody can hover to
+ * read the rest (bee#350).
  * Keep SurfaceValidator.BOARD (bee-a2ui) in step: the bridge refuses what the renderer can't draw.
  */
 export const BoardApi = {
@@ -51,6 +53,7 @@ export const BoardApi = {
       cards: DynamicValueSchema.describe('REF:#/$defs/DynamicValue|The cards: {items: {id: {label, column, href?, detail?, busy?}}, order: [id]}. '
         + 'href is an http: or https: URL the label links to; detail is one short line under the label; '
         + 'busy, true or false, shows a working marker while an agent works on the card.'),
+      wrapDetail: DynamicBooleanSchema.describe('Every card\'s detail wraps and shows in full, instead of one line cut short.').optional(),
     })
     .strict(),
 };
@@ -148,6 +151,9 @@ const CARD_ROW = `display:block;min-height:2.75rem;padding:0.6rem 0.75rem;margin
 const LINK = `color:inherit;text-decoration:underline;text-decoration-color:${LINE};text-underline-offset:0.2em`;
 const DETAIL = `display:block;margin-top:0.15rem;color:${MUTED};font-size:0.85rem;`
   + 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
+// With wrapDetail: the whole detail, wrapped, a long word or URL broken rather than overflowing.
+const DETAIL_WRAPPED = `display:block;margin-top:0.15rem;color:${MUTED};font-size:0.85rem;`
+  + 'white-space:normal;overflow-wrap:anywhere';
 const CARD_OPEN = `border:2px solid ${ACCENT};padding:calc(0.6rem - 1px) calc(0.75rem - 1px)`;
 const MENU = 'display:flex;flex-direction:column;gap:0.4rem;margin-top:0.5rem';
 // The working marker: a small dot in the muted colour that pulses softly, and holds still for
@@ -284,9 +290,15 @@ export class BoardElement extends A2uiLitElement {
     return html`<span class="busy"><span class="busy-dot" aria-hidden="true"></span><span style=${HIDDEN}>working</span></span>`;
   }
 
-  /** The card's detail: one muted line, cut with an ellipsis, its whole text on hover. */
+  /**
+   * The card's detail: one muted line, cut with an ellipsis, its whole text on hover. On a Board
+   * with `wrapDetail` true, the whole text, wrapped.
+   */
   detail(card) {
     if (typeof card.detail !== 'string' || !card.detail) return nothing;
+    if (this.controller?.props?.wrapDetail === true) {
+      return html`<span class="detail" style=${DETAIL_WRAPPED}>${card.detail}</span>`;
+    }
     return html`<span class="detail" title=${card.detail} style=${DETAIL}>${card.detail}</span>`;
   }
 
