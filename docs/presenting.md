@@ -20,6 +20,10 @@ A board you present from is drawn like any other. Ask a Claude session for it, t
 "put my talk on the board: one tab per section, each with columns Next, Now and Done, and a card
 for each point." It stays up after that session ends, through restarts, until someone closes it.
 
+A card's detail, the muted text under its label, shows as one line, cut short. Nobody watching
+can hover to read the rest, so for a board whose details the room should read in full, such as
+the answers on a Questions board, ask for the board with `wrapDetail` set.
+
 To change it later, for instance from a file you keep the talk in, ask the session to **update
 the surface in place**. That keeps the surface's id, the name a session uses to find it. Never
 let it close the surface and open a new one: a Claude following the old id stops hearing you.
