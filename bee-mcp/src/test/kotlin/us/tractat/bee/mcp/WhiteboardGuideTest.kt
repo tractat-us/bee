@@ -194,7 +194,8 @@ class WhiteboardGuideTest {
             { assertTrue("Ask, on the board, what to work on" in without, without) },
             { assertEquals(without, blank, "a blank topic is no topic") },
             { assertTrue("bee_wait_action" in without && "Done" in without, "it loops on waits until done") },
-            { assertTrue("no person attached" in without, "it stops when nobody is in the room") },
+            { assertTrue("peopleAttached is 0 on two reads a minute apart" in without, "it stops when nobody is in the room, read twice") },
+            { assertTrue("however long ago they last acted" in without, "a person who hasn't acted lately is still here") },
         )
         rig.close()
     }

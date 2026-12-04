@@ -70,6 +70,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -387,6 +388,34 @@ class BeeToolsTest {
         val attached = ada.call(BeeTools.BOARD, emptyMap()).json().getValue("attached").jsonArray
             .map { it.jsonObject.getValue("identity").jsonPrimitive.content }
         assertEquals(listOf(ada.bridge.self, bo.bridge.self).map { it.toString() }.sorted(), attached)
+        rig.close()
+    }
+
+    /**
+     * `bee_board` counts the people attached as `peopleAttached`, sessions left out, however long ago a
+     * person last acted: someone watching a talk never clicks, and a following session that read an
+     * old `lastActedAt` as gone stopped while they were there.
+     */
+    @Test
+    fun boardCountsPeopleAttachedHoweverLongAgoTheyActed() = runTest(timeout = 120.seconds) {
+        val rig = JoinRig(this).apply { start() }
+        val ada = rig.session("ada")
+        rig.session("bo")
+        val sessionsOnly = ada.call(BeeTools.BOARD, emptyMap()).json()
+
+        val iain = PeerIdentity.human("iain")
+        val loadedAt = rig.claims.clock()
+        Presence(rig.browser(), ReplicaId("web-iain"), kotlinx.coroutines.flow.emptyFlow(), rig.claims.clock, backgroundScope) { throw it }
+            .update(iain, status = null, lastActedAt = loadedAt)
+        delay(1.hours)
+        val withPerson = ada.call(BeeTools.BOARD, emptyMap()).json()
+        val iainEntry = withPerson.getValue("attached").jsonArray.map { it.jsonObject }
+            .single { it.getValue("identity").jsonPrimitive.content == iain.toString() }
+        assertAll(
+            { assertEquals(0, sessionsOnly["peopleAttached"]?.jsonPrimitive?.content?.toInt(), "two sessions, no person: $sessionsOnly") },
+            { assertEquals(loadedAt.toString(), iainEntry.getValue("lastActedAt").jsonPrimitive.content, "rig: iain last acted an hour ago") },
+            { assertEquals(1, withPerson["peopleAttached"]?.jsonPrimitive?.content?.toInt(), "iain is attached: $withPerson") },
+        )
         rig.close()
     }
 
