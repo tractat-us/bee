@@ -103,6 +103,55 @@ test('the owner on loopback opens Join on the phone choice: a QR code of the joi
   await expect(panel(page)).toBeHidden();
 });
 
+// A link carries no name, so a phone that scans it joins as human:guest. "Name on the phone" puts
+// one in, only when someone types it: blank, the code is the host's link exactly, and the viewer's
+// own name never goes in by itself, since anyone in the room can scan a code on a shared screen.
+test('a name typed for the phone goes into the code, and the page that opens it joins under that name', async ({ page, browser, request }) => {
+  const links = await (await request.get(`${host.url}/invite`)).json();
+  const link = links.numeric[0] ?? links.named;
+  await openBoard(page, `${host.url}/?name=iain`);
+  await toggle(page).click();
+  const qr = page.locator('#invite-qr');
+  const field = page.locator('#invite-name');
+
+  // Blank: exactly the link as before, and never the viewer's own name.
+  await expect(field).toHaveValue('');
+  await expect(qr).toHaveAttribute('data-text', link);
+  await expect(page.locator('#invite-link')).toHaveText(link);
+
+  await field.fill('Sam Lee');
+  const named = `${link}&name=Sam+Lee`;
+  await expect(qr).toHaveAttribute('data-text', named);
+  await expect(page.locator('#invite-link')).toHaveText(named);
+  await expect(page.locator('#invite-others li')).toContainText([`${links.named}&name=Sam+Lee`]);
+
+  // A name the board wouldn't take: no code, and why.
+  await field.fill('sam:bot');
+  await expect(qr).toHaveCount(0);
+  await expect(page.locator('#invite-link')).toHaveText('A name is 1 to 40 characters, with no : or #, and no invisible characters.');
+  await field.fill('');
+  await expect(qr).toHaveAttribute('data-text', link);
+
+  // Closing Join forgets the name, so the next code shown carries none.
+  await field.fill('Sam Lee');
+  await expect(qr).toHaveAttribute('data-text', named);
+  await page.keyboard.press('Escape');
+  await toggle(page).click();
+  await expect(field).toHaveValue('');
+  await expect(qr).toHaveAttribute('data-text', link);
+
+  // The phone: the code's link as it reads, at the LAN name, which the page takes for a device on the network.
+  await field.fill('Sam Lee');
+  const scanned = new URL(await qr.getAttribute('data-text'));
+  const phonePage = await browser.newPage();
+  try {
+    await openBoard(phonePage, `http://${LAN_NAME}:${host.port}${scanned.pathname}${scanned.search}`);
+    await expect(phonePage.locator('#status')).toHaveText('online as human:Sam Lee');
+  } finally {
+    await phonePage.close();
+  }
+});
+
 // A keyed page asks, since on a hosted board its owner is a keyed page too (bee#145); a LAN host
 // refuses it, even from this machine by the LAN name, so its key goes no further.
 test('a keyed viewer gets no code: the host refuses it the link, and the phone choice sends it to the board\'s computer', async ({ page }) => {

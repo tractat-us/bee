@@ -171,6 +171,30 @@ async function invited(owner) {
   return { link: text, secret };
 }
 
+// The name typed for the phone rides in the query, before the fragment's secret, and fills in the
+// name the invite asks for; blank, the link is the minted one exactly.
+test('a name typed for the phone goes into the minted link, and the invite asks with it filled in', async ({ browser }) => {
+  const owner = await device(browser, '203.0.113.11');
+  await owner.goto(`${origin}/?name=morgan#k=${OWNER_KEY}`);
+  await boarded(owner);
+  const { link, secret } = await invited(owner);
+
+  await owner.locator('#invite-name').fill('jo');
+  const named = `${origin}/?name=jo#i=${secret}`;
+  await expect(owner.locator('#invite-qr')).toHaveAttribute('data-text', named);
+  await expect(owner.locator('#invite-link')).toHaveText(named);
+  await owner.locator('#invite-name').fill('');
+  await expect(owner.locator('#invite-qr')).toHaveAttribute('data-text', link);
+  await owner.locator('#invite-name').fill('jo');
+
+  const jo = await device(browser, '203.0.113.26');
+  await jo.goto(await owner.locator('#invite-qr').getAttribute('data-text'));
+  await expect(jo.locator('#join-name')).toHaveValue('jo');
+  await jo.locator('#join-submit').click();
+  await boarded(jo);
+  await expect(jo.locator('#status')).toHaveText('online as human:jo');
+});
+
 // bee#215: an invite admits whoever opens it, with nobody typing a code, and asks their name.
 test('an invite link admits whoever opens it, under the name they give, and is reusable', async ({ browser }) => {
   const owner = await device(browser, '203.0.113.10');
