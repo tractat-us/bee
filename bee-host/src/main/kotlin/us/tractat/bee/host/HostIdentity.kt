@@ -63,8 +63,8 @@ class HostIdentity internal constructor(
                 val now = clock()
                 // The key goes first. Stopped between the two, the host keeps its revocations over a
                 // new key, which is safe; the other way round it would keep the old key, list-less.
-                setAside(dataDir.resolve(KEY_APP_ID), now)
-                setAside(dataDir.resolve(REVOCATIONS_DIR), now)
+                setAside(dataDir.resolve(KEY_APP_ID), now, "every pass the host's key signed no longer admits.")
+                setAside(dataDir.resolve(REVOCATIONS_DIR), now, "a device revoked before pairs again like any other.")
             }
             HostIdentity(
                 DeviceKeyStore.platform(KEY_APP_ID, dataDir),
@@ -73,18 +73,12 @@ class HostIdentity internal constructor(
             )
         }
 
-        /** Renames [dir] to `<name>.forgotten-<now>` beside it, if there is one to move. */
-        private fun setAside(dir: Path, now: Instant) {
+        /** Renames [dir] to `<name>.forgotten-<now>` beside it, if there is one to move, and logs what that [means]. */
+        private fun setAside(dir: Path, now: Instant, means: String) {
             if (!Files.exists(dir)) return
             val aside = dir.resolveSibling("${dir.fileName}$FORGOTTEN_SUFFIX${now.toEpochMilliseconds()}")
             Files.move(dir, aside, StandardCopyOption.ATOMIC_MOVE)
-            log.info { "Forgot ${dir.fileName}/: ${FORGOTTEN_WHAT.getValue(dir.fileName.toString())} It is kept in $aside." }
+            log.info { "Forgot ${dir.fileName}/: $means The old one is kept in $aside." }
         }
-
-        /** What each forget means, for its log line. */
-        private val FORGOTTEN_WHAT = mapOf(
-            KEY_APP_ID to "every pass the host's key signed no longer admits.",
-            REVOCATIONS_DIR to "a device revoked before pairs again like any other.",
-        )
     }
 }
