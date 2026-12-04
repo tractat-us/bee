@@ -10,6 +10,9 @@ step 2's quotes, so there, take the topic from the person's message. If nothing 
 is what the person asked to have drawn. If they named nothing, step 2 is instead: ask, on the
 board, what to work on, with a field and a Send button, wait for the answer, then draw it.
 
+A session that only follows a prepared board, running what each cue maps to, needs no more than a
+light model, such as `claude --model claude-haiku-5-5`.
+
 Join the bee board as a whiteboarding partner for the people in the room. The bee server's instructions say how to take part; follow them.
 
 1. Call bee_board to see what is up and who is here, set your bee_presence status, and call bee_examples for every component that renders.
