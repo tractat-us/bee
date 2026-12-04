@@ -229,9 +229,10 @@ class WhiteboardGuideTest {
     /**
      * Following someone else's surface in a live talk (#323): a wait without a cursor starts from the beginning, so a
      * follower first lists the surface and waits from that cursor, or it acts on every rehearsal drop at the start.
-     * Any actor can fire a cue, so only the person who set the cues fires them, and anyone else's record is done
-     * unacted. A drop into a card's own column records nothing (`board.js`), so the Board entry says a repeat cue
-     * is silent.
+     * A person may want those records handled, so they can opt back in. Any actor can fire a cue, so only the person who
+     * set the cues fires them, known by the `human:` identity they joined as (asked for when the roster leaves it open),
+     * and anyone else's cue, not their answer or Done click, is done unacted. A drop into a card's own column records
+     * nothing (`board.js`), so the Board entry says a repeat cue is silent.
      */
     @Test
     fun aFollowerSkipsTheRecordsAlreadyThereAndHeedsOnlyItsPresentersCues() {
@@ -241,14 +242,28 @@ class WhiteboardGuideTest {
         assertAll(
             {
                 assertTrue(
-                    "Before the first wait on it, bee_list_actions its surfaceId and start from the cursor that returns" in step(4),
+                    "Before the first wait on it, bee_list_actions its surfaceId, again if it says synced false, and start from the cursor that returns" in step(4),
                     "a follower passes over the records already on the surface: ${step(4)}",
                 )
             },
             {
                 assertTrue(
-                    "only when the record's actor is that person; bee_action_done anyone else's without acting on it" in step(2),
-                    "only the person who set the cues fires them: ${step(2)}",
+                    "unless the person asks you to handle what's already there: then wait from no cursor" in step(4),
+                    "a person can still have the records already there handled: ${step(4)}",
+                )
+            },
+            {
+                assertTrue(
+                    "only when the record's actor is that person, the human: identity they joined the board as" in step(2) &&
+                        "ask here which name they joined as before the first wait" in step(2) &&
+                        "if they show as human:guest, ask them to reopen the board with ?name=" in step(2),
+                    "the session knows which actor is the person who set the cues: ${step(2)}",
+                )
+            },
+            {
+                assertTrue(
+                    "bee_action_done anyone else's cue without acting on it" in step(2),
+                    "only someone else's cue is done unacted, not their answer or Done click: ${step(2)}",
                 )
             },
             { assertTrue("a drop into the card's own column records nothing" in board.note, "a repeat cue is silent: ${board.note}") },
