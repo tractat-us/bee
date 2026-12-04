@@ -140,17 +140,18 @@ internal class BoardOnlyView private constructor(private val board: HTMLElement)
         /**
          * The zoom that fits, from content [contentHeight] tall and [contentWidth] wide at [scale]
          * in a tab [viewHeight] by [viewWidth]. Content that fits grows in proportion to the
-         * nearer edge, a shade under it, up to [CEILING]; content that overflows shrinks as
+         * tab's height, a shade under it, up to [CEILING]; content that overflows shrinks as
          * [nextScale] does. Since it works from the content's size at full zoom (its size at
          * [scale], divided by [scale]), any scale gives the same answer for the same content.
          *
          * A board spans the tab's width at any zoom and reflows to it, so width only binds when
-         * something in it is wider than the tab ([contentWidth] over [viewWidth]).
+         * something in it is wider than the tab ([contentWidth] over [viewWidth]): then it shrinks,
+         * here or in [fit]'s steps after a growth that reflowed too wide.
          */
         internal fun fitScale(scale: Double, contentHeight: Double, contentWidth: Double, viewHeight: Int, viewWidth: Int): Double {
             if (!fits(contentHeight, contentWidth, viewHeight, viewWidth)) return nextScale(scale, contentHeight, contentWidth, viewHeight, viewWidth)
             if (contentHeight <= 0.0) return scale
-            val grown = scale * minOf(viewHeight / contentHeight, viewWidth / maxOf(contentWidth, viewWidth.toDouble())) * SHRINK_MARGIN
+            val grown = scale * viewHeight / contentHeight * SHRINK_MARGIN
             return minOf(CEILING, maxOf(scale, grown))
         }
 
