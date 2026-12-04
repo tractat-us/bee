@@ -181,10 +181,15 @@ class NotionActionsTest {
 
     @Test
     fun anyOtherActionOnlyRecords() {
-        val view = poll().let { it.copy(components = it.components + ("go" to component("go", "Button"))) }
+        val view = poll().let {
+            it.copy(components = it.components + ("go" to component("go", "Button")) + ("ask" to component("ask", SurfaceValidator.ASK)))
+        }
         assertAll(
             { assertNull(NotionActions.edit(view, action("go", "press"), "human:alex", AT)) },
             { assertNull(NotionActions.edit(view, action("poll", "press"), "human:alex", AT)) },
+            // An Ask writes nothing, even one whose action shares Chat's name.
+            { assertNull(NotionActions.edit(view, action("ask", "ask", "id" to "q1", "text" to "why?"), "human:alex", AT)) },
+            { assertNull(NotionActions.edit(view, action("ask", NotionActions.SEND, "id" to "q1", "text" to "why?"), "human:alex", AT)) },
         )
     }
 

@@ -36,6 +36,8 @@ sealed interface NotionEdit {
  *   [SEND], with context `{id, text}`, appends the message as the actor's, stamped with the
  *   record's time, so two people sending at once both land, each once (bee#214). A session
  *   posts only its text through the bridge's `append`, which stamps it the same way ([post]).
+ * - **`Ask`** binds nothing. Its send, `ask` or the name its `action` gives, with context
+ *   `{id, text}`, writes no data: the record carries the text, for a session to file as it likes.
  *
  * Every other action only records.
  */
