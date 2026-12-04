@@ -138,7 +138,8 @@ export function subscribeData(rootElement, surfaceId, path, handler) {
  * focusable and clickable, as Sketch's Send does (bee#193); bee's driver refuses a press on a sent
  * button. The basic catalog renders into light DOM, as `<a2ui-basic-button>`, and Lit leaves an
  * attribute it doesn't bind alone. A button not on the page is skipped. `componentId` is the id the
- * renderer holds, which bee-web maps from the stored one (`ComponentIds`, bee#230).
+ * renderer holds, which bee-web maps from the stored one (`ComponentIds`, bee#230). A sent button's
+ * title ([SENT_TITLE]) says why another press does nothing.
  *
  * @param instance the data path of the instance pressed ([pressedInstance]), so one row of a list
  *   template is marked and not its siblings; null marks every instance of `componentId`
@@ -151,10 +152,18 @@ export function markSent(rootElement, surfaceId, componentId, instance, sent) {
     if (instance !== null && element.context?.dataContext?.path !== instance) continue;
     const button = element.querySelector(':scope > button');
     if (!button) continue;
-    if (sent) button.setAttribute('aria-disabled', 'true');
-    else button.removeAttribute('aria-disabled');
+    if (sent) {
+      button.setAttribute('aria-disabled', 'true');
+      button.title = SENT_TITLE;
+    } else {
+      button.removeAttribute('aria-disabled');
+      button.removeAttribute('title');
+    }
   }
 }
+
+/** A sent Button's title: its press is recorded, and it presses again once a session marks it done. */
+export const SENT_TITLE = 'Sent: waiting for a session';
 
 /**
  * Reports focus entering and leaving a `TextField` under `rootElement`, as JSON

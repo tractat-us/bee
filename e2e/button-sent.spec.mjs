@@ -64,6 +64,8 @@ test('a pressed button reads sent at once, with no agent answering, and a double
   // Nobody waits on this surface: whatever the button shows, the page showed it by itself.
   await button.dblclick();
   await expect(button).toHaveAttribute('aria-disabled', 'true', { timeout: 2_000 });
+  // Its title says why a press now does nothing.
+  await expect(button).toHaveAttribute('title', 'Sent: waiting for a session');
   // The name a screen reader hears is unchanged, and the button stays focusable: aria-disabled,
   // not disabled (as Sketch's Send, bee#193). Playwright reads aria-disabled as disabled.
   await expect(button).toHaveAccessibleName('Yes, file it');
@@ -105,6 +107,7 @@ test('the sent look holds while an agent works on the press, and clears once it 
 
   await agent.call('bee_action_done', { recordId: record.recordId, token: record.token });
   await expect(button).not.toHaveAttribute('aria-disabled', 'true', { timeout: 10_000 });
+  await expect(button).not.toHaveAttribute('title');
   await button.click();
   await expect(records(page, id)).toHaveCount(2, { timeout: 5_000 });
 });
