@@ -180,6 +180,12 @@ object NotionActions {
             else -> before.stringOrNull()?.takeIf { it != card && it in view.items(cards) }
                 ?: throw IllegalArgumentException("$name can't put card \"$card\" before $before: that isn't another card.")
         }
+        // A card moved away at the same moment would leave the record naming a place it isn't.
+        above?.let {
+            require(view.at("$cards/items/${SurfaceFormat.escapeSegment(it)}/column") == JsonPrimitive(column)) {
+                "$name can't put card \"$card\" before \"$it\": that card isn't in column \"$column\"."
+            }
+        }
         val order = "$cards/order"
         require(normalized(order) !in view.appended) { "$name keeps its card order append-only, so a drop can't reorder it." }
         val rest = orderedIds(view.at(cards) as JsonObject) - card

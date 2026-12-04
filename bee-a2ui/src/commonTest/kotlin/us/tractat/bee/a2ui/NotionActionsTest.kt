@@ -155,6 +155,16 @@ class NotionActionsTest {
         )
     }
 
+    /** A `before` in another column, as when that card moved at the same moment, is refused: the record would name a place untrue. */
+    @Test
+    fun aDropBeforeACardInAnotherColumnIsRefused() {
+        val view = board(cards = listOf("c1" to "todo", "c2" to "doing"))
+        val refused = assertFailsWith<IllegalArgumentException> {
+            NotionActions.edit(view, drop("c1", "todo", JsonPrimitive("c2")), "human:alex", AT)
+        }
+        assertEquals("Board \"board\" can't put card \"c1\" before \"c2\": that card isn't in column \"todo\".", refused.message)
+    }
+
     /** An order kept as an append-only array can't be rewritten whole, so the drop is refused, not half made. */
     @Test
     fun aReorderOfAnAppendOnlyOrderIsRefused() {
