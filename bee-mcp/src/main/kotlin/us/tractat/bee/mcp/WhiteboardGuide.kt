@@ -154,6 +154,18 @@ object WhiteboardGuide {
             "JSON Pointer, as {\"/idea\": \"new text\"}, and upserts components by id. Each entry opens as it " +
             "stands with bee_surface_open."
 
+    /**
+     * How to redraw a surface whole, in place, for a script or session that redraws a prepared surface
+     * from a file (#323). It travels in the [CHEAT_SHEET] only: [INSTRUCTIONS] has no room for it.
+     */
+    private const val REDRAW =
+        "To redraw a surface whole, as when redrawing a prepared surface from a file, bee_surface_update its " +
+            "surfaceId with every component of the new spec, root included, and each top-level data key, as " +
+            "{\"/heading\": \"Plan\"}. The id stays, so a session waiting on it keeps hearing it; a component the " +
+            "new root no longer reaches stops showing. Keep each data key's type from one redraw to the next: an " +
+            "object written merges its keys, so give a new shape a new key. Never close a surface and open a new " +
+            "id to redraw it: whoever follows the old id loses it, and a closed id can't be opened again."
+
     /** The server's `instructions`: the rules and the [ESSENTIAL] examples, within [CLAUDE_CODE_TEXT_LIMIT]. */
     val INSTRUCTIONS: String = """
         |bee is a shared whiteboard: the people in the room and their agents' sessions see the same board, live, in their browsers. It outlives every session, and everyone attached sees everything on it.
@@ -161,11 +173,11 @@ object WhiteboardGuide {
         |How to take part
         |- Look first: bee_board shows the open surfaces and who is attached. Build on what is there.
         |- bee_presence with a short status ("drawing the login flow"); no status when you stop.
-        |- One small surface per topic, with a short surfaceId ("login-flow") and a title. As the topic moves, bee_surface_update it in place; a surface that supersedes it opens with replaces naming it. A surfaceId is used once, even after it closes.
+        |- One small surface per topic, with a short surfaceId ("login-flow") and a title. As the topic moves, redraw it in place with bee_surface_update; one that supersedes it opens with replaces naming it. A surfaceId is used once, even after it closes.
         |- Change a surface someone else opened only when asked. Never bee_board_clear a board others use. bee_surface_close your own when settled; anyone can reopen it from the history strip.
         |- Before you work a Board card, bee_claim card:<surfaceId>/<cardId>; bee_release it, with the token bee_claim returned, if you stop. A lost claim names its holder: leave that work to them.
         |- People at the browser can't type into your terminal. When you ask them something, give them a way to answer on the board: a Button per option, or a TextField and a Send Button.
-        |- After drawing anything interactive, loop bee_wait_action with no surfaceId and timeoutSeconds 20: one wait covers all your own surfaces, including ones you open later. Pass back the cursor it returned each call; timedOut only means call again. A message typed in your terminal waits until the wait returns, hence the short timeout. Each record names its surfaceId and arrives claimed for you with a token: act on it, then bee_action_done with its recordId and token. Other sessions' surfaces stay out of your wait; pass a surfaceId only to handle one of theirs you were asked to.
+        |- After drawing anything interactive, loop bee_wait_action with no surfaceId and timeoutSeconds 20: one wait covers all your own surfaces, including ones you open later. Pass back the cursor it returned each call; timedOut only means call again. A message typed in your terminal waits for the wait to end, hence the short timeout. Each record names its surfaceId and arrives claimed for you with a token: act on it, then bee_action_done with its recordId and token. Other sessions' surfaces stay out of your wait; pass a surfaceId only to handle one of theirs you were asked to.
         |- bee_list_actions is a glance only, unclaimed and tokenless: act only on records from bee_wait_action.
         |- A refused write names the bad id or type and changes nothing: fix it and resend.
         |
@@ -176,7 +188,7 @@ object WhiteboardGuide {
     """.trimMargin()
 
     /** The [EXAMPLES_TOOL] tool's result: every entry in [EXAMPLES]. */
-    val CHEAT_SHEET: String = "$SURFACES\n${EXAMPLES.joinToString("\n") { it.render() }}"
+    val CHEAT_SHEET: String = "$SURFACES\n$REDRAW\n${EXAMPLES.joinToString("\n") { it.render() }}"
 
     /**
      * The prompt's text: join as a whiteboarding partner, start on [topic] (or ask for one), draw what people ask for, loop.
