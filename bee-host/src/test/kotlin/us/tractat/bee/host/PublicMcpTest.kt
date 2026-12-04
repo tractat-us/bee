@@ -82,7 +82,7 @@ class PublicMcpTest {
             assertAll(
                 { assertEquals(HttpStatusCode.Forbidden, keyless, "no key, from loopback: refused before MCP") },
                 { assertEquals(PeerKind.Agent, opener.kind, "drawn by the session's bridge") },
-                { assertEquals("iain-claude", opener.name) },
+                { assertEquals("iain", opener.name) },
             )
         } finally {
             host.close()

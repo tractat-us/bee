@@ -152,18 +152,18 @@ test('two people chat, a simultaneous send keeps both, and an agent hears a mess
   expect(record.context.text).toBe('scout, what next?');
   expect(record.actor).toBe('human:sam');
 
-  // Its reply is only text; the bridge stamps it as the agent's. It shows on both pages with the
-  // agent's quiet instance mark, which a person's name never carries.
+  // Its reply is only text; the bridge stamps it as the agent's. It shows on both pages marked 🤖,
+  // which a person's name never carries, in the colour the strip shows the agent in.
   await agent.call('bee_surface_update', { surfaceId: SURFACE, append: { '/messages': [{ text: 'Ship the chat.' }] } });
   await agent.call('bee_action_done', { recordId: record.recordId, token: record.token });
   await expectBoardMessages(5);
   expect((await boardMessages()).at(-1).author).toBe(agent.identity);
-  const instance = `#${agent.identity.split('#')[1].slice(0, 4)}`;
   for (const page of pages) {
     await expect(texts(page).last()).toHaveText('Ship the chat.', SEEN);
-    await expect(authors(page).last()).toHaveText(`chat-scout${instance}`);
-    await expect(authors(page).last().locator('.instance')).toHaveText(instance);
-    await expect(authors(page).first().locator('.instance')).toHaveCount(0);
+    await expect(authors(page).last()).toHaveText('🤖 chat-scout');
+    await expect(authors(page).first()).not.toContainText('🤖');
+    const chip = page.locator(`#peers li.bee-peer[data-peer="${agent.identity}"] .bee-peer-name`);
+    await expect(authors(page).last().locator('.who')).toHaveAttribute('data-hue', await chip.getAttribute('data-hue'));
     await expect(texts(page)).toHaveCount(5);
   }
   await chat(sam.page).screenshot({ path: testInfo.outputPath('chat.png') });

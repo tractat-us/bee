@@ -47,7 +47,7 @@ test('tapping a card on a phone moves it in every browser', async ({ browser }) 
   for (const { page } of [phone, desk]) {
     await expect(inColumn(page, 'doing', 'c1')).toBeVisible({ timeout: 5_000 });
     await expect(inColumn(page, 'todo', 'c1')).toHaveCount(0);
-    await expect(records(page).last()).toContainText('human:alex drop on root');
+    await expect(records(page).last()).toContainText('alex drop on root');
   }
   await expect(board(phone.page).locator('.move')).toHaveCount(0);
 });

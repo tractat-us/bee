@@ -21,6 +21,15 @@
       --alert-bg: #fdecea;
       --orphan-bg: #fff4e5;
       --held-bg: #eef3fb;
+      /* Each peer's colour, its name's (PeerLook.kt; bee-notions' peer-look.js): 4.5:1 or better on every background here. */
+      --peer-0: #1d4ed8;
+      --peer-1: #c2410c;
+      --peer-2: #15803d;
+      --peer-3: #7e22ce;
+      --peer-4: #0e7490;
+      --peer-5: #be185d;
+      --peer-6: #854d0e;
+      --peer-7: #b91c1c;
       /* The basic catalog's colours follow the page's (its own are set under :where(:root)). */
       --a2ui-color-background: var(--card);
       --a2ui-color-on-background: var(--ink);
@@ -43,6 +52,14 @@
         --alert-bg: #3a1d1b;
         --orphan-bg: #3a2c16;
         --held-bg: #1d2a3d;
+        --peer-0: #60a5fa;
+        --peer-1: #fb923c;
+        --peer-2: #4ade80;
+        --peer-3: #c084fc;
+        --peer-4: #22d3ee;
+        --peer-5: #f472b6;
+        --peer-6: #facc15;
+        --peer-7: #f87171;
         --a2ui-color-primary: #e0a64a;
       }
     }
@@ -111,8 +128,17 @@
     .bee-peer[data-reason="crashed"], .bee-peer[data-reason="quiet"] { opacity: 0.45; border-style: dashed; }
     .bee-peer[data-reason="crashed"] .bee-peer-name, .bee-peer[data-reason="quiet"] .bee-peer-name { text-decoration: line-through; }
     .bee-peer-name { font-weight: 600; }
-    .bee-peer-state, .bee-instance { color: var(--muted); font-size: 0.85em; }
-    .bee-instance { margin-left: 1px; font-weight: 400; }
+    .bee-peer-state { color: var(--muted); font-size: 0.85em; }
+    /* A peer's name, wherever it shows, in its own colour (data-hue, PeerLook.kt). The host's has none. */
+    .bee-who { font-weight: 600; }
+    .bee-who[data-hue="0"] { color: var(--peer-0); }
+    .bee-who[data-hue="1"] { color: var(--peer-1); }
+    .bee-who[data-hue="2"] { color: var(--peer-2); }
+    .bee-who[data-hue="3"] { color: var(--peer-3); }
+    .bee-who[data-hue="4"] { color: var(--peer-4); }
+    .bee-who[data-hue="5"] { color: var(--peer-5); }
+    .bee-who[data-hue="6"] { color: var(--peer-6); }
+    .bee-who[data-hue="7"] { color: var(--peer-7); }
     .bee-peer-status {
       overflow: hidden;
       text-overflow: ellipsis;

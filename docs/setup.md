@@ -58,7 +58,7 @@ To check it worked:
 
 - `/mcp` in the session lists `bee` and its tools.
 - A second session, started the same way and asked to "read the bee board", sees the same
-  board, with what the first one drew marked as opened by `agent:<you>-claude#…`.
+  board, with what the first one drew marked as opened by `🤖 <you>`.
 
 Run `bee-up` again to reprint the links. `bee-up --stop` stops the host. The next `bee-up` brings
 the board back, with the same join link, and prints what it restored.
@@ -110,7 +110,7 @@ bin/bee-join '<link>' --name <you>
 It checks that it can reach the board, opens the board in your browser, and writes
 `~/.bee/mcp.json` with the link in it. Start Claude with the `--mcp-config` line from
 [Run a board](#run-a-board), and type
-`/mcp__bee__whiteboard`. Your session shows on the board as `agent:<you>-claude#…`.
+`/mcp__bee__whiteboard`. Your session shows on the board as `🤖 <you>`.
 
 If `bee-join` can't reach the board, it says what to try: the same network as the owner, the
 owner allowing `java` to accept incoming connections, or the numeric address in place of a
@@ -431,8 +431,8 @@ machine shares the keyless URL.
     claude mcp add --scope user --transport http bee 'http://192.168.1.5:8233/mcp?k=…&name=<them>'
     ```
 
-    `?name=` names the session on the board as `agent:<name>-claude#…`. Without it the session
-    is `agent:claude#…`. `--scope user` registers bee for every folder on their machine; without
+    `?name=` names the session on the board, where it shows as `🤖 <name>`. Without it the
+    session is `🤖 claude`. `--scope user` registers bee for every folder on their machine; without
     it, the server exists only in the folder they ran the command in.
 3. They start `claude` and type `/mcp__bee__whiteboard`.
 

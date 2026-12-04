@@ -55,12 +55,43 @@ class BoardChromeTest {
     /** The page's CSS mutes a card's actions under `data-unheard`; the line says why. */
     @Test
     fun aCardWhoseOpenerLeftIsMarkedUnheardAndSaysAnswersWaitForAnotherSession() {
-        val gone = PeerIdentity.agent("iain-claude", Random(3))
+        val gone = PeerIdentity.agent("iain", Random(3))
         BoardChrome(root, strip).show(departed(gone, DepartReason.Left))
 
         assertAll(
             { assertEquals(true, root.query("article.bee-card").hasAttribute("data-unheard")) },
-            { assertEquals("iain-claude left — answers here wait for another session", root.text(".bee-card-unheard")) },
+            { assertEquals("🤖 iain left — answers here wait for another session", root.text(".bee-card-unheard")) },
+        )
+    }
+
+    /** An agent's chip, card header and claim badge carry 🤖 and its colour; a person's carry the colour alone. */
+    @Test
+    fun anAgentsNameShowsTheBotFaceAndAPersonsDoesNot() {
+        val agent = PeerIdentity.agent("iain", Random(7))
+        val person = PeerIdentity.human("alex")
+        BoardChrome(root, strip).show(
+            BoardView(
+                cards = listOf(
+                    CardView("lunch", "Pick a lunch spot", agent, OpenerState.Listening(null), listOf(ClaimBadge("lunch-pick", agent, orphaned = false))),
+                    CardView("notes", "Notes", person, OpenerState.Away, listOf(ClaimBadge("notes-pick", person, orphaned = false))),
+                ),
+                peers = listOf(PeerView(agent, PeerState.Waiting, null), PeerView(person, PeerState.Here, null)),
+            ),
+        )
+        val agentCard = root.query("article.bee-card[data-surface-id=\"lunch\"]")
+        val personCard = root.query("article.bee-card[data-surface-id=\"notes\"]")
+
+        assertAll(
+            { assertEquals("🤖 iain", strip.peer(agent).text(".bee-peer-name")) },
+            { assertEquals("alex", strip.peer(person).text(".bee-peer-name")) },
+            { assertEquals("🤖 iain", agentCard.text(".bee-card-opener")) },
+            { assertEquals("alex", personCard.text(".bee-card-opener")) },
+            { assertEquals("claimed by 🤖 iain", agentCard.text(".bee-badge")) },
+            { assertEquals("claimed by alex", personCard.text(".bee-badge")) },
+            { assertEquals(agent.toString(), agentCard.query(".bee-card-opener").getAttribute("title"), "the whole identity is the tooltip") },
+            { assertEquals(PeerLook.hue(agent).toString(), strip.peer(agent).query(".bee-peer-name").getAttribute("data-hue")) },
+            { assertEquals(PeerLook.hue(agent).toString(), agentCard.query(".bee-card-opener").getAttribute("data-hue"), "one colour wherever it shows") },
+            { assertEquals(PeerLook.hue(person).toString(), personCard.query(".bee-badge-holder").getAttribute("data-hue")) },
         )
     }
 
@@ -105,6 +136,50 @@ class BoardChromeTest {
         assertAll(
             { assertEquals(false, root.query("article.bee-card").hasAttribute("data-unheard")) },
             { assertEquals(null, root.querySelector(".bee-card-unheard")) },
+        )
+    }
+
+    /**
+     * Two of iain's agents, one gone and one here: the card's opener, its unheard line, its claim
+     * badge and the chip each say which. The one that left counts though it's off the strip.
+     */
+    @Test
+    fun twoAgentsWithOneNameEachShowTheirInstance() {
+        val gone = PeerIdentity.agent("iain", Random(8))
+        val here = PeerIdentity.agent("iain", Random(9))
+        BoardChrome(root, strip).show(
+            BoardView(
+                cards = listOf(CardView("lunch", "Pick a lunch spot", gone, OpenerState.Departed(DepartReason.Left), listOf(ClaimBadge("lunch-pick", here, orphaned = false)))),
+                peers = listOf(PeerView(here, PeerState.Waiting, null)),
+            ),
+        )
+
+        assertAll(
+            { assertEquals("🤖 iain #${here.instance.take(4)}", strip.peer(here).text(".bee-peer-name")) },
+            { assertEquals("🤖 iain #${gone.instance.take(4)}", root.text(".bee-card-opener")) },
+            { assertEquals("🤖 iain #${gone.instance.take(4)} left — answers here wait for another session", root.text(".bee-card-unheard")) },
+            { assertEquals("claimed by 🤖 iain #${here.instance.take(4)}", root.text(".bee-badge")) },
+        )
+    }
+
+    /** A card that hasn't changed still gains the instance when a second iain arrives, and loses it when they go. */
+    @Test
+    fun aCardRenamesItsOpenerWhenAnotherAgentTakesItsName() {
+        val first = PeerIdentity.agent("iain", Random(10))
+        val second = PeerIdentity.agent("iain", Random(11))
+        val card = CardView("lunch", "Pick a lunch spot", first, OpenerState.Listening(null), emptyList())
+        val chrome = BoardChrome(root, strip)
+        chrome.show(BoardView(listOf(card), listOf(PeerView(first, PeerState.Waiting, null))))
+        val alone = root.text(".bee-card-opener")
+        chrome.show(BoardView(listOf(card), listOf(PeerView(first, PeerState.Waiting, null), PeerView(second, PeerState.Waiting, null))))
+        val beside = root.text(".bee-card-opener") to strip.peer(first).text(".bee-peer-name")
+        chrome.show(BoardView(listOf(card), listOf(PeerView(first, PeerState.Waiting, null))))
+
+        assertAll(
+            { assertEquals("🤖 iain", alone) },
+            { assertEquals("🤖 iain #${first.instance.take(4)}" to "🤖 iain #${first.instance.take(4)}", beside) },
+            { assertEquals("🤖 iain", root.text(".bee-card-opener"), "alone again") },
+            { assertEquals("🤖 iain", strip.peer(first).text(".bee-peer-name"), "alone again") },
         )
     }
 

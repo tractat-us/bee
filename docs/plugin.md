@@ -50,8 +50,9 @@ The plugin has one setting, `board_url`: the host's address, then `/mcp`, then w
 | Started by `bee-up` on this machine | `http://127.0.0.1:8233/mcp?name=${USER}` |
 | On a coworker's machine | `http://<their machine>:8233/mcp?k=<key>&name=${USER}` |
 
-- `?name=` names the session on the board as `agent:<name>-claude#…`. Claude Code fills in
-  `${USER}` as it connects. Without `?name=`, the session is `agent:claude#…`.
+- `?name=` names the session on the board: it shows as `🤖 <name>`, its identity
+  `agent:<name>#…`. Claude Code fills in `${USER}` as it connects. Without `?name=`, the
+  session is `🤖 claude`.
 - `?k=` is the key from the coworker's join link, the part after `?k=` in
   `http://<their machine>:8233/?k=…`. Your own machine needs no key.
 - If you leave the setting out, it starts as the first row.

@@ -426,21 +426,12 @@ class HttpBridges internal constructor(
         private val json = Json { ignoreUnknownKeys = true }
 
         /**
-         * The session name for a `?name=` of [raw] from a client that is [tool]: `<name>-<tool>`.
-         * Claude Code's is `<name>-claude`, as `bee-up` and `bee-join` name a person's sessions and
-         * as every session was named before bee#224, so its kept identities still resume. When it
-         * names nobody, the tool's suffix alone. A name that already ends in the suffix, as
-         * `?name=claude` or `?name=sam-claude` does, gets it once, not twice. A peer name can't
-         * hold ':' or '#', so those are dropped.
+         * The session name for a `?name=` of [raw] from a client that is [tool]: the person's name
+         * alone, as `bee-up` and `bee-join` name a person's sessions. The page marks it 🤖 from its
+         * kind, so it needs no tool in its name. When it names nobody, the tool's [AgentTool.fallbackName].
+         * A peer name can't hold ':' or '#', so those are dropped.
          */
-        fun sessionNameFrom(raw: String?, tool: AgentTool): String {
-            val person = personFrom(raw)
-            return when {
-                person.isEmpty() -> tool.suffix
-                person.endsWith(tool.suffix, ignoreCase = true) -> person
-                else -> "$person-${tool.suffix}"
-            }
-        }
+        fun sessionNameFrom(raw: String?, tool: AgentTool): String = personFrom(raw).ifEmpty { tool.fallbackName }
 
         private fun personFrom(raw: String?): String = raw.orEmpty().filterNot { it == ':' || it == '#' }.trim()
 

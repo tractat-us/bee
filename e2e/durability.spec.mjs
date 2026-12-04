@@ -190,7 +190,7 @@ test('closing every browser loses nothing', async ({ browser }) => {
   await open(kimPage, host.url, 'kim');
   await expect(field(kimPage, 'hold')).toHaveValue('outlives every browser', { timeout: 10_000 });
   await expect(records(kimPage, 'hold')).toHaveCount(before + 1, { timeout: 10_000 });
-  await expect(records(kimPage, 'hold').last()).toHaveText(/^human:alex press on press-button/);
+  await expect(records(kimPage, 'hold').last()).toHaveText(/^alex press on press-button/);
   await kim.close();
 });
 

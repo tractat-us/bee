@@ -99,6 +99,13 @@ data class CardView(
  * over a day.
  */
 data class BoardView(val cards: List<CardView>, val peers: List<PeerView>) {
+    /**
+     * The agent names [PeerLook] adds an instance to on this view: those more than one agent
+     * identity it shows has. It shows the strip's peers, which are all of live presence and the
+     * newest departed, each card's opener and each claim's holder; an opener or holder may have left.
+     */
+    val alike: Set<String> = PeerLook.alike(peers.map { it.identity } + cards.flatMap { card -> listOf(card.openedBy) + card.claims.map { it.holder } })
+
     companion object {
         /** How many departed agents the strip keeps showing. */
         const val RECENT_DEPARTURES = 3

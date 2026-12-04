@@ -108,7 +108,13 @@ class KeptIdentities(private val store: KeptSessionStore, private val retired: (
         if (loaded.any { it.waitingSince == null }) save()
     }
 
-    /** The one session the last host kept for [name] and [caller], taken out of waiting; or null. */
+    /**
+     * The one session the last host kept for [name] and [caller], taken out of waiting; or null.
+     *
+     * Known limit: a session's name no longer says its tool, so one person's Claude and Codex on
+     * one key share a name. If only one was kept, the other can pick it up; if both were, neither
+     * is. kuilt personas (bee#302) will tell them apart.
+     */
     fun pickUp(name: String, caller: Caller): KeptSession? = synchronized(lock) {
         val gone = retired()
         waiting.keys.removeAll { it.current in gone }

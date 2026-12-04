@@ -1,18 +1,18 @@
 package us.tractat.bee.mcp
 
 /**
- * The agent tool an MCP client over HTTP is, by the name it gives in `initialize`'s `clientInfo`:
- * the [suffix] of its session's name ([HttpBridges.sessionNameFrom]), so a person's Claude and
- * their Codex show as two sessions, each for what it is (bee#224).
+ * The agent tool an MCP client over HTTP is, by the name it gives in `initialize`'s `clientInfo`.
+ * A session that names nobody goes by its tool's [fallbackName] ([HttpBridges.sessionNameFrom]);
+ * one that names a person goes by the person's name alone, and the page marks it 🤖 as an agent.
  */
-enum class AgentTool(val suffix: String) {
-    /** Claude Code, whose `clientInfo` is `claude-code`: `-claude`, as every session was named before. */
+enum class AgentTool(val fallbackName: String) {
+    /** Claude Code, whose `clientInfo` is `claude-code`. */
     Claude("claude"),
 
     /** Codex, whose `clientInfo` is `codex-mcp-client`. */
     Codex("codex"),
 
-    /** Any other client, or one that gave no name: a neutral suffix that claims no tool. */
+    /** Any other client, or one that gave no name: a neutral name that claims no tool. */
     Other("agent"),
     ;
 

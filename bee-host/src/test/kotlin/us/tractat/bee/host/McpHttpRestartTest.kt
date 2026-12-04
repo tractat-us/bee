@@ -262,7 +262,7 @@ class McpHttpRestartTest {
             val placeholderAgain = drawAndLearnWho(connect(url(host, "?name=${HttpBridges.PLACEHOLDER_NAME}")), host, "you-after")
             val namelessAgain = drawAndLearnWho(connect(url(host, "")), host, "anon-after")
             assertAll(
-                { assertEquals("you-claude", placeholder.name, "rig: the page's placeholder name") },
+                { assertEquals("you", placeholder.name, "rig: the page's placeholder name") },
                 { assertNotEquals(placeholder, placeholderAgain, "name=you is anybody's") },
                 { assertNotEquals(nameless, namelessAgain, "no name is anybody's") },
             )

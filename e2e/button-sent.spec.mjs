@@ -149,7 +149,7 @@ test('each row of a templated list is its own button: pressing one leaves the ot
   await row('Alpha').dblclick();
   await expect(row('Alpha')).toHaveAttribute('aria-disabled', 'true', { timeout: 2_000 });
   await expect(records(page, id)).toHaveCount(1, { timeout: 5_000 });
-  await expect(records(page, id).first()).toHaveText(/^human:alex approve on approve-row/);
+  await expect(records(page, id).first()).toHaveText(/^alex approve on approve-row/);
   await expect(row('Beta')).not.toHaveAttribute('aria-disabled', 'true');
 
   await row('Beta').click();

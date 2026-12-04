@@ -8,6 +8,7 @@ import { A2uiLitElement } from '@a2ui/lit';
 import { DynamicValueSchema, TextApi } from '@a2ui/web_core/v1_0';
 import { html, nothing } from 'lit';
 import { BoundData } from './bound-data.js';
+import { peerElement } from './peer-look.js';
 
 /** The A2UI action an answer becomes (NotionActions.ANSWER). */
 export const ANSWER_ACTION = 'answer';
@@ -55,15 +56,6 @@ export function pollOptions(options) {
     }
   }
   return shown;
-}
-
-/**
- * The name part of a peer identity, as a voter list shows it: `human:sam` is `sam`,
- * `agent:scout#1a2b3c4d` is `scout`. Anything else shows as it is.
- */
-export function peerName(peer) {
-  const match = /^[a-z]+:([^:#]+)(#[0-9a-f]{8})?$/.exec(String(peer));
-  return match ? match[1] : String(peer);
 }
 
 /**
@@ -140,7 +132,7 @@ export class PollElement extends A2uiLitElement {
           @click=${() => this.answer(option.id)}>
         <span class="bar" style="${BAR};width:${share}%"></span>
         <span class="label" style="position:relative;font-weight:${chosen ? 700 : 500}">${option.label}</span>
-        <span class="voters" title=${peers.join(', ')} style=${VOTERS}>${peers.map(peerName).join(', ')}</span>
+        <span class="voters" title=${peers.join(', ')} style=${VOTERS}>${peers.map((peer, i) => html`${i ? ', ' : ''}${peerElement(peer)}`)}</span>
         <span class="count" style=${COUNT}>${peers.length}</span>
       </button>
     </li>`;

@@ -171,7 +171,7 @@ test('a click becomes a record with a basis', async ({ browser }) => {
   for (const peer of [alex, sam]) {
     await expect(records(peer.page)).toHaveCount(onSurface + 1, { timeout: 5_000 });
     await expect(records(peer.page).last()).toHaveText(
-      `human:alex press on press-button, having seen /options 1, records ${onBoard}`,
+      `alex press on press-button, having seen /options 1, records ${onBoard}`,
     );
   }
 
@@ -180,7 +180,7 @@ test('a click becomes a record with a basis', async ({ browser }) => {
   for (const peer of [alex, sam]) {
     await expect(records(peer.page)).toHaveCount(onSurface + 2, { timeout: 5_000 });
     await expect(records(peer.page).last()).toHaveText(
-      `human:sam press on press-button, having seen /options 1, records ${onBoard + 1}`,
+      `sam press on press-button, having seen /options 1, records ${onBoard + 1}`,
     );
   }
 });

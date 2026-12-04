@@ -9,27 +9,24 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** How [HttpBridges] names a session over HTTP: who it is for, then the tool its client is (bee#224). */
+/** How [HttpBridges] names a session over HTTP: for its person alone, whatever its tool; the page marks it 🤖. */
 class SessionNameTest {
     @Test
-    fun aSessionIsNamedForItsPersonThenItsTool() = assertAll(
-        { assertEquals("sam-claude", HttpBridges.sessionNameFrom("sam", AgentTool.of("claude-code")), "Claude Code's name is unchanged") },
-        { assertEquals("sam-codex", HttpBridges.sessionNameFrom("sam", AgentTool.of("codex-mcp-client"))) },
-        { assertEquals("sam-agent", HttpBridges.sessionNameFrom("sam", AgentTool.of("some-editor"))) },
-        { assertEquals("sam-agent", HttpBridges.sessionNameFrom("sam", AgentTool.of(null)), "a client that gave no name") },
-        { assertEquals("codex", HttpBridges.sessionNameFrom(null, AgentTool.Codex), "no name: the tool alone") },
-        { assertEquals("claude", HttpBridges.sessionNameFrom("  ", AgentTool.Claude), "a blank name is none") },
-        { assertEquals("sam-claude", HttpBridges.sessionNameFrom(" s:a#m ", AgentTool.Claude), "':' and '#' dropped") },
+    fun aSessionIsNamedForItsPersonAlone() = assertAll(
+        { assertEquals("sam", HttpBridges.sessionNameFrom("sam", AgentTool.of("claude-code"))) },
+        { assertEquals("sam", HttpBridges.sessionNameFrom("sam", AgentTool.of("codex-mcp-client"))) },
+        { assertEquals("sam", HttpBridges.sessionNameFrom("sam", AgentTool.of(null)), "a client that gave no name") },
+        { assertEquals("sam-claude", HttpBridges.sessionNameFrom("sam-claude", AgentTool.Claude), "a name is taken as given") },
+        { assertEquals("sam", HttpBridges.sessionNameFrom(" s:a#m ", AgentTool.Claude), "':' and '#' dropped") },
     )
 
-    /** `?name=claude` shows as `claude`, not `claude-claude`. */
     @Test
-    fun aNameThatAlreadyEndsInTheToolGetsItOnce() = assertAll(
-        { assertEquals("claude", HttpBridges.sessionNameFrom("claude", AgentTool.Claude)) },
-        { assertEquals("sam-claude", HttpBridges.sessionNameFrom("sam-claude", AgentTool.Claude)) },
-        { assertEquals("Sam-Claude", HttpBridges.sessionNameFrom("Sam-Claude", AgentTool.Claude), "matched whatever the case") },
-        { assertEquals("codex", HttpBridges.sessionNameFrom("codex", AgentTool.Codex)) },
-        { assertEquals("claude-codex", HttpBridges.sessionNameFrom("claude", AgentTool.Codex), "another tool's suffix still gets this one's") },
+    fun aSessionThatNamesNobodyGoesByItsTool() = assertAll(
+        { assertEquals("claude", HttpBridges.sessionNameFrom(null, AgentTool.Claude)) },
+        { assertEquals("codex", HttpBridges.sessionNameFrom(null, AgentTool.Codex)) },
+        { assertEquals("agent", HttpBridges.sessionNameFrom(null, AgentTool.Other)) },
+        { assertEquals("claude", HttpBridges.sessionNameFrom("  ", AgentTool.Claude), "a blank name is none") },
+        { assertEquals("codex", HttpBridges.sessionNameFrom(":#", AgentTool.Codex), "nothing left once ':' and '#' go") },
     )
 
     @Test

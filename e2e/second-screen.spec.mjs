@@ -276,7 +276,7 @@ test('a screen peer never proposes a claim', async ({ browser }) => {
   // The screen acts, as anyone on the board may: its click is a record, and no claim.
   const press = remote.page.locator('a2ui-surface[data-surface-id="records"]').getByRole('button', { name: 'Press' });
   await press.click();
-  await expect(laptop.locator('#records li[data-surface-id="records"]').last()).toHaveText(/^human:room-d press on press-button/, {
+  await expect(laptop.locator('#records li[data-surface-id="records"]').last()).toHaveText(/^room-d press on press-button/, {
     timeout: 5_000,
   });
   await remote.page.waitForTimeout(1_000);
