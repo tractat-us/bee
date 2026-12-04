@@ -29,7 +29,10 @@ class StrictArgumentsTest {
         val declared = tools.associate { it.name to it.inputSchema.properties?.keys.orEmpty() }
 
         assertAll(
-            { assertTrue(tools.size >= 13, "the bridge serves its tools: ${tools.map { it.name }}") },
+            {
+                val served = tools.map { it.name }
+                assertTrue(served.containsAll(listOf(WaitTool.LIST, WaitTool.WAIT, BeeTools.BOARD, BeeTools.OPEN)), "the bridge serves its tools: $served")
+            },
             *refusals.map { (name, result) ->
                 {
                     assertTrue(result.isError == true && UNDECLARED in result.text(), "$name refuses $UNDECLARED by name: ${result.text()}")
