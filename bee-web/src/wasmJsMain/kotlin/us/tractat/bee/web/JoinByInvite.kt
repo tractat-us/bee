@@ -12,6 +12,9 @@ import us.tractat.bee.core.InviteWire
 import us.tractat.bee.core.Redeemed
 import us.tractat.bee.core.Redemption
 
+/** What a person's name may be ([InviteWire.nameOrNull]), said to someone who typed one it can't be. */
+internal val NAME_RULE: String = "A name is 1 to ${InviteWire.MAX_NAME} characters, with no : or #, and no invisible characters."
+
 /**
  * Joining a hosted board by its invite (bee#215): the page was opened as `…/#i=<secret>`, and the
  * secret has already left the address bar for this tab's storage ([INVITE_STORAGE]).
@@ -132,7 +135,7 @@ internal class JoinByInvite(
             InviteEnd.Used -> "As many people as this invite admits have joined by it."
             InviteEnd.DailyLimit -> "The board has let in as many people by invite as it does in a day."
             InviteEnd.Unavailable -> "The board couldn't take you in just now. Try again in a moment."
-            InviteEnd.BadName -> "A name is 1 to ${InviteWire.MAX_NAME} characters, with no : or #, and no invisible characters."
+            InviteEnd.BadName -> NAME_RULE
         }
 
         /** Puts [person] in the page's `?name=`, keeping the rest, so a reload joins as the same person. */

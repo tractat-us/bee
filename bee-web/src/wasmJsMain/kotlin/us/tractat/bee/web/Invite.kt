@@ -3,8 +3,11 @@ package us.tractat.bee.web
 import kotlinx.browser.document
 import org.w3c.dom.Element
 import org.w3c.dom.HTMLElement
+import org.w3c.dom.HTMLInputElement
+import org.w3c.dom.url.URL
 import us.tractat.bee.core.InviteLinks
 import us.tractat.bee.core.InviteRefusal
+import us.tractat.bee.core.InviteWire
 import us.tractat.bee.core.MintedInvite
 
 /** Where the phone pane's link comes from. */
@@ -105,12 +108,19 @@ internal sealed interface PhoneChoice {
  * - **A hosted board's link admits whoever opens it, for a day** (bee#215). The pane mints it each
  *   time it is [shown] ([InviteSource.Minted]): the public URL with a secret in its fragment. The
  *   pane says so under the code, since on a shared screen the audience can scan it too.
+ * - **The phone's name, only when asked for.** A link carries no name, so whoever opens it joins
+ *   as `human:guest`, until they add `?name=`. "Name on the phone" puts one in the link, as the
+ *   page opening it reads it: `?k=…&name=<name>` on a `--lan` host, and `/?name=<name>#i=…` on a
+ *   hosted board, where it fills in the name the invite asks for. Blank, as it starts each time the
+ *   pane is shown, the link is the host's as given: the viewer's own name never goes into a code
+ *   on a shared screen, where anyone in the room could scan it and join as them. A name the board
+ *   wouldn't take ([InviteWire.nameOrNull]) shows no code, and says why.
  * - **Legible across a room.** The code is an SVG, [QR_PIXELS] a side or the panel's width,
  *   dark on white whatever the page's theme, with the standard's four-module quiet zone.
  *
  * DOM hooks: `#invite` (`hidden` while the other choice shows, `tabindex="0"` while it holds only
  * words), its `#invite-qr` (an `<svg>` whose `data-text` is the link it encodes), `#invite-scan`,
- * `#invite-link`, `#invite-copy`, `#invite-copied`, when the host has more links
+ * `#invite-name` (the phone's name), `#invite-link`, `#invite-copy`, `#invite-copied`, when the host has more links
  * `#invite-others`, and in place of all of those `#invite-unreachable`.
  */
 internal class InvitePane(container: Element) {
@@ -128,6 +138,17 @@ internal class InvitePane(container: Element) {
             },
         )
     }
+    private val name: HTMLInputElement = (element("input", "invite-name") as HTMLInputElement).also {
+        it.type = "text"
+        it.maxLength = InviteWire.MAX_NAME
+        it.autocomplete = "off"
+        it.spellcheck = false
+        it.addEventListener("input", { display() })
+    }
+    private val naming: Element = element("label", "invite-naming").also { label ->
+        label.appendChild(element("span", "").also { it.textContent = "Name on the phone" })
+        label.appendChild(name)
+    }
     private val copied: Element = element("p", "invite-copied").also { it.setAttribute("aria-live", "polite") }
     private val others: Element = element("ul", "invite-others").also {
         it.setAttribute("aria-label", "The same link at the host's other addresses")
@@ -135,6 +156,9 @@ internal class InvitePane(container: Element) {
 
     /** What the host answered, once it has. */
     private var choice: PhoneChoice? = null
+
+    /** The host's links, as given, once it has them: what [display] puts the phone's name in. */
+    private var links: InviteLinks? = null
 
     /** The link the pane shows, once it has one. */
     private var shown: String? = null
@@ -170,6 +194,7 @@ internal class InvitePane(container: Element) {
             is PhoneChoice.Scan -> {
                 pane.appendChild(code)
                 pane.appendChild(scan.also { it.textContent = scanText(choice.source) })
+                pane.appendChild(naming)
                 pane.appendChild(row)
                 pane.appendChild(copied)
                 if (choice.source is InviteSource.Fixed) show(choice.source.links)
@@ -186,6 +211,9 @@ internal class InvitePane(container: Element) {
     /** The pane left view. */
     fun hidden() {
         copied.textContent = ""
+        // Each showing starts with no name in the link: one typed for one phone isn't left in the code for the next.
+        name.value = ""
+        display()
     }
 
     /**
@@ -195,6 +223,7 @@ internal class InvitePane(container: Element) {
      */
     private fun mint(source: InviteSource.Minted) {
         val ask = ++asked
+        links = null
         unshow(ASKING)
         source.mint { result ->
             if (ask == asked) {
@@ -206,15 +235,32 @@ internal class InvitePane(container: Element) {
         }
     }
 
-    /** Takes the link off show, code and all, and says [why] in its place. */
+    /** Takes the link off show, code, other addresses and all, and says [why] in its place. */
     private fun unshow(why: String) {
         shown = null
         while (code.firstChild != null) code.removeChild(code.firstChild!!)
+        while (others.firstChild != null) others.removeChild(others.firstChild!!)
+        others.remove()
         line.textContent = why
     }
 
-    /** Shows [links]: the primary one as a code and as text, and the rest in a list. */
+    /** Shows the host's [links], with the phone's name in them if one is typed. */
     private fun show(links: InviteLinks) {
+        this.links = links
+        display()
+    }
+
+    /** Shows the host's links with the phone's name in them, or as given while it's blank, or no code while it's one the board wouldn't take. */
+    private fun display() {
+        val given = links ?: return
+        val typed = name.value
+        if (typed.isBlank()) return display(given)
+        val person = InviteWire.nameOrNull(typed) ?: return unshow(NAME_RULE)
+        display(InviteLinks(given.numeric.map { withName(it, person) }, withName(given.named, person), given.joins))
+    }
+
+    /** Shows [links]: the primary one as a code and as text, and the rest in a list. */
+    private fun display(links: InviteLinks) {
         shown = links.primary
         while (code.firstChild != null) code.removeChild(code.firstChild!!)
         code.appendChild(qrSvg(links.primary))
@@ -256,6 +302,12 @@ internal class InvitePane(container: Element) {
             }
             is InviteSource.Minted -> "Scan to join on a phone or laptop. Anyone with this link can join, for a day."
         }
+
+        /**
+         * [link] with [person] in its query as `name=`, which the page that opens it reads: beside
+         * a `--lan` host's `k=`, and before a hosted board's fragment, which the browser keeps.
+         */
+        private fun withName(link: String, person: String): String = URL(link).also { it.searchParams.set("name", person) }.href
 
         private fun element(tag: String, id: String): Element = document.createElement(tag).also { if (id.isNotEmpty()) it.id = id }
 
