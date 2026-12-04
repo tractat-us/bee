@@ -2,7 +2,7 @@
 // shared screen. `?view=board` opens it, `f` toggles it (never from a field), and a tall Board
 // zooms out to fit a 1280×720 tab with no scroll. Its own host (host.mjs), so the shared board's
 // surfaces don't change what fits; a real bee-mcp bridge (agent.mjs) opens the surfaces. The host
-// runs with --lan, so the owner's page on loopback has an Invite panel, which `i` must not open.
+// runs with --lan, so the owner's page on loopback has Join's join code, which `i` must not open.
 import { test, expect } from '@playwright/test';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -125,15 +125,15 @@ test('f typed into a field types, and leaves the view as it is', async ({ page }
   await expect(page.locator('#bar')).toBeVisible();
 });
 
-test('i shows who is attached over the board, never Invite, and Escape hides them before leaving', async ({ page }) => {
+test('i shows who is attached over the board, never Join, and Escape hides them before leaving', async ({ page }) => {
   await open(page, '/?name=alex&view=board');
   await expect(page.locator('#bar')).toBeHidden();
   await page.keyboard.press('i');
   await expect(page.locator('#bar')).toBeVisible();
   await expect(page.locator('#peers li.bee-peer').first()).toBeVisible();
-  // The revealed bar carries Invite, but `i` leaves it closed: its join link isn't for the audience.
-  await expect(page.locator('#bar #invite-toggle')).toBeVisible();
-  await expect(page.locator('#invite')).toBeHidden();
+  // The revealed bar carries Join, but `i` leaves it closed: its join link isn't for the audience.
+  await expect(page.locator('#bar #join-toggle')).toBeVisible();
+  await expect(page.locator('#join-panel')).toBeHidden();
   await page.keyboard.press('Escape');
   await expect(page.locator('#bar')).toBeHidden();
   expect(await view(page)).toBe('board');
@@ -143,12 +143,12 @@ test('i shows who is attached over the board, never Invite, and Escape hides the
 
 test('Escape with a panel open closes the panel and stays in the view', async ({ page }) => {
   await open(page, '/?name=alex');
-  await page.locator('#bar #invite-toggle').click();
-  await expect(page.locator('#invite')).toBeVisible();
+  await page.locator('#bar #join-toggle').click();
+  await expect(page.locator('#join-panel')).toBeVisible();
   await page.keyboard.press('f');
   expect(await view(page)).toBe('board');
   await page.keyboard.press('Escape');
-  await expect(page.locator('#invite')).toBeHidden();
+  await expect(page.locator('#join-panel')).toBeHidden();
   expect(await view(page)).toBe('board');
   await page.keyboard.press('Escape');
   expect(await view(page)).toBeNull();

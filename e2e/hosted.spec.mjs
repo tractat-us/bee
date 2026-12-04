@@ -62,9 +62,10 @@ const INVITE_LINK = () => new RegExp(`^${origin.replace(/[.]/g, '\\.')}/#i=[A-Za
 /** The key the host keeps for its join link, which a hosted board never admits. */
 const joinKey = () => readFileSync(join(host.dataDir, 'keys'), 'utf8').match(/^join (\S+)$/m)[1];
 
-/** The `k` and `name` a Bring your Claude line carries. */
+/** The `k` and `name` the line on Join's "A Claude" choice carries. */
 async function lineOf(page) {
-  await page.locator('#bar #bring-claude-toggle').click();
+  await page.locator('#bar #join-toggle').click();
+  await page.locator('#join-claude').click();
   const text = await page.locator('#bring-claude-command').textContent();
   const url = new URL(text.match(/'([^']+)'/)[1]);
   return { text, url, key: url.searchParams.get('k'), name: url.searchParams.get('name') };
@@ -117,7 +118,7 @@ test('the owner admits a teammate by code, and the teammate brings their Claude 
   await boarded(owner);
 
   // The owner's invite is a minted link, which works from anywhere (bee#215).
-  await owner.locator('#bar #invite-toggle').click();
+  await owner.locator('#bar #join-toggle').click();
   await expect(owner.locator('#invite-link')).toHaveText(INVITE_LINK());
   await expect(owner.locator('#invite')).toContainText('Scan to join on a phone or laptop.');
   await expect(owner.locator('#invite')).not.toContainText('on this network');
@@ -137,8 +138,8 @@ test('the owner admits a teammate by code, and the teammate brings their Claude 
   await expect(alex.locator('#bring-claude')).toContainText("This line holds your key: don't share it.");
   await expect(alex.locator('#bring-claude-unnamed')).toHaveCount(0);
 
-  // Any admitted person can admit anyone: Alex gets Invite too.
-  await alex.locator('#bar #invite-toggle').click();
+  // Any admitted person can admit anyone: Alex's Join has a phone choice too.
+  await alex.locator('#join-phone').click();
   await expect(alex.locator('#invite-link')).toHaveText(INVITE_LINK());
 });
 
@@ -157,9 +158,9 @@ test('a teammate opened with no name gets the placeholder in their line', async 
   await expect(guest.locator('#bring-claude-unnamed')).toContainText('put your own name there');
 });
 
-/** Opens [owner]'s Invite and reads the link it minted, with the secret in its fragment. */
+/** Opens [owner]'s Join, on its phone choice, and reads the link it minted, with the secret in its fragment. */
 async function invited(owner) {
-  await owner.locator('#bar #invite-toggle').click();
+  await owner.locator('#bar #join-toggle').click();
   const link = owner.locator('#invite-link');
   await expect(link).toHaveText(INVITE_LINK());
   const text = await link.textContent();
@@ -177,13 +178,13 @@ test('an invite link admits whoever opens it, under the name they give, and is r
   await boarded(owner);
   const { link, secret } = await invited(owner);
 
-  // Closing and reopening Invite, or reloading, asks the host again and gets the same link back.
-  await owner.locator('#bar #invite-toggle').click();
-  await owner.locator('#bar #invite-toggle').click();
+  // Closing and reopening Join, or reloading, asks the host again and gets the same link back.
+  await owner.locator('#bar #join-toggle').click();
+  await owner.locator('#bar #join-toggle').click();
   await expect(owner.locator('#invite-link')).toHaveText(link);
   await owner.reload();
   await boarded(owner);
-  await owner.locator('#bar #invite-toggle').click();
+  await owner.locator('#bar #join-toggle').click();
   await expect(owner.locator('#invite-link')).toHaveText(link);
 
   // A fresh browser, with ?name= to fill the prompt in.

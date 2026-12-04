@@ -47,11 +47,16 @@ test('an empty board shows how to start, and the first surface replaces the hint
   await expect(hint(page)).toBeVisible();
   await expect(hint(page)).toContainText('Nothing on the board yet.');
   await expect(hint(page).locator('code')).toHaveText('/mcp__bee__whiteboard <topic>');
-  // The hint offers the bar's "Bring your Claude" panel too.
+  // The hint opens the bar's Join on its "A Claude" choice.
   await hint(page).locator('.bring-claude-open').click();
+  await expect(page.locator('#join-panel')).toBeVisible();
+  await expect(page.locator('#bar #join-toggle')).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('#join-claude')).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('#bring-claude')).toBeVisible();
+  await expect(page.locator('#invite')).toBeHidden();
   await expect(page.locator('#bring-claude-folder-command')).toContainText('/mcp?name=alex');
-  await page.locator('#bring-claude-close').click();
+  await page.locator('#join-close').click();
+  await expect(page.locator('#join-panel')).toBeHidden();
 
   await openSurface(FIRST, 'Hello, board.');
   await expect(card(page, FIRST)).toBeVisible({ timeout: 10_000 });
