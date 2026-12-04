@@ -1,7 +1,8 @@
 // The board-only view on a shared screen (tractat-us/bee#168): one Tabs surface of Boards in a
 // 1920×1080 tab, as a presenter shared it. A short tab grows to fill the screen (never past 2×),
-// a switch to a taller or shorter tab fits again, the surface's header is chrome that `i` brings
-// back, and a tab's label reads at least as large as the cards under it. Its own host
+// a switch to a taller or shorter tab fits again, a card dropped on it doesn't move it, the
+// surface's header stays hidden when `i` shows the bar, and a tab's label reads at least as large
+// as the cards under it. Its own host
 // (host.mjs), so the shared board's surfaces don't change what fits; a real bee-mcp bridge
 // (agent.mjs) opens the surface.
 import { test, expect } from '@playwright/test';
@@ -63,6 +64,8 @@ const scrolls = (page) => page.evaluate(() => {
   return root.scrollHeight > window.innerHeight || root.scrollWidth > window.innerWidth;
 });
 const zoom = (page) => page.evaluate(() => Number(getComputedStyle(document.getElementById('board')).zoom));
+/** Where the short tab's first card sits on screen. */
+const firstCard = (page) => card(page).locator('bee-board li.card[data-card="todo-1"]').boundingBox();
 
 async function open(page, path) {
   await page.goto(`${host.url}${path}`);
@@ -109,18 +112,24 @@ test('switching to a taller tab shrinks the board to fit, and back to the shorte
   expect(await scrolls(page)).toBe(false);
 });
 
-test("the surface's header is hidden in the view, and i shows it with the bar", async ({ page }) => {
+test("the surface's header is hidden in the view, i shows the bar without moving the board, and f brings the header back", async ({ page }) => {
   await open(page, '/?name=alex');
   const head = card(page).locator('.bee-card-head');
   await expect(head).toBeVisible();
   await page.keyboard.press('f');
   await expect(head).toBeHidden();
+  const before = { zoom: await settled(page), first: await firstCard(page) };
   await page.keyboard.press('i');
   await expect(page.locator('#bar')).toBeVisible();
+  await expect(head).toBeHidden();
+  // Two frames, for anything the bar would set off to land.
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  expect({ zoom: await zoom(page), first: await firstCard(page) }).toEqual(before);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#bar')).toBeHidden();
+  await page.keyboard.press('f');
   await expect(head).toBeVisible();
   await expect(head.locator('.bee-card-title')).toHaveText('The talk');
-  await page.keyboard.press('Escape');
-  await expect(head).toBeHidden();
 });
 
 test("a tab's label is at least as large as a Board card's label, in either view", async ({ page }) => {
@@ -134,4 +143,32 @@ test("a tab's label is at least as large as a Board card's label, in either view
   await page.keyboard.press('f');
   const boardOnly = await sizes();
   expect(boardOnly.tab).toBeGreaterThanOrEqual(boardOnly.card);
+});
+
+/**
+ * Drags card [id] into column [column]: a person's drop, not an agent's write. dragTo, since
+ * WebKit drops nothing for page.mouse's down, move and up.
+ */
+async function drop(page, id, column) {
+  await card(page).locator(`bee-board li.card[data-card="${id}"]`).dragTo(card(page).locator(`bee-board [data-column="${column}"]`));
+  await expect(card(page).locator(`bee-board [data-column="${column}"] li.card[data-card="${id}"]`)).toBeAttached();
+}
+
+// Last: it moves a card on the short tab the tests above measure.
+test('a card dropped into the tallest column leaves the zoom alone, and a tab switch refits it', async ({ page }) => {
+  await open(page, '/?name=alex&view=board');
+  const fitted = await settled(page);
+  expect(fitted).toBeGreaterThan(1);
+  await drop(page, 'todo-1', 'done');
+  // Two frames, for the ResizeObserver to see the taller column.
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  expect(await settled(page)).toBe(fitted);
+  expect(await scrolls(page)).toBe(false);
+  await tab(page, 'Tall').click();
+  await expect.poll(() => zoom(page)).toBeLessThan(1);
+  await tab(page, 'Short').click();
+  await expect.poll(() => zoom(page)).toBeGreaterThan(1);
+  // The done column is a card taller now, so the refit lands lower than before the drop.
+  expect(await settled(page)).toBeLessThan(fitted);
+  expect(await scrolls(page)).toBe(false);
 });

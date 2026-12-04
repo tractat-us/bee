@@ -1,6 +1,7 @@
 package us.tractat.bee.web
 
 import us.tractat.bee.web.BoardOnlyView.KeyAction
+import us.tractat.bee.web.BoardOnlyView.Occasion
 import us.tractat.kuilt.test.assertAll
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -51,9 +52,9 @@ class BoardOnlyViewTest {
     private fun next(scale: Double, height: Int, width: Int = 1280) =
         BoardOnlyView.nextScale(scale, height.toDouble(), width.toDouble(), viewHeight = 720, viewWidth = 1280)
 
-    /** [BoardOnlyView.fitScale] in a 1920×1080 tab, for content as wide as the tab. */
-    private fun fit(scale: Double, height: Double, width: Double = 1920.0) =
-        BoardOnlyView.fitScale(scale, height, width, viewHeight = 1080, viewWidth = 1920)
+    /** [BoardOnlyView.fitScale] in a 1920×1080 tab, for content measured at full size, as wide as the tab. */
+    private fun fit(height: Double, width: Double = 1920.0) =
+        BoardOnlyView.fitScale(height, width, viewHeight = 1080, viewWidth = 1920)
 
     @Test
     fun aBoardThatFitsKeepsItsSizeWhileShrinking() {
@@ -82,12 +83,25 @@ class BoardOnlyViewTest {
     }
 
     @Test
-    fun aShortBoardGrowsInProportionUpToTheCeiling() {
+    fun aShortBoardGrowsToTheTargetShareOfTheTabUpToTheCeiling() {
         assertAll(
-            // A tab that ends 690px down a 1080px tab: 1080 / 690, less the 1% margin.
-            { assertEquals(1080.0 / 690 * 0.99, fit(1.0, height = 690.0), absoluteTolerance = 1e-9) },
-            { assertEquals(BoardOnlyView.CEILING, fit(1.0, height = 300.0)) },
-            { assertEquals(BoardOnlyView.CEILING, fit(BoardOnlyView.CEILING, height = 600.0)) },
+            // A tab that ends 690px down a 1080px tab grows until it fills 92% of it.
+            { assertEquals(1080.0 / 690 * BoardOnlyView.TARGET, fit(height = 690.0), absoluteTolerance = 1e-9) },
+            { assertEquals(BoardOnlyView.CEILING, fit(height = 300.0)) },
+        )
+    }
+
+    @Test
+    fun aBoardThatFitsAtFullSizeIsNeverMadeSmaller() {
+        // 1050px fits a 1080px tab; 92% of the tab would be a shade under full size.
+        assertEquals(1.0, fit(height = 1050.0))
+    }
+
+    @Test
+    fun aTallBoardShrinksToTheTargetShareButNeverPastTheFloor() {
+        assertAll(
+            { assertEquals(1080.0 / 1500 * BoardOnlyView.TARGET, fit(height = 1500.0), absoluteTolerance = 1e-9) },
+            { assertEquals(BoardOnlyView.FLOOR, fit(height = 4000.0)) },
         )
     }
 
@@ -95,8 +109,48 @@ class BoardOnlyViewTest {
     fun aBoardWiderThanTheTabShrinksToItsWidth() {
         // As tall as half the tab, so height alone would grow it; 2400px wide binds it: 1920 / 2400 × 0.99.
         assertAll(
-            { assertEquals(0.792, fit(1.0, height = 540.0, width = 2400.0), absoluteTolerance = 1e-9) },
+            { assertEquals(0.792, fit(height = 540.0, width = 2400.0), absoluteTolerance = 1e-9) },
             { assertEquals(0.792, next(1.0, height = 360, width = 1600), absoluteTolerance = 1e-9) },
+        )
+    }
+
+    private fun decide(occasion: Occasion, current: Double, fitted: Double, overflows: Boolean = false) =
+        BoardOnlyView.decide(occasion, current, fitted, overflows)
+
+    @Test
+    fun aRefitGrowsOrShrinksToTheFit() {
+        assertAll(
+            { assertEquals(1.6, decide(Occasion.Refit, current = 1.0, fitted = 1.6)) },
+            { assertEquals(0.7, decide(Occasion.Refit, current = 1.6, fitted = 0.7)) },
+        )
+    }
+
+    @Test
+    fun aRefitWithinThreePercentHoldsTheZoom() {
+        assertAll(
+            { assertEquals(1.6, decide(Occasion.Refit, current = 1.6, fitted = 1.62)) },
+            { assertEquals(1.6, decide(Occasion.Refit, current = 1.6, fitted = 1.57)) },
+            { assertEquals(1.7, decide(Occasion.Refit, current = 1.6, fitted = 1.7)) },
+        )
+    }
+
+    @Test
+    fun aContentChangeNeverGrowsTheBoard() {
+        assertAll(
+            // A card dropped, or a Sketch reporting a shorter height: the board would fit larger.
+            { assertEquals(1.2, decide(Occasion.Content, current = 1.2, fitted = 1.8)) },
+            { assertEquals(1.2, decide(Occasion.Content, current = 1.2, fitted = 1.0)) },
+        )
+    }
+
+    @Test
+    fun aBoardThatOverflowsShrinksOnAnyOccasionHoweverLittle() {
+        assertAll(
+            { assertEquals(1.1, decide(Occasion.Content, current = 1.6, fitted = 1.1, overflows = true)) },
+            { assertEquals(1.59, decide(Occasion.Content, current = 1.6, fitted = 1.59, overflows = true)) },
+            { assertEquals(1.59, decide(Occasion.Refit, current = 1.6, fitted = 1.59, overflows = true)) },
+            // At the floor a board still overflowing stays there: overflow never grows it.
+            { assertEquals(BoardOnlyView.FLOOR, decide(Occasion.Content, current = BoardOnlyView.FLOOR, fitted = 0.7, overflows = true)) },
         )
     }
 
@@ -104,18 +158,5 @@ class BoardOnlyViewTest {
     fun aGrownBoardThatReflowsWiderThanTheTabStepsBack() {
         // At 1.5 a Board's columns reflow until one overflows the tab by a quarter: it steps back to fit the width.
         assertEquals(1.5 * 1920 / 2400 * 0.99, BoardOnlyView.nextScale(1.5, 800.0, 2400.0, 1080, 1920), absoluteTolerance = 1e-9)
-    }
-
-    @Test
-    fun theFitIsTheSameFromAnyCurrentScale() {
-        val fromFull = fit(1.0, height = 690.0)
-        assertAll(
-            // The same content measured at another zoom, proportionally sized, fits to the same zoom.
-            { assertEquals(fromFull, fit(0.8, height = 690.0 * 0.8, width = 1920.0), absoluteTolerance = 1e-9) },
-            { assertEquals(fromFull, fit(1.2, height = 690.0 * 1.2, width = 1920.0), absoluteTolerance = 1e-9) },
-            // Fitting the fitted board again changes nothing: no oscillation.
-            { assertEquals(fromFull, fit(fromFull, height = 690.0 * fromFull), absoluteTolerance = 1e-9) },
-            { val tall = fit(1.0, height = 1500.0); assertEquals(tall, next(tall, height = 0).let { tall }) },
-        )
     }
 }

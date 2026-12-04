@@ -344,11 +344,12 @@
     /* The board-only view (BoardOnlyView.kt, bee#168): `?view=board` or the `f` key. The board is
        the whole tab: no bar, history, Details or surface headers, and no width cap. One surface
        fills the width; several share it in equal columns, each at least 32rem, newest first. `i`
-       shows the bar (who is attached) over the board, without moving it, and the headers. */
+       shows the bar (who is attached) over the board, without moving it; the headers stay hidden,
+       since showing them would make the board taller and rescale it. */
     :root[data-view="board"] #bar,
     :root[data-view="board"] #history,
     :root[data-view="board"] #details,
-    :root[data-view="board"]:not([data-reveal]) .bee-card-head { display: none; }
+    :root[data-view="board"] .bee-card-head { display: none; }
     /* The body is as tall as what it holds, so fitting can measure a board shorter than the tab. */
     :root[data-view="board"] body { min-height: 0; }
     :root[data-view="board"] #board {
@@ -359,8 +360,8 @@
       gap: 12px;
       max-width: none;
       padding: 8px;
-      /* Sized by its content, not stretched to the tab: a board that gets shorter shrinks its box,
-         so the ResizeObserver fires and fitting zooms it back up. */
+      /* Sized by its content, not stretched to the tab, so fitting can measure a short board and
+         the ResizeObserver sees a board that outgrows the tab. */
       flex: none;
     }
     :root[data-view="board"] #board > :not(.bee-card) { grid-column: 1 / -1; }

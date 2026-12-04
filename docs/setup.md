@@ -360,8 +360,8 @@ The code is the join link, so show it only to the people you mean to invite.
 
 To show only the board, press `f`, or open the page with `?view=board`. The board then fills the
 tab, without the surfaces' titles, and grows or shrinks to fit without scrolling. Press `i` to show
-who is attached and the titles. It leaves the Invite code closed, so a shared screen never shows
-the join link. Press `f` or `Escape` to go back.
+who is attached. It leaves the Invite code closed, so a shared screen never shows the join link.
+Press `f` or `Escape` to go back, titles and all.
 
 ### Cutting a device off
 

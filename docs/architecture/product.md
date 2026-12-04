@@ -70,8 +70,10 @@ get onto it. A rule here binds every subsystem that puts something in front of a
   ([#168](https://github.com/tractat-us/bee/issues/168)). `?view=board` or the `f` key opens it,
   and `f` or `Escape` leaves it. The board fills the tab without the surfaces' headers, surfaces
   share its width, and the board zooms to fit the tab with no scroll: a short one grows, up to
-  twice its size, and a tall one shrinks, down to half. `i` shows the attached people and the
-  headers, never the Invite code. It has no control on the page
+  twice its size, and a tall one shrinks, down to half. It grows only when the view opens, the
+  window resizes or a tab is switched, and shrinks between those only when the board outgrows the
+  tab, so it holds still under a presenter. `i` shows the attached people over the board without
+  moving it, never the headers or the Invite code. It has no control on the page
   ([`BoardOnlyView.kt`](../../bee-web/src/wasmJsMain/kotlin/us/tractat/bee/web/BoardOnlyView.kt)).
 
 Iain's product rulings in the spec stand beside invariant 1 and aren't restated here: bee is a

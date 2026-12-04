@@ -7,6 +7,7 @@ import org.w3c.dom.HTMLElement
 import org.w3c.dom.events.Event
 import org.w3c.dom.events.KeyboardEvent
 import org.w3c.dom.url.URLSearchParams
+import kotlin.math.abs
 
 /**
  * The board-only view (bee#168): the board as the whole tab, for a projector or a shared screen.
@@ -18,14 +19,17 @@ import org.w3c.dom.url.URLSearchParams
  * - **No chrome.** `:root[data-view="board"]` (index.html) hides the bar, the history strip,
  *   "Details" and each surface's header (its title and who opened it), and lays the board over the
  *   tab's whole width: one surface fills it, several share it in equal columns.
- * - **Fits the tab.** [fit] zooms the board to the largest size at which it needs no scroll either
- *   way: up to [CEILING], so a short board fills a shared screen, and down to [FLOOR], below which
- *   text is too small to read and the page scrolls instead. It fits again whenever the tab or the
- *   board changes size, a switch to a shorter or taller tab of a Tabs included.
- * - **Chrome on request.** `i` toggles `data-reveal`, which shows the bar (the attached people)
- *   over the board, and the surfaces' headers. It never opens the Invite panel: on a hosted board
- *   that shows a live join link and its QR code, which a shared screen would hand to the audience.
- *   The revealed bar keeps its own Invite control for anyone who means to show it.
+ * - **Fits the tab, and holds still.** [fit] zooms the board so it needs no scroll either way: up
+ *   to [CEILING], so a short board fills a shared screen, and down to [FLOOR], below which text is
+ *   too small to read and the page scrolls instead. It refits both ways only on [Occasion.Refit]:
+ *   entering the view, a window resize, or a switch to another tab of a Tabs. Between those, a
+ *   board that changes size ([Occasion.Content]) only shrinks, and only when it overflows the tab,
+ *   so a card dropped on a Board or a Sketch reporting its height doesn't move it ([decide]).
+ * - **The bar on request.** `i` toggles `data-reveal`, which shows the bar (the attached people)
+ *   over the board without moving it; the surfaces' headers stay hidden. It never opens the Invite
+ *   panel: on a hosted board that shows a live join link and its QR code, which a shared screen
+ *   would hand to the audience. The revealed bar keeps its own Invite control for anyone who means
+ *   to show it.
  * - **Escape closes before it leaves.** While the bar is revealed, or the Invite or "Bring your
  *   Claude" panel is open, `Escape` hides those (each panel closes itself) and the view stays.
  *
@@ -40,8 +44,9 @@ internal class BoardOnlyView private constructor(private val board: HTMLElement)
     private fun start(opened: Boolean) {
         show(opened, rewriteUrl = false)
         document.addEventListener("keydown", { event -> onKey(event as KeyboardEvent) })
-        window.addEventListener("resize", { fit() })
-        observeSize(board) { fit() }
+        window.addEventListener("resize", { fit(Occasion.Refit) })
+        onTabSwitch { fit(Occasion.Refit) }
+        observeSize(board) { fit(Occasion.Content) }
     }
 
     private fun onKey(event: KeyboardEvent) {
@@ -60,7 +65,7 @@ internal class BoardOnlyView private constructor(private val board: HTMLElement)
         if (!boardOnly) reveal(false)
         if (boardOnly) root.setAttribute(VIEW_ATTRIBUTE, BOARD) else root.removeAttribute(VIEW_ATTRIBUTE)
         if (rewriteUrl) window.history.replaceState(null, "", urlWithView(boardOnly))
-        fit()
+        fit(Occasion.Refit)
     }
 
     private fun reveal(shown: Boolean) {
@@ -73,15 +78,29 @@ internal class BoardOnlyView private constructor(private val board: HTMLElement)
     }
 
     /**
-     * Zooms the board to the largest size at which the page needs no scroll either way. It measures
-     * the board at full size, so every fit starts from the same place and can't oscillate, takes
-     * [fitScale] from that, then shrinks a step at a time while the zoomed board, reflowed to the
-     * narrower width, still overflows.
+     * Zooms the board to fit the tab, as [decide] rules for [occasion]. A [Occasion.Content] change
+     * that leaves the board inside the tab returns before touching the zoom, so a board that is
+     * still settling (a Sketch's frame reporting its height) is left where it is. Otherwise it
+     * removes the zoom, measures the board at full size, takes [fitScale] from that and [decide]s,
+     * then shrinks a step at a time while the zoomed board, reflowed to the narrower width, still
+     * overflows.
+     *
+     * What is guaranteed: between two [Occasion.Refit]s the zoom only goes down, and only while
+     * the board overflows, so it can't swing back and forth; and a refit within [HOLD] of the
+     * zoom it has leaves it alone. A board that grows past the tab, by a card or by a Sketch's
+     * frame reflowing at the new zoom, still shrinks once.
      */
-    private fun fit() {
+    private fun fit(occasion: Occasion) {
+        if (!on) {
+            board.style.removeProperty("zoom")
+            return
+        }
+        val current = board.style.getPropertyValue("zoom").toDoubleOrNull() ?: 1.0
+        val overflows = !fits(contentHeight(), pageWidth(), window.innerHeight, window.innerWidth)
+        if (occasion == Occasion.Content && !overflows) return
         board.style.removeProperty("zoom")
-        if (!on) return
-        var scale = fitScale(1.0, contentHeight(), pageWidth(), window.innerHeight, window.innerWidth)
+        val fitted = fitScale(contentHeight(), pageWidth(), window.innerHeight, window.innerWidth)
+        var scale = decide(occasion, current, fitted, overflows)
         repeat(FIT_STEPS) {
             board.style.setProperty("zoom", scale.toString())
             val next = nextScale(scale, contentHeight(), pageWidth(), window.innerHeight, window.innerWidth)
@@ -99,6 +118,15 @@ internal class BoardOnlyView private constructor(private val board: HTMLElement)
     }
 
     internal enum class KeyAction { Toggle, Leave, Reveal, Hide, None }
+
+    /** Why [fit] runs. */
+    internal enum class Occasion {
+        /** Entering the view, a window resize, or a tab switch: the board may grow or shrink. */
+        Refit,
+
+        /** The board changed size by itself, a card dropped or a Sketch grown: it may only shrink. */
+        Content,
+    }
 
     companion object {
         /** The URL parameter, `?view=board`. */
@@ -138,21 +166,37 @@ internal class BoardOnlyView private constructor(private val board: HTMLElement)
         }
 
         /**
-         * The zoom that fits, from content [contentHeight] tall and [contentWidth] wide at [scale]
-         * in a tab [viewHeight] by [viewWidth]. Content that fits grows in proportion to the
-         * tab's height, a shade under it, up to [CEILING]; content that overflows shrinks as
-         * [nextScale] does. Since it works from the content's size at full zoom (its size at
-         * [scale], divided by [scale]), any scale gives the same answer for the same content.
+         * The zoom that fits content [contentHeight] tall and [contentWidth] wide, measured at full
+         * size, in a tab [viewHeight] by [viewWidth]. The board's height comes to [TARGET] of the
+         * tab's, so there is room for about one more card in a Board's tallest column: up to
+         * [CEILING] for a short board, down to [FLOOR] for a tall one. A board that fits at full
+         * size is never made smaller than that.
          *
          * A board spans the tab's width at any zoom and reflows to it, so width only binds when
          * something in it is wider than the tab ([contentWidth] over [viewWidth]): then it shrinks,
          * here or in [fit]'s steps after a growth that reflowed too wide.
          */
-        internal fun fitScale(scale: Double, contentHeight: Double, contentWidth: Double, viewHeight: Int, viewWidth: Int): Double {
-            if (!fits(contentHeight, contentWidth, viewHeight, viewWidth)) return nextScale(scale, contentHeight, contentWidth, viewHeight, viewWidth)
-            if (contentHeight <= 0.0) return scale
-            val grown = scale * viewHeight / contentHeight * SHRINK_MARGIN
-            return minOf(CEILING, maxOf(scale, grown))
+        internal fun fitScale(contentHeight: Double, contentWidth: Double, viewHeight: Int, viewWidth: Int): Double {
+            val byHeight = viewHeight / contentHeight * TARGET
+            if (fits(contentHeight, contentWidth, viewHeight, viewWidth)) return minOf(CEILING, maxOf(1.0, byHeight))
+            val byWidth = if (contentWidth > viewWidth) viewWidth / contentWidth * SHRINK_MARGIN else Double.MAX_VALUE
+            return maxOf(FLOOR, minOf(byHeight, byWidth))
+        }
+
+        /**
+         * The zoom to take, from the [current] one and the [fitted] one ([fitScale]), on an
+         * [occasion], given whether the board [overflows] the tab at [current]:
+         * - a board that overflows shrinks to [fitted] on any occasion, however small the step,
+         *   or the page would scroll;
+         * - on [Occasion.Refit] it moves to [fitted] either way, unless that is within [HOLD] of
+         *   [current];
+         * - on [Occasion.Content] a board inside the tab keeps [current]: it never grows.
+         */
+        internal fun decide(occasion: Occasion, current: Double, fitted: Double, overflows: Boolean): Double = when {
+            overflows -> minOf(current, fitted)
+            occasion == Occasion.Content -> current
+            abs(fitted - current) < current * HOLD -> current
+            else -> fitted
         }
 
         /**
@@ -171,6 +215,15 @@ internal class BoardOnlyView private constructor(private val board: HTMLElement)
 
         /** A little under the exact ratio, so rounding never leaves a one-pixel scroll. */
         private const val SHRINK_MARGIN = 0.99
+
+        /**
+         * The share of the tab's height a fitted board fills. The rest holds about one more Board
+         * card at the zoom a short board grows to: a card's pitch at zoom 1.7 is 87px of 1080.
+         */
+        const val TARGET = 0.92
+
+        /** A refit that would change the zoom by less than this share of it leaves the zoom alone. */
+        const val HOLD = 0.03
 
         /** The least a step shrinks by, so fitting always gets somewhere. */
         private const val MIN_STEP = 0.01
@@ -197,6 +250,27 @@ private external fun contentHeight(): Double
 /** The page's whole width, scrolled or not: more than the tab only when something overflows it. */
 @JsFun("() => document.documentElement.scrollWidth")
 private external fun pageWidth(): Double
+
+/**
+ * Calls [onSwitch] once a Tabs shows another tab, after it has drawn it. The stock `a2ui-tabs`
+ * draws its buttons in its own light DOM and keeps the shown tab in `activeIndex`. A click on a
+ * button is read before the button's own handler runs, then compared at the next frame, once the
+ * element has drawn the tab the handler chose. (A promise taken in the click itself settles
+ * before the handler runs: a real click checks microtasks after each listener.)
+ */
+@JsFun(
+    """(onSwitch) => document.addEventListener('click', (event) => {
+      const path = event.composedPath();
+      if (!path.some((node) => node.classList?.contains('a2ui-tab-button'))) return;
+      const tabs = path.find((node) => node.localName === 'a2ui-tabs');
+      if (!tabs) return;
+      const before = tabs.activeIndex;
+      requestAnimationFrame(() => Promise.resolve(tabs.updateComplete).then(() => {
+        if (tabs.activeIndex !== before) onSwitch();
+      }));
+    }, true)""",
+)
+private external fun onTabSwitch(onSwitch: () -> Unit)
 
 /** Calls [onChange] whenever [element]'s size changes. */
 @JsFun("(element, onChange) => new ResizeObserver(() => onChange()).observe(element)")
