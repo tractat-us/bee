@@ -116,10 +116,10 @@ object WhiteboardGuide {
             components = """[{"id":"root","component":"Poll","question":{"@path":"/question"},"options":{"@path":"/options"},"answers":{"@path":"/answers"}}]""",
             data = """{"answers":{}}""",
             append = """{"/question":["Which first?"],"/options":["SSO","Passkeys"]}""",
-            note = "Question revisions and options go in append, never data, so a vote's basis names the options " +
+            note = "New question revisions and options go in append, so a vote's basis names the options " +
                 "its voter saw; the last question shows. Add an option with bee_surface_update append " +
                 "{\"/options\": [\"Passwords\"]}. Each person's answer lands at /answers/<peer>, so one person " +
-                "counts once, and records \"answer\" with context {option}.",
+                "counts once, and records \"answer\" with context {option}. A session never writes another peer's answer.",
         ),
         Example(
             name = "Board: cards in columns",
