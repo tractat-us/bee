@@ -90,10 +90,10 @@ internal sealed interface PhoneChoice {
  * - **Legible across a room.** The code is an SVG, [QR_PIXELS] a side or the panel's width,
  *   dark on white whatever the page's theme, with the standard's four-module quiet zone.
  *
- * DOM hooks: `#invite` (`hidden` while the other choice shows), its `#invite-qr` (an `<svg>` whose
- * `data-text` is the link it encodes), `#invite-scan`, `#invite-link`, `#invite-copy`,
- * `#invite-copied`, when the host has more links `#invite-others`, and in place of all of those
- * `#invite-unreachable`.
+ * DOM hooks: `#invite` (`hidden` while the other choice shows, `tabindex="0"` while it holds only
+ * words), its `#invite-qr` (an `<svg>` whose `data-text` is the link it encodes), `#invite-scan`,
+ * `#invite-link`, `#invite-copy`, `#invite-copied`, when the host has more links
+ * `#invite-others`, and in place of all of those `#invite-unreachable`.
  */
 internal class InvitePane(container: Element) {
     val pane: HTMLElement = (element("div", PANE_ID) as HTMLElement).also { container.appendChild(it) }
