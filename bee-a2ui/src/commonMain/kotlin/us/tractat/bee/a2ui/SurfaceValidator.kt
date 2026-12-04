@@ -30,7 +30,8 @@ object SurfaceValidator {
      * Columns and draggable cards ([NotionActions]): binds `columns` and `cards`. A card is
      * `{label, column, href?, detail?, busy?}`: its label links to `href`, an `http:` or `https:`
      * URL, `detail` is one muted line under it, and `busy`, true or false, shows a working marker
-     * ([cardErrors]).
+     * ([cardErrors]). The Board's own `wrapDetail?`, true or false, shows every detail in full,
+     * wrapped, instead of cut to one line (bee#350).
      */
     const val BOARD = "Board"
 
@@ -216,9 +217,16 @@ object SurfaceValidator {
             SKETCH -> if (component["html"] == null) listOf("Component \"$id\" is a Sketch with no html.") else emptyList()
             else -> BINDINGS[type].orEmpty()
                 .filterNot { isBinding(component[it]) }
-                .map { "Component \"$id\" is a $type whose $it isn't a data binding ({\"@path\": \"/…\"})." }
+                .map { "Component \"$id\" is a $type whose $it isn't a data binding ({\"@path\": \"/…\"})." } +
+                listOfNotNull(if (type == BOARD) wrapDetailError(id, component) else null)
         }
     }
+
+    /** A Board's `wrapDetail` that is neither true, false nor a data binding, named; null when it's fine or absent. */
+    private fun wrapDetailError(id: String, component: JsonObject): String? =
+        component["wrapDetail"]?.takeUnless { isBoolean(it) || isBinding(it) }?.let {
+            "Component \"$id\" is a Board whose wrapDetail $it isn't true or false."
+        }
 
     /**
      * The pointer, in its one written form, of every binding among [components] whose data a basis
