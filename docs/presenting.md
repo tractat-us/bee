@@ -73,15 +73,17 @@ else. It doesn't redraw your cards, and it skips the moves you made in rehearsal
 laptop that runs the board:
 
 ```sh
-claude --model claude-haiku-5-5 "/mcp__bee__whiteboard <surfaceId>" --append-system-prompt "When I drop a card in Now, put up a short surface with that card's notes. When I drop it in Done, close that surface." --mcp-config ~/.bee/mcp.json --allowedTools 'mcp__bee__*'
+claude --model claude-haiku-5-5 "/mcp__bee__whiteboard <surfaceId> When I drop a card in Now, put up a short surface with that card's notes. When I drop it in Done, close that surface." --mcp-config ~/.bee/mcp.json --allowedTools 'mcp__bee__*'
 ```
 
 - **`<surfaceId>`** is your board's id. The session that drew it can tell you. If your board has
   more than one surface, such as the talk and a Questions surface, put one id here and name them
   all with the cues, as "Follow talk and questions." or "Follow the whole board." The session
   follows them all at once, and hears a move on any of them as soon as you make it.
-- **The cues** go in `--append-system-prompt`, in your own words. The prompt may pass only its
-  first word, so the cues wouldn't reach the session there.
+- **The cues** go in the session's first message, in your own words: after the id, in the
+  prompt that starts it, as here, or as the first thing you type once it's running. Don't rely on
+  a flag such as `--append-system-prompt` for them: it can be lost when the session is launched in
+  the background, and a follower without its cues finds no cue in any move.
 - **A light model is enough.** The work is mechanical, and a light model's shorter turns bring
   each action sooner after you move a card.
 - **The prompt goes before `--mcp-config`**, which takes every word after it as a config file.
@@ -95,8 +97,8 @@ column does record a drop, but its `from` equals its `column`: that's a reorder,
 quiet stretch doesn't stop it. It stops when you tell it you're done, on the board or in its
 terminal, or when no person is left on the board.
 
-With [the Claude Code plugin](plugin.md), the prompt is `/bee:draw <surfaceId>`, and the line
-needs no `--mcp-config`.
+With [the Claude Code plugin](plugin.md), the prompt is `/bee:draw <surfaceId>` followed by the
+cues, and the line needs no `--mcp-config`.
 
 ## What's safe on a shared screen
 
