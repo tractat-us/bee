@@ -155,11 +155,12 @@ test('Escape with a panel open closes the panel and stays in the view', async ({
 });
 
 // Last: it closes the tall Board the tests above need.
-test('a board that gets shorter zooms back up to full size', async ({ page }) => {
+test('a board that gets shorter zooms back up, past full size, to fill the tab', async ({ page }) => {
   await open(page, '/?name=alex&view=board');
   await expect.poll(() => zoom(page)).toBeLessThan(1);
   await agent.call('bee_surface_close', { surfaceId: BOARD });
   await expect(card(page, BOARD)).toHaveCount(0);
-  await expect.poll(() => zoom(page)).toBe(1);
+  await expect.poll(() => zoom(page)).toBeGreaterThan(1);
+  expect(await zoom(page)).toBeLessThanOrEqual(2);
   expect(await scrolls(page)).toBe(false);
 });
