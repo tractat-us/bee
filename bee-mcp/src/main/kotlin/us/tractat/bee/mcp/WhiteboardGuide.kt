@@ -138,6 +138,7 @@ object WhiteboardGuide {
                 "/cards/items/<id> and a new /cards/order. A card's " +
                 "optional href (http: or https: only) makes its label a link, and its optional detail is one " +
                 "short line under the label: keep the label short and put the rest there. An empty href or detail clears it. " +
+                "Give the Board \"wrapDetail\":true to show every detail in full, as answers on a shared screen. " +
                 "Set a card's busy to true while you work on it, and back to false when you're done: it shows a quiet working marker.",
         ),
         Example(

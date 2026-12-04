@@ -1,6 +1,7 @@
 package us.tractat.bee.a2ui
 
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -172,6 +173,33 @@ class SurfaceValidatorTest {
         )
     }
 
+    /** A Board may show each card's detail in full: wrapDetail true or false, or bound to data (bee#350). */
+    @Test
+    fun aBoardWhoseWrapDetailIsTrueFalseOrBoundIsValid() {
+        val wraps = listOf(JsonPrimitive(true), JsonPrimitive(false), buildJsonObject { put("@path", "/wrap") })
+        assertAll(
+            *wraps.map { wrap ->
+                { assertEquals(emptyList(), SurfaceValidator.errors(boardWith(wrap, "c1" to card {})), "wrapDetail $wrap") }
+            }.toTypedArray(),
+        )
+    }
+
+    /** wrapDetail is true or false: a string, a number or null is named, as a card's busy is. */
+    @Test
+    fun aBoardWhoseWrapDetailIsNoBooleanIsNamed() {
+        val wraps = listOf(JsonPrimitive("true"), JsonPrimitive(3), JsonNull)
+        assertAll(
+            *wraps.map { wrap ->
+                {
+                    assertEquals(
+                        listOf("Component \"root\" is a Board whose wrapDetail $wrap isn't true or false."),
+                        SurfaceValidator.errors(boardWith(wrap, "c1" to card {})),
+                    )
+                }
+            }.toTypedArray(),
+        )
+    }
+
     /**
      * A Poll's options and question must be appended (bee#81). Data there is named, whether a
      * whole array or a scalar; an appended path or an empty one is fine. Rendering doesn't check
@@ -307,10 +335,14 @@ class SurfaceValidatorTest {
     )
 
     /** A Board as the root, its cards bound at `/cards` and held there, every card in column `todo`. */
-    private fun boardWith(vararg cards: Pair<String, JsonObject>): SurfaceView {
+    private fun boardWith(vararg cards: Pair<String, JsonObject>): SurfaceView = boardWith(null, *cards)
+
+    /** As [boardWith], the Board's `wrapDetail` set to [wrapDetail] unless it's null. */
+    private fun boardWith(wrapDetail: JsonElement?, vararg cards: Pair<String, JsonObject>): SurfaceView {
         val board = component("root", SurfaceValidator.BOARD) {
             putJsonObject("columns") { put("@path", "/columns") }
             putJsonObject("cards") { put("@path", "/cards") }
+            wrapDetail?.let { put("wrapDetail", it) }
         }
         val data = buildJsonObject {
             putJsonObject("cards") {
