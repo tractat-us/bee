@@ -365,6 +365,10 @@ To skip the code on a phone, press **Join** on your own board and scan the QR co
 people you mean to invite. A host on this computer alone (`bee-up --local`, or `bee-host` without
 `--lan`) has no code to show: **Join** says so, and says how to restart it.
 
+If the phone can't open the link, the network may be keeping it from reaching your computer.
+**Join** says so in one quiet line under the code, and
+[When it doesn't work](try-bee.md#when-it-doesnt-work) says why, and what to do.
+
 To show only the board, on a projector or a shared screen, press `f`.
 [Presenting with bee](presenting.md#show-only-the-board) says what that view does, and what is
 safe to show the room.
