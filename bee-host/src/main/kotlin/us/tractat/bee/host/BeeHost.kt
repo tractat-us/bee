@@ -182,10 +182,16 @@ class BeeHost private constructor(
                 retired = { board.get()?.value?.departures().orEmpty().map { it.identity }.toSet() },
                 clock = clock,
             )
-            // Every key stopped admitting, so only a session kept with no key, on this machine, can
-            // come back: the rest are retired at the first check, not held for the whole window. A
-            // new link alone changes nothing here, since no session on the join link's key is kept.
-            if (config.keyReset == KeyReset.ForgetDevices) kept.endWaits { it.caller != Caller.Loopback }
+            // Every saved key stopped admitting, so only a session kept with no key, on this machine,
+            // or on a key held in memory (a hosted board's owner key, this boot's) can come back: the
+            // rest are retired at the first check, not held for the whole window. A kept session
+            // records its key's hash, never the key, so an owner key rotated since it was kept is
+            // another caller, and its session ends too. A new link alone changes nothing here, since
+            // no session on the join link's key is kept.
+            if (config.keyReset == KeyReset.ForgetDevices) {
+                val stillAdmitted = config.reach.heldKeys().map { Caller.of(it.value) }.toSet() + Caller.Loopback
+                kept.endWaits { it.caller !in stillAdmitted }
+            }
             val bridges = HttpBridges(scope, clock, SecureRandom().asKotlinRandom(), kept, Admitted::of, bridgeKey.value, config.mcpIdleAfter, maxSessions = config.mcpMaxSessions)
             val roster = CompletableDeferred<LivePresence>()
             val admitters = when (config.reach) {
