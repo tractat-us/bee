@@ -68,9 +68,10 @@ get onto it. A rule here binds every subsystem that puts something in front of a
   knows for debugging ([`PageShell.kt`](../../bee-web/src/wasmJsMain/kotlin/us/tractat/bee/web/PageShell.kt)).
 - **A board-only view drops the chrome** for a projector or a shared screen
   ([#168](https://github.com/tractat-us/bee/issues/168)). `?view=board` or the `f` key opens it,
-  and `f` or `Escape` leaves it. The board fills the tab, surfaces share its width, and a board
-  taller than the tab shrinks to fit, down to half size. `i` shows the attached people, never the
-  Invite code. It has no control on the page
+  and `f` or `Escape` leaves it. The board fills the tab without the surfaces' headers, surfaces
+  share its width, and the board zooms to fit the tab with no scroll: a short one grows, up to
+  twice its size, and a tall one shrinks, down to half. `i` shows the attached people and the
+  headers, never the Invite code. It has no control on the page
   ([`BoardOnlyView.kt`](../../bee-web/src/wasmJsMain/kotlin/us/tractat/bee/web/BoardOnlyView.kt)).
 
 Iain's product rulings in the spec stand beside invariant 1 and aren't restated here: bee is a
