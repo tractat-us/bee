@@ -49,7 +49,7 @@ test.beforeAll(async () => {
     title: 'Say something',
     components: [
       { id: 'root', component: 'Column', children: ['say'] },
-      { id: 'say', component: 'TextField', label: 'Say', value: { path: '/say' } },
+      { id: 'say', component: 'TextField', label: 'Say', value: { '@path': '/say' } },
     ],
     data: { say: '' },
   });
@@ -115,7 +115,7 @@ test('f toggles the view and keeps it in the URL; Escape leaves it', async ({ pa
 
 test('f typed into a field types, and leaves the view as it is', async ({ page }) => {
   await open(page, '/?name=alex');
-  const field = card(page, NOTE).locator('input, textarea').first();
+  const field = card(page, NOTE).locator('a2ui-basic-textfield input');
   await field.click();
   await page.keyboard.type('fff');
   await expect(field).toHaveValue('fff');
