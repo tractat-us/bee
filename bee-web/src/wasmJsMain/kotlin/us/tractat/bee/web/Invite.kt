@@ -3,126 +3,196 @@ package us.tractat.bee.web
 import kotlinx.browser.document
 import org.w3c.dom.Element
 import org.w3c.dom.HTMLElement
-import org.w3c.dom.events.KeyboardEvent
 import us.tractat.bee.core.InviteLinks
 import us.tractat.bee.core.MintedInvite
 
-/** Where the Invite panel's link comes from. */
+/** Where the phone pane's link comes from. */
 internal sealed interface InviteSource {
-    /** A `--lan` host's join link: the same every time the panel opens. */
+    /** A `--lan` host's join link: the same every time the pane opens. */
     class Fixed(val links: InviteLinks) : InviteSource
 
     /**
      * A hosted board's (bee#215): [mint] asks the host for the tab's invite, which the host gives
      * back while it still works or replaces with a new one, and calls back with it or with why
-     * not. The panel asks each time it opens, so it never shows a link that stopped working.
+     * not. The pane asks each time it is shown, so it never shows a link that stopped working.
      */
     class Minted(val mint: (done: (Result<MintedInvite>) -> Unit) -> Unit) : InviteSource
 }
 
 /**
- * "Invite": on a page that may invite (never a room screen), a control in the page's bar that
- * opens a panel with a join link as a QR code to scan from a phone or a laptop, the link as text
- * with Copy, and the host's other links.
+ * What Join's "A phone or laptop" choice shows, from how the host answered `GET` [InviteLinks.PATH]
+ * ([of]): a join link to [Scan], or, where no phone could join through this page, why not and what
+ * to do, in one or two plain sentences ([Unreachable]).
+ */
+internal sealed interface PhoneChoice {
+    /** A join link to show as a QR code: a `--lan` host's own machine, or any admitted page on a hosted board. */
+    class Scan(val source: InviteSource) : PhoneChoice
+
+    /** No link this page can show: [why] says why and what to do, each command in it between backticks. */
+    data class Unreachable(val why: String) : PhoneChoice {
+        /** [why] as it reads on the page, without the backticks. */
+        val plain: String get() = why.replace("`", "")
+    }
+
+    companion object {
+        /**
+         * A host on loopback alone, which answers 404: `bee-up --local`, or `bee-host` without
+         * `--lan`. The page can't tell which started it, so it names both.
+         */
+        val LOOPBACK = Unreachable(
+            "This board answers only on this computer. To join from a phone on the same Wi-Fi, " +
+                "restart it with `bee-up` (without `--local`), or `bee-host --lan`.",
+        )
+
+        /** A `--lan` host asked by a page other than its owner's own (another device, or a keyed tab), which answers 403. */
+        val ELSEWHERE = Unreachable("Only the board's own computer can show a code to scan. Open Join there to bring in a phone.")
+
+        /** No host answered, or not with links. */
+        val UNANSWERED = Unreachable("Couldn't ask the board for a join link. Reload the page to try again.")
+
+        /**
+         * The choice for the host's answer, its [status] (0 when no host answered) and [text].
+         * Links to join on the room's network are shown as given; a hosted board's link is minted
+         * each time the pane is shown, through [minted].
+         */
+        fun of(status: Int, text: String?, minted: () -> InviteSource.Minted): PhoneChoice {
+            val links = text?.takeIf { status == HTTP_OK }?.let { decodeOrNull(InviteLinks.serializer(), it) }
+            return when {
+                links != null -> Scan(
+                    when (links.joins) {
+                        InviteLinks.Joins.OnThisNetwork -> InviteSource.Fixed(links)
+                        InviteLinks.Joins.Anywhere -> minted()
+                    },
+                )
+                status == HTTP_NOT_FOUND -> LOOPBACK
+                status == HTTP_FORBIDDEN -> ELSEWHERE
+                else -> UNANSWERED
+            }
+        }
+
+        private const val HTTP_FORBIDDEN = 403
+        private const val HTTP_NOT_FOUND = 404
+    }
+}
+
+/**
+ * Join's "A phone or laptop" pane, `#invite`, in [container]: a join link as a QR code to scan
+ * from a phone or a laptop, the link as text with Copy, and the host's other links; or, where no
+ * phone can join through this page, why not ([PhoneChoice.Unreachable]).
  *
  * - **Only from the host, which says who may invite.** The links come from `GET`
  *   [InviteLinks.PATH], which a `--lan` host answers on its own machine alone, and a
  *   `--public-url` host to any page it admitted, since any admitted person can admit anyone
- *   (bee#145). Without them there is no control.
- * - **A hosted board's link admits whoever opens it, for a day** (bee#215). The panel mints it
- *   when it first opens ([InviteSource.Minted]): the public URL with a secret in its fragment.
+ *   (bee#145).
+ * - **A hosted board's link admits whoever opens it, for a day** (bee#215). The pane mints it each
+ *   time it is [shown] ([InviteSource.Minted]): the public URL with a secret in its fragment. The
+ *   pane says so under the code, since on a shared screen the audience can scan it too.
  * - **Legible across a room.** The code is an SVG, [QR_PIXELS] a side or the panel's width,
  *   dark on white whatever the page's theme, with the standard's four-module quiet zone.
- * - **Like Bring your Claude.** The panel sits in the page's flow under the bar and pushes the
- *   board down; its ×, the control again, or Escape closes it. Copy works as there.
  *
- * DOM hooks: `#invite-toggle` (`aria-expanded`), `#invite` (`hidden`), its `#invite-qr` (an
- * `<svg>` whose `data-text` is the link it encodes), `#invite-link`, `#invite-copy`,
- * `#invite-copied`, `#invite-close` and, when the host has more links, `#invite-others`.
+ * DOM hooks: `#invite` (`hidden` while the other choice shows, `tabindex="0"` while it holds only
+ * words), its `#invite-qr` (an `<svg>` whose `data-text` is the link it encodes), `#invite-scan`,
+ * `#invite-link`, `#invite-copy`, `#invite-copied`, when the host has more links
+ * `#invite-others`, and in place of all of those `#invite-unreachable`.
  */
-internal class Invite(shell: PageShell, private val source: InviteSource) {
-    private val toggle: HTMLElement = (element("button", "invite-toggle") as HTMLElement).also {
-        it.textContent = "Invite"
-        it.setAttribute("type", "button")
-        it.setAttribute("aria-controls", PANEL_ID)
-        it.setAttribute("aria-expanded", "false")
-        shell.bar.insertBefore(it, shell.status)
-    }
-    private val panel: HTMLElement = (element("section", PANEL_ID) as HTMLElement).also {
-        it.setAttribute("aria-label", "Invite")
-        it.hidden = true
-        requireNotNull(shell.problem.parentElement) { "#problem isn't on the page." }.insertBefore(it, shell.problem.nextSibling)
-    }
+internal class InvitePane(container: Element) {
+    val pane: HTMLElement = (element("div", PANE_ID) as HTMLElement).also { container.appendChild(it) }
     private val code: Element = element("div", "invite-code")
+    private val scan: Element = element("p", "invite-scan")
     private val line: Element = element("code", "invite-link")
+    private val row: Element = element("div", "invite-line").also { row ->
+        row.appendChild(line)
+        row.appendChild(
+            element("button", "invite-copy").also {
+                it.textContent = "Copy"
+                it.setAttribute("type", "button")
+                it.addEventListener("click", { copy() })
+            },
+        )
+    }
     private val copied: Element = element("p", "invite-copied").also { it.setAttribute("aria-live", "polite") }
     private val others: Element = element("ul", "invite-others").also {
         it.setAttribute("aria-label", "The same link at the host's other addresses")
     }
 
-    /** The link the panel shows, once it has one. */
+    /** What the host answered, once it has. */
+    private var choice: PhoneChoice? = null
+
+    /** The link the pane shows, once it has one. */
     private var shown: String? = null
 
+    /** How many mints the pane has asked for: only the answer to the latest is shown. */
+    private var asked = 0
 
     init {
-        panel.appendChild(heading())
-        panel.appendChild(code)
-        panel.appendChild(element("p", "invite-scan").also { it.textContent = scanText(source) })
-        panel.appendChild(
-            element("div", "invite-line").also { row ->
-                row.appendChild(line)
-                row.appendChild(
-                    element("button", "invite-copy").also {
-                        it.textContent = "Copy"
-                        it.setAttribute("type", "button")
-                        it.addEventListener("click", { copy() })
-                    },
-                )
-            },
-        )
-        panel.appendChild(copied)
-        if (source is InviteSource.Fixed) show(source.links)
-        toggle.addEventListener("click", { open(panel.hidden) })
-        document.addEventListener("keydown", { event ->
-            if ((event as KeyboardEvent).key == "Escape" && !panel.hidden) open(false)
-        })
+        pane.appendChild(element("p", "invite-asking").also { it.textContent = ASKING })
+        focusable(true)
     }
 
-    private fun heading(): Element = element("header", "invite-head").also { head ->
-        head.appendChild(element("strong", "").also { it.textContent = "Invite" })
-        head.appendChild(
-            element("button", "invite-close").also {
-                it.textContent = "×"
-                it.setAttribute("type", "button")
-                it.setAttribute("aria-label", "Close")
-                it.addEventListener("click", { open(false) })
-            },
-        )
+    /** A tab panel with nothing in it to focus takes focus itself, so a keyboard reaches its text (ARIA tabs pattern). */
+    private fun focusable(itself: Boolean) {
+        if (itself) pane.setAttribute("tabindex", "0") else pane.removeAttribute("tabindex")
     }
 
-    private fun open(open: Boolean) {
-        panel.hidden = !open
-        toggle.setAttribute("aria-expanded", open.toString())
-        if (!open) copied.textContent = ""
-        // A hosted board's link is asked for at each opening: the host gives the tab's back while it works.
-        if (open && source is InviteSource.Minted) mint(source)
-    }
-
-    private fun mint(source: InviteSource.Minted) {
-        if (shown == null) line.textContent = "Making a link…"
-        source.mint { result ->
-            result.fold(
-                onSuccess = { invite ->
-                    if (invite.link != shown) show(InviteLinks(numeric = emptyList(), named = invite.link, joins = InviteLinks.Joins.Anywhere))
-                },
-                onFailure = { failure ->
-                    // A link that may have stopped working is never left on show.
-                    shown = null
-                    while (code.firstChild != null) code.removeChild(code.firstChild!!)
-                    line.textContent = failure.message ?: "Couldn't make a link. Close this and try again."
+    /** Fills the pane with what the host answered. */
+    fun answer(choice: PhoneChoice) {
+        this.choice = choice
+        while (pane.firstChild != null) pane.removeChild(pane.firstChild!!)
+        // A code comes with Copy, to focus; an explanation has nothing to.
+        focusable(choice is PhoneChoice.Unreachable)
+        when (choice) {
+            is PhoneChoice.Unreachable -> pane.appendChild(
+                element("p", "invite-unreachable").also { why ->
+                    // Between backticks, a command: set in code, so it never breaks across lines.
+                    choice.why.split("`").forEachIndexed { index, part ->
+                        why.appendChild(if (index % 2 == 1) element("code", "").also { it.textContent = part } else document.createTextNode(part))
+                    }
                 },
             )
+            is PhoneChoice.Scan -> {
+                pane.appendChild(code)
+                pane.appendChild(scan.also { it.textContent = scanText(choice.source) })
+                pane.appendChild(row)
+                pane.appendChild(copied)
+                if (choice.source is InviteSource.Fixed) show(choice.source.links)
+            }
         }
+    }
+
+    /** The pane came into view: a hosted board's link is asked for each time, and the host gives the tab's back while it works. */
+    fun shown() {
+        val source = (choice as? PhoneChoice.Scan)?.source
+        if (source is InviteSource.Minted) mint(source)
+    }
+
+    /** The pane left view. */
+    fun hidden() {
+        copied.textContent = ""
+    }
+
+    /**
+     * Asks for the tab's link, showing none until the host answers: the last one shown may have
+     * stopped working since. Asks can overlap (the pane closed and reopened before an answer came),
+     * and their answers can arrive in either order, so only the latest ask's is shown.
+     */
+    private fun mint(source: InviteSource.Minted) {
+        val ask = ++asked
+        unshow(ASKING)
+        source.mint { result ->
+            if (ask == asked) {
+                result.fold(
+                    onSuccess = { invite -> show(InviteLinks(numeric = emptyList(), named = invite.link, joins = InviteLinks.Joins.Anywhere)) },
+                    onFailure = { failure -> unshow(failure.message ?: "Couldn't make a link. Close this and try again.") },
+                )
+            }
+        }
+    }
+
+    /** Takes the link off show, code and all, and says [why] in its place. */
+    private fun unshow(why: String) {
+        shown = null
+        while (code.firstChild != null) code.removeChild(code.firstChild!!)
+        line.textContent = why
     }
 
     /** Shows [links]: the primary one as a code and as text, and the rest in a list. */
@@ -134,7 +204,7 @@ internal class Invite(shell: PageShell, private val source: InviteSource) {
         while (others.firstChild != null) others.removeChild(others.firstChild!!)
         val rest = (links.numeric + links.named).distinct() - links.primary
         rest.forEach { other -> others.appendChild(element("li", "").also { it.textContent = other }) }
-        if (rest.isEmpty()) others.remove() else panel.appendChild(others)
+        if (rest.isEmpty()) others.remove() else pane.appendChild(others)
     }
 
     private fun copy() {
@@ -148,7 +218,10 @@ internal class Invite(shell: PageShell, private val source: InviteSource) {
     }
 
     companion object {
-        private const val PANEL_ID = "invite"
+        private const val PANE_ID = "invite"
+
+        /** What the pane says while it waits for the host. */
+        private const val ASKING = "Asking the board for a join link…"
         private const val SVG_NS = "http://www.w3.org/2000/svg"
 
         /** The code's side on screen, in CSS pixels, when the panel is that wide. */
@@ -156,7 +229,6 @@ internal class Invite(shell: PageShell, private val source: InviteSource) {
 
         /** The standard's light margin around the symbol, in modules. */
         private const val QUIET_ZONE = 4
-
 
         /** Where a device that scans the code can join from, and for a hosted board's minted link, for how long (bee#145, bee#215). */
         private fun scanText(source: InviteSource): String = when (source) {

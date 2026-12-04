@@ -7,7 +7,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 
 /**
- * The lines "Bring your Claude" offers: a teammate's, with this tab's key, for every folder; the
+ * The lines Join's "A Claude" offers: a teammate's, with this tab's key, for every folder; the
  * owner's, the kit's bridge first and a URL for one folder only; each with a line for Codex; every
  * URL shell-safe.
  */

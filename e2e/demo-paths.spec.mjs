@@ -5,7 +5,7 @@
 // scratch BEE_HOME, not a raw bee-host. The owner's Claude is the stdio bridge the mcp.json that
 // bee-up writes names; the teammate is a genuine peer off loopback, reaching the host at this
 // machine's own network address with the key from the join link bee-up copied, and their Claude
-// joins over HTTP MCP with the line their page's "Bring your Claude" offers (#122).
+// joins over HTTP MCP with the line their page's Join offers under "A Claude" (#122).
 //
 // bee-up copies the join link with `pbcopy`. A stand-in on PATH keeps it off the developer's
 // clipboard and hands it to the test: the teammate opens the link the owner would send.
@@ -200,8 +200,9 @@ test('the demo, beat by beat', async ({ browser }) => {
     rig.teammatePage = await openPage(browser, `${rig.link}&name=alex`);
     await expect(surface(rig.teammatePage, MAIN)).toContainText('What comes before human review?', { timeout: 15_000 });
 
-    // "Bring your Claude": the line the teammate pastes, with this tab's key and name in its URL.
-    await rig.teammatePage.locator('#bar #bring-claude-toggle').click();
+    // Join's "A Claude": the line the teammate pastes, with this tab's key and name in its URL.
+    await rig.teammatePage.locator('#bar #join-toggle').click();
+    await rig.teammatePage.locator('#join-claude').click();
     const line = await rig.teammatePage.locator('#bring-claude-command').textContent();
     const mcpUrl = line.match(/--transport http bee '([^']+)'/)?.[1];
     expect(mcpUrl, `no MCP URL in the line: ${line}`).toBe(`${new URL(rig.link).origin}/mcp?k=${rig.key}&name=alex`);

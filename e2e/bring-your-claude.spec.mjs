@@ -1,4 +1,4 @@
-// "Bring your Claude": the bar's control opens a panel with the line that points a viewer's own
+// Join's "A Claude" choice: the bar's Join control, switched to it, shows the line that points a viewer's own
 // Claude session at this board. A keyed viewer gets this tab's key and their name, for every
 // folder; the owner, on loopback, gets the kit's bridge line and a URL for one folder only. Each
 // also gets a line for a Codex session.
@@ -13,7 +13,12 @@ const LAN_NAME = 'bee-lan.test';
 const port = process.env.BEE_E2E_PORT;
 test.use({ launchOptions: { args: [`--host-resolver-rules=MAP ${LAN_NAME} 127.0.0.1`] } });
 
-const toggle = (page) => page.locator('#bar #bring-claude-toggle');
+const toggle = (page) => page.locator('#bar #join-toggle');
+/** Opens Join and switches to "A Claude". */
+async function openClaude(page) {
+  await toggle(page).click();
+  await page.locator('#join-claude').click();
+}
 const panel = (page) => page.locator('#bring-claude');
 const command = (page) => page.locator('#bring-claude-command');
 
@@ -40,7 +45,7 @@ test('the owner on loopback gets the kit line first and a one-folder URL, each c
   await openBoard(page, '/?name=alex');
   await expect(panel(page)).toBeHidden();
 
-  await toggle(page).click();
+  await openClaude(page);
   const folder = folderLine(`http://127.0.0.1:${port}`, 'name=alex');
   await expect(panel(page)).toBeVisible();
   await expect(command(page)).toHaveText(KIT_LINE);
@@ -69,7 +74,7 @@ test('a keyed LAN viewer gets its key in the line, and only there', async ({ pag
   // The key left the address bar as the page loaded; the line still has it.
   expect(page.url()).not.toContain('e2e-lan-key');
 
-  await toggle(page).click();
+  await openClaude(page);
   const expected = line(`http://${LAN_NAME}:${port}`, 'k=e2e-lan-key&name=sam');
   await expect(command(page)).toHaveText(expected);
   await expect(folderCommand(page)).toHaveCount(0);
@@ -90,20 +95,21 @@ test('a keyed LAN viewer gets its key in the line, and only there', async ({ pag
 
 test('an unnamed viewer gets the placeholder and is told so, and the panel closes', async ({ page }) => {
   await openBoard(page, '/');
-  await toggle(page).click();
+  await openClaude(page);
   await expect(folderCommand(page)).toHaveText(folderLine(`http://127.0.0.1:${port}`, 'name=you'));
   await expect(page.locator('#bring-claude-unnamed')).toContainText('put your own name there');
 
   await page.keyboard.press('Escape');
   await expect(panel(page)).toBeHidden();
   await expect(toggle(page)).toHaveAttribute('aria-expanded', 'false');
-  await toggle(page).click();
-  await page.locator('#bring-claude-close').click();
+  await openClaude(page);
+  await page.locator('#join-close').click();
   await expect(panel(page)).toBeHidden();
 });
 
 test('a room screen offers no line', async ({ page }) => {
   await openBoard(page, '/?screen=e2e-room');
   await expect(toggle(page)).toHaveCount(0);
+  await expect(page.locator('#join-panel')).toHaveCount(0);
   await expect(panel(page)).toHaveCount(0);
 });

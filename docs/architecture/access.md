@@ -129,8 +129,8 @@ link alone, and keeps invites and the host's key. The owner key isn't in the fil
 touches it, and a Claude kept on it comes back as itself after a forget, as a keyless one on the
 host's own machine does (invariant 6). A live socket isn't closed by anything else.
 
-**A Claude on HTTP holds the URL its person copied, and the key in it.** The page's "Bring your
-Claude" line carries the tab's own key ([`BringYourClaude.kt`](../../bee-web/src/wasmJsMain/kotlin/us/tractat/bee/web/BringYourClaude.kt)),
+**A Claude on HTTP holds the URL its person copied, and the key in it.** Join's "A Claude"
+line carries the tab's own key ([`BringYourClaude.kt`](../../bee-web/src/wasmJsMain/kotlin/us/tractat/bee/web/BringYourClaude.kt)),
 so a Claude's key is its person's. The host runs a bridge per session, which dials the board on
 loopback with the host's own `bridgeKey`. It keeps each resumable session's identities in
 `http-sessions.json` under the SHA-256 of its `?k=` (invariant 6).
@@ -199,7 +199,7 @@ secret of the device's at all: its own key, which signs every pass, and a `Revoc
 | The host's in-memory `bridgeKey`, and `heldKeys` | Retire. The host's key is `DeviceKeyStore.platform("identity", dataDir)`: it signs every pass and is `KtorRoomHost`'s own | One key per device (Decided 5 of the kuilt identity spec) |
 | `--forget-devices` | Moves `identity/` aside, so every pass is `UntrustedIssuer`, then `revocations/`, as well as what it does today. The owner key's kept Claude sessions still come back as themselves (invariant 6) | Losing the host key is the safe direction (kuilt-identity); with every old pass void, the list guards nothing ([#308](https://github.com/tractat-us/bee/issues/308)) |
 | Revoking one device ([#164](https://github.com/tractat-us/bee/issues/164)) | `HostAdmission.revocations.revoke`, over `RevocationList.open` on `dataDir/revocations/` | One list, read by the gate and the claims room alike |
-| The key in the "Bring your Claude" line | A **Claude token**: a 256-bit bearer the page mints for its Claude, by proving its own key. The host keeps its hash and the `DidKey` that minted it | Claude Code holds only a URL, and a page's key can't leave the page. Stays bee's until #149's OAuth |
+| The key in Join's "A Claude" line | A **Claude token**: a 256-bit bearer the page mints for its Claude, by proving its own key. The host keeps its hash and the `DidKey` that minted it | Claude Code holds only a URL, and a page's key can't leave the page. Stays bee's until #149's OAuth |
 | Kept HTTP sessions, keyed by the hash of `?k=` | `KeptIdentities` stays bee's, keyed by the Claude token's hash. The host holds a `DeviceKey` per token, and each bridge dials with that key, holding no pass: each claims link of its is a newcomer, and revoking its key evicts it | kuilt keeps a device's key and passes, never an app's identities. A key per token makes each Claude its own device in the claims room, so #164 can evict it |
 | Who is who | Stays bee's. `Member.key` gives the host a proven key per claims link | Attested authors are tractat-us/kuilt#3149 |
 

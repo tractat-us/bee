@@ -36,22 +36,22 @@ is always the owner, by key. Below,
     Here the key is a query, which Claude Code sends with each call; the host logs no request
     URLs. The line, key included, ends up in `~/.claude.json`.
 
-3. **Invite someone:** press **Invite** on the board and send them the link it shows, or let
+3. **Invite someone:** press **Join** on the board and send them the link it shows, or let
    them scan its code. The link looks like `https://bee.tractat.us/#i=<secret>`. Whoever opens
    it is asked for a name, presses **Join**, and is on the board, with a key of their own. Nobody
    has to be on the board to let them in. Your phone joins the same way.
 
     - **Anyone with the link can join, for a day.** It works for up to 25 devices. Send it only
       to people you'd let on the board.
-    - **Invite always shows a link that still works.** A tab keeps its link while it has uses
-      and more than an hour left, and each time Invite opens, it checks with the host. Once the
-      link is used up, near its end, or forgotten by the host, Invite shows a new one. Close and
-      reopen Invite to check again.
+    - **Join always shows a link that still works.** A tab keeps its link while it has uses
+      and more than an hour left, and each time Join shows it, it checks with the host. Once the
+      link is used up, near its end, or forgotten by the host, Join shows a new one. Close and
+      reopen Join to check again.
     - Each key may have 10 links live at once, and the board 100. The board lets in at most 100
-      devices a day by invite, counted since the host last started. Past a limit, Invite or the
+      devices a day by invite, counted since the host last started. Past a limit, Join or the
       joiner's page says so.
     - **Every restart forgets every invite**, with every device key
-      ([below](#every-restart-starts-clean)). The next time Invite opens, it shows a new link.
+      ([below](#every-restart-starts-clean)). The next time Join opens, it shows a new link.
       Only the owner gets back on by opening a new tab, with the owner link; everyone else gets
       on again by a new invite or a code.
     - The secret rides in the fragment, like your owner key, so it never reaches Fly's proxy or
@@ -62,7 +62,7 @@ is always the owner, by key. Below,
       board, that request is refused at once. An invite that lapsed or was used up offers that
       code too.
 
-4. **Their Claude:** once admitted, they open the board's **Bring your Claude** panel. It shows
+4. **Their Claude:** once admitted, they press **Join** on the board, then **A Claude**. It shows
    the same `claude mcp add` line with their own key in it.
 
 5. **The owner key** is the Fly secret `BEE_OWNER_KEY`, and the host refuses to start without it.
@@ -87,7 +87,7 @@ Hosted bee is a test host for now, so it starts clean each time it starts (Iain,
   `claude mcp` line holds the owner key gets straight back on too, as the same participant: its
   surfaces and claims are still its own.
 - **Everyone else is off.** Their invites, keys and Claude lines stop working. They get back on
-  by a new invite or a code, then copy a new line from **Bring your Claude**.
+  by a new invite or a code, then copy a new line from **Join**'s **A Claude**.
 - **Every other Claude comes back as a new peer.** The one it was departs within a minute of the
   boot, so the board asks what to do with any claim it held, as it does for anyone who leaves.
   So does the owner's, if the owner key changed since the last start.

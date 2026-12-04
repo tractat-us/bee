@@ -237,7 +237,7 @@ private class PairingPanel(screen: String?, private val admitted: (String) -> Un
     fun request() {
         again.setAttribute("hidden", "")
         prompt.textContent = "Asking the host for a code…"
-        postText(PairingWire.PATH + query, "", REQUEST_TIMEOUT_MS) { status, text ->
+        postText(PairingWire.PATH + query, "") { status, text ->
             when (val opening = text?.takeIf { status == HTTP_OK }?.let { decodeOrNull(PairingPoll.serializer(), it) }) {
                 is PairingPoll.Opened -> show(opening.code, opening.token)
                 is PairingPoll.Refused -> ended(endedText(opening.ended.reason))
@@ -270,7 +270,7 @@ private class PairingPanel(screen: String?, private val admitted: (String) -> Un
      */
     private fun poll(token: String, answeredAt: Instant) {
         window.setTimeout({
-            postText(PairingWire.POLL_PATH, token, REQUEST_TIMEOUT_MS) { status, text ->
+            postText(PairingWire.POLL_PATH, token) { status, text ->
                 val answer = text?.takeIf { status == HTTP_OK }?.let { decodeOrNull(PairingMessage.serializer(), it) }
                 when {
                     answer != null -> show(answer, token)
@@ -359,11 +359,13 @@ private fun startBoard(http: HttpClient, actor: PeerIdentity, viewer: Viewer, sc
         val onProblem: (String) -> Unit = { problem.textContent = it }
         val inputs = LiveInputs(root, client, author, scope, onProblem)
         val chrome = BoardChrome(root, shell.peers)
-        // A room screen has no person to bring a session, and its key is the room's own: never shown.
-        if (!screen) chrome.addToHint(BringYourClaude(shell, McpCommand.of(window.location.origin, access, viewer)).opener())
-        // The host says who may invite: the owner on a LAN host's own machine, or any admitted
-        // page on a public host (bee#145). A screen never asks.
-        if (!screen) offerInvite(shell, query)
+        // A room screen brings no one, and its key is the room's own: it gets no Join, and never
+        // asks for a join link.
+        if (!screen) {
+            val join = Join(shell, McpCommand.of(window.location.origin, access, viewer))
+            chrome.addToHint(join.opener())
+            askPhoneChoice(query, join::phone)
+        }
         val answering = if (screen) {
             OrphanAnswering.Refused
         } else {
@@ -434,21 +436,16 @@ internal fun claimsConnection(
     )
 
 /**
- * An Invite control in the bar, once the host gives this page its join links at
- * [InviteLinks.PATH], asked with the page's key [query] if it has one: a `--lan` host answers its
- * own machine, and a public host any key it admits. Anything else (a 404, a 403, no host) leaves
- * the bar as it is. A public host's link is minted, by `POST` to the same path with the same key,
- * when the panel opens (bee#215).
+ * What Join's phone choice shows, once the host answers `GET` [InviteLinks.PATH], asked with the
+ * page's key [query] if it has one: a `--lan` host gives its own machine the join link and refuses
+ * anyone else, a public host gives any key it admits the bare public URL (bee#145), and a host on
+ * loopback alone has none ([PhoneChoice.of]). A public host's link is minted, by `POST` to the same
+ * path with the same key, each time the phone choice shows (bee#215).
  */
-private fun offerInvite(shell: PageShell, query: String) {
+private fun askPhoneChoice(query: String, answer: (PhoneChoice) -> Unit) {
     val path = InviteLinks.PATH + if (query.isEmpty()) "" else "?$query"
-    fetchText(path) { text, _ ->
-        val links = text?.let { decodeOrNull(InviteLinks.serializer(), it) } ?: return@fetchText
-        val source = when (links.joins) {
-            InviteLinks.Joins.OnThisNetwork -> InviteSource.Fixed(links)
-            InviteLinks.Joins.Anywhere -> InviteSource.Minted { done -> mintInvite(path, done) }
-        }
-        Invite(shell, source)
+    getText(path) { status, text ->
+        answer(PhoneChoice.of(status, text) { InviteSource.Minted { done -> mintInvite(path, done) } })
     }
 }
 
@@ -463,7 +460,7 @@ private fun offerInvite(shell: PageShell, query: String) {
 private fun mintInvite(path: String, done: (Result<MintedInvite>) -> Unit) {
     val held = sessionStorage.getItem(MINTED_STORAGE)?.let { decodeOrNull(MintedInvite.serializer(), it) }
     val secret = held?.link?.substringAfter("#${InviteWire.SECRET_PARAM}=", missingDelimiterValue = "").orEmpty()
-    postText(path, secret, REQUEST_TIMEOUT_MS) { status, text ->
+    postText(path, secret) { status, text ->
         val minted = text?.takeIf { status == HTTP_OK }?.let { decodeOrNull(MintedInvite.serializer(), it) }
         // Once the host answers, the tab holds only what it gave now: a refusal means the old link
         // didn't work either, or the host would have given it back. No answer (status 0) keeps it.
@@ -546,17 +543,25 @@ internal const val HTTP_OK = 200
 private const val HTTP_NOT_FOUND = 404
 
 /**
- * `POST`s [body] to [path] past every cache, giving up after [timeoutMs], and calls [onDone] with
- * the status and the text: status 0 and no text when the fetch itself failed or timed out.
+ * Sends [method] to [path] past every cache, with [body] if any, giving up after [timeoutMs], and
+ * calls [onDone] with the status and the text: status 0 and no text when the fetch itself failed
+ * or timed out. Every request has the timeout, since a proxy that holds a response back would
+ * otherwise leave the page waiting for ever (bee#209).
  */
 @JsFun(
-    """(path, body, timeoutMs, onDone) => {
-        fetch(path, { method: 'POST', body, cache: 'no-store', signal: AbortSignal.timeout(timeoutMs) })
+    """(method, path, body, timeoutMs, onDone) => {
+        fetch(path, { method, body, cache: 'no-store', signal: AbortSignal.timeout(timeoutMs) })
             .then((r) => r.text().then((text) => [r.status, text]))
             .then(([status, text]) => onDone(status, text), () => onDone(0, null));
     }""",
 )
-internal external fun postText(path: String, body: String, timeoutMs: Int, onDone: (Int, String?) -> Unit)
+private external fun requestText(method: String, path: String, body: String?, timeoutMs: Int, onDone: (Int, String?) -> Unit)
+
+/** `GET`s [path] through [requestText], giving up after [REQUEST_TIMEOUT_MS]. */
+internal fun getText(path: String, onDone: (Int, String?) -> Unit) = requestText("GET", path, null, REQUEST_TIMEOUT_MS, onDone)
+
+/** `POST`s [body] to [path] through [requestText], giving up after [REQUEST_TIMEOUT_MS]. */
+internal fun postText(path: String, body: String, onDone: (Int, String?) -> Unit) = requestText("POST", path, body, REQUEST_TIMEOUT_MS, onDone)
 
 /** The copy this tab reads and may keep: one [board]'s, in [store]. */
 private class Copy(val store: BrowserStore, val board: BoardId)

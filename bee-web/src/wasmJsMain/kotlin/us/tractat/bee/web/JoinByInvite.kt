@@ -81,7 +81,7 @@ internal class JoinByInvite(
         submit.setAttribute("disabled", "")
         say("Joining…")
         val body = Json.encodeToString(Redemption.serializer(), Redemption(secret, person))
-        postText(InviteWire.REDEEM_PATH, body, REQUEST_TIMEOUT_MS) { _, text ->
+        postText(InviteWire.REDEEM_PATH, body) { _, text ->
             submit.removeAttribute("disabled")
             when (val redeemed = text?.let { decodeOrNull(Redeemed.serializer(), it) }) {
                 is Redeemed.Key -> admitted(person, redeemed.key)
