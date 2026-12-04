@@ -151,7 +151,9 @@ asks, on the board, what to work on.
 
 The session draws the topic, or works with surfaces already on the board when the topic names
 them, and reacts to clicks and typing on the board. It leaves surfaces it didn't open as they are
-unless someone asks. It stops when someone says done or when nobody has the board open.
+unless someone asks. It stops when someone says done or when nobody has the board open. To have
+it follow a board you lead, and act when you move a card, see
+[Presenting with bee](presenting.md#let-a-claude-follow-your-cues).
 
 Nothing else needs installing. The bridge briefs every session as it connects: look before
 drawing, one surface (one card on the board) per topic, leave other people's surfaces alone, and wait for clicks on
@@ -160,17 +162,6 @@ anything interactive.
 Each card on the board says whether the session that drew it is **listening** for a click or
 **working**. Once that session has left, crashed or gone quiet, the card greys out and says that
 answers wait for another session. A click there still lands, and another session can take it.
-
-### A session that only follows the board
-
-```sh
-claude --model claude-haiku-5-5 "/mcp__bee__whiteboard <surfaceId>" --append-system-prompt "<cues>" --mcp-config ~/.bee/mcp.json --allowedTools 'mcp__bee__*'
-```
-
-A session that only waits on one prepared surface and runs what each cue maps to is doing
-mechanical work, so a light model is enough, and its shorter turns bring each action sooner after a
-drop. Give it the whole cue mapping in `--append-system-prompt`, since the topic may arrive as one
-word. As in [Run a board](#run-a-board), the prompt goes before `--mcp-config`.
 
 ## A status card for every session
 
@@ -374,10 +365,9 @@ To skip the code on a phone, press **Join** on your own board and scan the QR co
 people you mean to invite. A host on this computer alone (`bee-up --local`, or `bee-host` without
 `--lan`) has no code to show: **Join** says so, and says how to restart it.
 
-To show only the board, press `f`, or open the page with `?view=board`. The board then fills the
-tab, without the surfaces' titles, and grows or shrinks to fit without scrolling. Press `i` to show
-who is attached. It leaves **Join** closed, so a shared screen never shows the join link.
-Press `f` or `Escape` to go back, titles and all.
+To show only the board, on a projector or a shared screen, press `f`.
+[Presenting with bee](presenting.md#show-only-the-board) says what that view does, and what is
+safe to show the room.
 
 ### Cutting a device off
 

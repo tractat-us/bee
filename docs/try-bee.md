@@ -15,9 +15,10 @@ needs Homebrew, or a zip and an Apple-silicon Mac.
 You need the link the board's owner sent you. It looks like `http://192.168.1.5:8233/?k=…`.
 
 1. Add your name to the end of the link, `&name=<you>`, and open it in your browser. The board
-   opens, and shows who else is on it. Without a name, you appear as `you`.
+   opens, and shows who else is on it, each name in a colour of its own. Without a name, you
+   appear as `guest`.
 
-2. Bring your Claude. Press **Join** in the board's header, then **A Claude** and **Copy**, and
+2. Bring your Claude. Press **Join** in the board's bar, then **A Claude** and **Copy**, and
    paste the line into a terminal. It looks like this:
 
     ```sh
@@ -38,9 +39,9 @@ You need the link the board's owner sent you. It looks like `http://192.168.1.5:
     ```
 
     Within half a minute your session puts a drawing and some questions on the board, on every
-    screen at once. Click an answer and your session reacts. Talk to it as usual and it keeps the
-    board current. Keep the topic to one word, or one hyphenated word: Claude Code may pass only
-    the first word.
+    screen at once. It shows there as 🤖 and your name. Click an answer and your session reacts.
+    Talk to it as usual and it keeps the board current. Keep the topic to one word, or one
+    hyphenated word: Claude Code may pass only the first word.
 
 The link admits whoever holds it, across the owner's restarts, until they make a new one. If the
 board goes offline for a moment, the owner probably restarted it. The page reconnects on its own,
@@ -48,6 +49,11 @@ and so does your session, on its next tool call. A session that joined by the li
 a new participant, because everyone holding the link holds the same key, so the cards it drew
 before the restart read as muted. A session on a key paired to your own device comes back as
 itself, with its cards still its own.
+
+**A link to the hosted board**, `https://bee.tractat.us/#i=…`, asks your name, then lets you in,
+for a day. Hosted bee is a test board for now, and forgets every device each time it restarts,
+as it does on every update. If the page asks you to pair this screen again, ask someone on the
+board for a new link, then copy a new line from **Join**'s **A Claude**.
 
 ## Your own board
 
@@ -81,6 +87,7 @@ itself, with its cards still its own.
 
     It opens the board in your browser, prints a join link and copies it to your clipboard. Send
     that link to anyone you want on the board; they follow [Join someone's board](#join-someones-board).
+    To bring your phone, press **Join** and scan its code.
     The first time, macOS asks whether `java` may accept incoming connections. Press **Allow**,
     or nobody else can reach you.
 
@@ -199,5 +206,7 @@ someone else's board, the `claude mcp remove` line is all you need.
 
 [Setting up bee in Claude Code](setup.md) covers running bee from a checkout, the `/clear` hook,
 showing the board on a phone or a room screen, and how pairing and keys work.
+[Presenting with bee](presenting.md) puts only the board on a shared screen, and has a Claude act
+on your cues.
 [The design](superpowers/specs/2026-11-06-bee-design.md) says why bee is built the way it is.
 To show bee to a colleague, follow the five-minute [demo walkthrough](demo.md).

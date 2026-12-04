@@ -53,7 +53,8 @@ Allow five minutes, and do these with your teammate in the room, on the laptops 
 
 If you have a phone, press **Join** on your board and scan its QR code with the phone. The
 phone joins the board, with nothing installed. Anyone who scans the code gets on, so show it only
-to the people you mean to invite.
+to the people you mean to invite. [Presenting with bee](presenting.md#bring-your-phone) has
+more.
 
 Two habits for the demo itself. Press **Esc** before you type to a session that's waiting on the
 board, or it may hold your message for up to 20 seconds. And close **Join** before
@@ -147,6 +148,7 @@ None of these is on main yet, and none has a date.
 
 ## Going further
 
-[Try bee](try-bee.md) puts you on a board on your own. [Setup](setup.md) covers every way to run
-and join one. [Tools and prompts](tools.md) lists what a session can do on the board, and
+[Try bee](try-bee.md) puts you on a board on your own. [Presenting with bee](presenting.md) is
+for a talk: only the board on screen, and a Claude acting on your cues. [Setup](setup.md) covers
+every way to run and join one. [Tools and prompts](tools.md) lists what a session can do on the board, and
 [the Claude Code plugin](plugin.md) shortens the prompts to `/bee:draw` and `/bee:checkin`.
