@@ -676,18 +676,20 @@ private fun showRecords(list: Element, state: BoardState) {
     shown.forEachIndexed { index, record ->
         val item = list.children.item(index) ?: list.appendElement("li", "record-$index")
         item.setAttribute("data-surface-id", record.surfaceId)
-        item.textContent = describe(record)
+        item.textContent = ""
+        item.appendChild(PeerLook.element(record.actor, "record-actor"))
+        item.appendChild(document.createTextNode(" ${describe(record)}"))
     }
 }
 
-/** `human:alex press on press-button, having seen /options 1, records 0`. */
+/** What a record did, after its actor: `press on press-button, having seen /options 1, records 0`. */
 private fun describe(record: ActionRecord): String {
     val basis = record.basis
     val arrays = (basis.surfaceDots.keys + basis.surfaceFloors.keys).sorted().map { pointer ->
         "$pointer ${seen(basis.surfaceDots[pointer].orEmpty(), basis.surfaceFloors[pointer] ?: VersionVector.EMPTY)}"
     }
     val saw = (arrays + "records ${seen(basis.recordDots, basis.recordFloor)}").joinToString(", ")
-    return "${record.actor} ${record.name} on ${record.componentId}, having seen $saw"
+    return "${record.name} on ${record.componentId}, having seen $saw"
 }
 
 /** How many entries a basis names: everything up to the floor (gap-free from 1), plus the dots above it. */

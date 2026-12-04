@@ -18,7 +18,6 @@ import us.tractat.bee.core.BoardState
 import us.tractat.bee.core.DepartReason
 import us.tractat.bee.core.LivePresence
 import us.tractat.bee.core.PeerIdentity
-import us.tractat.bee.core.PeerKind
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -47,9 +46,12 @@ import kotlin.time.Duration.Companion.seconds
  *   ([CardView.unheard]) carries `data-unheard`, which mutes its actions, and a
  *   `.bee-card-unheard` line saying so. The actions stay live: the record still lands on the board.
  *
+ * - **Every name shows as [PeerLook] shows it**: `🤖 iain` for an agent, with the peer's colour.
+ *
  * DOM hooks: `article.bee-card[data-surface-id]`, its `.bee-card-title` and `.bee-card-opener`
  * (`data-peer`, the opener's identity), `.bee-card-state`, `.bee-card-working`, and `.bee-badge`
- * (`data-claim-status`); in the strip, `li.bee-peer[data-peer][data-state]` with `.bee-peer-status`.
+ * (`data-claim-status`) with its `.bee-badge-holder`; in the strip, `li.bee-peer[data-peer][data-state]`
+ * with `.bee-peer-name` and `.bee-peer-status`. Each name is a `.bee-who` ([PeerLook.element]).
  * A departed peer's item and its card's `.bee-card-gone` carry `data-reason` ([reasonName]), so the
  * page alarms only on a departure the host judged (crashed or quiet), never on a session that left.
  */
@@ -117,7 +119,7 @@ class BoardChrome(private val root: Element, private val strip: Element) {
             item.setAttribute("data-state", peer.state.name)
             (peer.state as? PeerState.Departed)?.let { item.setAttribute(REASON, reasonName(it.reason)) }
             item.setAttribute("title", "${peer.identity}: ${label(peer)}")
-            item.appendChild(name(peer.identity, "bee-peer-name"))
+            item.appendChild(PeerLook.element(peer.identity, "bee-peer-name"))
             item.appendChild(element("span", "bee-peer-state").also { it.textContent = label(peer) })
             peer.status?.let { status -> item.appendChild(element("span", "bee-peer-status").also { it.textContent = status }) }
         }
@@ -139,7 +141,7 @@ class BoardChrome(private val root: Element, private val strip: Element) {
             head.appendChild(element("h2", "bee-card-title").also { it.textContent = view.title })
             val meta = head.appendChild(element("p", "bee-card-meta")) as Element
             meta.appendChild(element("span", "bee-card-by").also { it.textContent = "opened by " })
-            meta.appendChild(name(view.openedBy, "bee-card-opener"))
+            meta.appendChild(PeerLook.element(view.openedBy, "bee-card-opener"))
             when (val opener = view.opener) {
                 is OpenerState.Attached -> meta.working(opener.status)
                 is OpenerState.Listening -> meta.live(LISTENING).working(opener.status)
@@ -163,7 +165,9 @@ class BoardChrome(private val root: Element, private val strip: Element) {
                 badge.setAttribute("data-claim-status", if (claim.orphaned) "orphaned" else "held")
                 badge.setAttribute("data-claim-target", claim.target)
                 badge.setAttribute("title", "${claim.target}, ${if (claim.orphaned) "orphaned" else "held"} by ${claim.holder}")
-                badge.textContent = if (claim.orphaned) "orphaned: ${claim.holder.name} left" else "claimed by ${claim.holder.name}"
+                badge.appendChild(document.createTextNode(if (claim.orphaned) "orphaned: " else "claimed by "))
+                badge.appendChild(PeerLook.element(claim.holder, "bee-badge-holder"))
+                if (claim.orphaned) badge.appendChild(document.createTextNode(" left"))
             }
         }
     }
@@ -201,9 +205,9 @@ class BoardChrome(private val root: Element, private val strip: Element) {
             status?.let { line -> appendChild(element("span", "bee-card-working").also { it.textContent = line }) }
         }
 
-        /** The line under a card whose opener is gone: `iain-claude left — answers here wait for another session`. */
+        /** The line under a card whose opener is gone: `🤖 iain left — answers here wait for another session`. */
         fun unheardText(openedBy: PeerIdentity, reason: DepartReason): String =
-            "${openedBy.name} ${departedText(reason)} — answers here wait for another session"
+            "${PeerLook.label(openedBy)} ${departedText(reason)} — answers here wait for another session"
 
         /** The empty board's hint: what it is, and the whiteboard prompt that starts a session on it. */
         fun emptyHint(): Element = element("p", HINT_CLASS).also { hint ->
@@ -238,15 +242,6 @@ class BoardChrome(private val root: Element, private val strip: Element) {
 
         /** [reason] as its `data-reason` value: `crashed`, `quiet`, `cleared` or `left`. */
         fun reasonName(reason: DepartReason): String = reason.name.lowercase()
-
-        /** [identity] as a name, an agent's with its instance after it, the whole identity in `data-peer`. */
-        fun name(identity: PeerIdentity, className: String): Element = element("span", className).also {
-            it.setAttribute(PEER, identity.toString())
-            it.textContent = identity.name
-            if (identity.kind == PeerKind.Agent) {
-                it.appendChild(element("span", "bee-instance").also { tag -> tag.textContent = "#${identity.instance.take(4)}" })
-            }
-        }
 
         fun element(tag: String, className: String): Element = document.createElement(tag).also { it.className = className }
     }
