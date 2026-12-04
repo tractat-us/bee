@@ -68,15 +68,20 @@ const position = (page, id) => page.locator(`#board article.bee-card[data-surfac
 test('the strip shows an attached agent with its working-on line, and the person', async ({ page }) => {
   await open(page, 'alex');
   await expect(peer(page, identity)).toHaveAttribute('data-state', 'acting', { timeout: 10_000 });
-  await expect(peer(page, identity).locator('.bee-peer-name')).toContainText('e2e-agent');
   await expect(peer(page, identity).locator('.bee-peer-status')).toHaveText(WORKING_ON);
   await expect(peer(page, 'human:alex')).toHaveAttribute('data-state', 'here', { timeout: 10_000 });
+  // An agent is marked 🤖 from its kind; a person isn't. Each name is in its own colour.
+  await expect(peer(page, identity).locator('.bee-peer-name')).toHaveText('🤖 e2e-agent');
+  await expect(peer(page, 'human:alex').locator('.bee-peer-name')).toHaveText('alex');
+  const colour = (who) => peer(page, who).locator('.bee-peer-name').evaluate((e) => getComputedStyle(e).color);
+  expect(await colour(identity)).not.toBe(await colour('human:alex'));
 });
 
 test('a card shows its title, its opener and what the opener is working on, around its surface', async ({ page }) => {
   await open(page, 'alex');
   await expect(card(page).locator('.bee-card-title')).toHaveText(TITLE);
   await expect(card(page).locator('.bee-card-opener')).toHaveAttribute('data-peer', identity);
+  await expect(card(page).locator('.bee-card-opener')).toHaveText('🤖 e2e-agent');
   await expect(card(page).locator('.bee-card-working')).toHaveText(WORKING_ON, { timeout: 10_000 });
   await expect(card(page).locator(`a2ui-surface[data-surface-id="${SURFACE}"]`)).toBeVisible();
   // Body text is Markdown, sanitized: bold renders, and raw HTML never becomes an element.
@@ -94,7 +99,7 @@ test('a claimed card shows who holds it', async ({ page }) => {
   token = claim.token;
   const badge = card(page).locator(`.bee-badge[data-claim-target="${CLAIM}"]`);
   await expect(badge).toHaveAttribute('data-claim-status', 'held', { timeout: 10_000 });
-  await expect(badge).toHaveText('claimed by e2e-agent');
+  await expect(badge).toHaveText('claimed by 🤖 e2e-agent');
 });
 
 test('a focused field keeps its focus, and a Sketch its frame, when a card is reopened from history or a newer one opens ahead of them', async ({ browser, page }) => {

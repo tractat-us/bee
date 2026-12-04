@@ -136,7 +136,7 @@ test('a sketch click lands as a record with a basis', async ({ browser }) => {
   await confirm(alex.page);
   // The actor is the person, the component is the sketch, and the basis names the screen alex saw.
   await expect(companionRecords(alex.page)).toHaveCount(before + 1, { timeout: 5_000 });
-  await expect(companionRecords(alex.page).last()).toHaveText(/^human:alex choice on root, having seen \/screens [1-9]\d*, records \d+$/);
+  await expect(companionRecords(alex.page).last()).toHaveText(/^alex choice on root, having seen \/screens [1-9]\d*, records \d+$/);
   await alex.context.close();
 });
 
