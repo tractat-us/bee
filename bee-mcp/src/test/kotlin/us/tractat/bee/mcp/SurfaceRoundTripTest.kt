@@ -1,16 +1,26 @@
 package us.tractat.bee.mcp
 
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import us.tractat.bee.a2ui.A2uiAction
+import us.tractat.bee.a2ui.NotionActions
+import us.tractat.bee.a2ui.NotionEdit
+import us.tractat.bee.a2ui.toSurfaceView
+import us.tractat.bee.core.BoardClient
+import us.tractat.bee.core.BoardState
+import us.tractat.kuilt.crdt.ReplicaId
 import us.tractat.kuilt.test.assertAll
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
 
 /**
  * A session that keeps a surface's spec in a file redraws it from what `bee_board` read back: the
@@ -91,12 +101,95 @@ class SurfaceRoundTripTest {
         rig.close()
     }
 
+    /**
+     * A holder keeps a surface's spec in a file: it reads the live surface with `bee_board`, after a
+     * person dragged a card, answered the Poll and sent a Chat message, and saves what it read as the
+     * spec. Redrawing in place from that spec, the read-back's components and each top-level data key
+     * as written, changes nothing: the card stays where it was dragged, and the Poll's options and the
+     * Chat's messages, which the board reads back under data, are taken as the entries the surface
+     * already holds, so none is appended twice. The Board and Poll alone reopen as a new surface the
+     * same way. The Chat's messages don't: a message there is a person's, and a session never posts as
+     * anyone else (bee#214).
+     */
+    @Test
+    fun aSurfaceReadBackAfterADragRedrawsFromItsSavedSpecUnchanged() = runTest(timeout = 120.seconds) {
+        val rig = JoinRig(this).apply { start() }
+        val ada = rig.session("ada")
+        val browser = rig.browser()
+        val opened = ada.call(
+            BeeTools.OPEN,
+            mapOf(
+                "surfaceId" to "plan",
+                "title" to "Plan",
+                "components" to Json.parseToJsonElement(PLAN).jsonArray,
+                "data" to Json.parseToJsonElement(PLAN_DATA),
+                "append" to Json.parseToJsonElement("""{"/question":["Which first?"],"/options":["SSO","Passkeys"]}"""),
+            ),
+        )
+        val posted = ada.call(BeeTools.UPDATE, mapOf("surfaceId" to "plan", "append" to Json.parseToJsonElement("""{"/messages":[{"text":"Morning"}]}""")))
+        browser.state.first { messages(it).size == 1 }
+        browser.act("plan", "board", NotionActions.DROP, "card" to "c1", "column" to "done")
+        browser.act("plan", "poll", NotionActions.ANSWER, "option" to "SSO")
+        browser.act("plan", "chat", NotionActions.SEND, "id" to "m1", "text" to "Hi all")
+        // One page wrote all three, in order, so the last one arriving means the others have.
+        ada.client.state.first { messages(it).size == 2 }
+
+        val spec = ada.surface("plan")
+        val components = spec.getValue("components").jsonArray
+        val data = spec.getValue("data").jsonObject
+        val redrawn = ada.call(
+            BeeTools.UPDATE,
+            mapOf("surfaceId" to "plan", "components" to components, "data" to JsonObject(data.mapKeys { "/${it.key}" })),
+        )
+        val after = ada.surface("plan")
+        val withoutChat = JsonObject(data - "messages")
+        val reopened = ada.call(
+            BeeTools.OPEN,
+            mapOf("surfaceId" to "plan_again", "title" to "Plan", "components" to components, "data" to withoutChat),
+        )
+        val again = ada.board()["plan_again"]
+        assertAll(
+            { assertEquals(null, opened.isError, "the spec opens: ${opened.text()}") },
+            { assertEquals(null, posted.isError, "the session posts: ${posted.text()}") },
+            { assertEquals(JsonPrimitive("done"), data["cards"]?.jsonObject?.get("items")?.jsonObject?.get("c1")?.jsonObject?.get("column"), "the read-back holds the drag: $data") },
+            { assertEquals(2, (data["messages"] as? JsonArray)?.size, "the read-back holds both messages: $data") },
+            { assertEquals(null, redrawn.isError, "the read-back redraws the surface in place as it is: ${redrawn.text()}") },
+            { assertEquals(components, after["components"], "the redraw leaves the components as they were") },
+            { assertEquals(data, after["data"], "the redraw leaves the data as it was: the card's column, each option and message once") },
+            { assertEquals(null, reopened.isError, "the read-back Board and Poll reopen as a new surface: ${reopened.text()}") },
+            { assertEquals(components, again?.get("components"), "the reopened surface has the same components") },
+            { assertEquals(withoutChat, again?.get("data"), "the reopened surface has the same data: the card's column, the options and the answer") },
+        )
+        rig.close()
+    }
+
     /** The `busy` [card] on surface [surfaceId] holds, as `bee_board` reads it back, or null. */
     private suspend fun Session.busy(surfaceId: String, card: String): String? =
         call(BeeTools.BOARD, emptyMap()).json().getValue("open").jsonArray.map { it.jsonObject }
             .single { it.getValue("surfaceId").jsonPrimitive.content == surfaceId }
             .getValue("data").jsonObject["cards"]?.jsonObject?.get("items")?.jsonObject?.get(card)?.jsonObject?.get("busy")
             ?.jsonPrimitive?.toString()
+
+    private fun messages(state: BoardState): JsonArray =
+        state.surfaceDoc("plan")?.toSurfaceView("plan")?.data?.get("messages") as? JsonArray ?: JsonArray(emptyList())
+
+    /** A person's [name] action on [componentId] of [surfaceId], with [context], written as the page writes it. */
+    private suspend fun BoardClient.act(surfaceId: String, componentId: String, name: String, vararg context: Pair<String, String>) = mutate { state ->
+        val view = state.surfaceDoc(surfaceId)!!.toSurfaceView(surfaceId)
+        val action = A2uiAction(name, surfaceId, componentId, "", JsonObject(context.associate { it.first to JsonPrimitive(it.second) }))
+        when (val edit = NotionActions.edit(view, action, "human:iain", Instant.fromEpochMilliseconds(0))) {
+            is NotionEdit.Write -> state.updateData(ReplicaId("web-iain"), surfaceId, edit.path, edit.value)
+            is NotionEdit.Append -> state.appendEntry(ReplicaId("web-iain"), surfaceId, edit.path, edit.value)
+            null -> error("$name on $componentId edits nothing")
+        }
+    }
+
+    /** Each open surface as `bee_board` returns it, by surface id. */
+    private suspend fun Session.board(): Map<String, JsonObject> =
+        call(BeeTools.BOARD, emptyMap()).json().getValue("open").jsonArray.map { it.jsonObject }
+            .associateBy { it.getValue("surfaceId").jsonPrimitive.content }
+
+    private suspend fun Session.surface(surfaceId: String): JsonObject = board().getValue(surfaceId)
 
     /** Each open surface's components as `bee_board` returns them, by surface id. */
     private suspend fun Session.components(): Map<String, JsonArray> =
@@ -107,6 +200,20 @@ class SurfaceRoundTripTest {
 
     private companion object {
         val BOARD = """[{"id":"root","component":"Board","columns":{"@path":"/columns"},"cards":{"@path":"/cards"}}]"""
+
+        /** A Board, a Poll and a Chat: the three Notions whose data people change on the board. */
+        val PLAN = """
+            [{"id":"root","component":"Column","children":["board","poll","chat"]},
+             {"id":"board","component":"Board","columns":{"@path":"/columns"},"cards":{"@path":"/cards"}},
+             {"id":"poll","component":"Poll","question":{"@path":"/question"},"options":{"@path":"/options"},"answers":{"@path":"/answers"}},
+             {"id":"chat","component":"Chat","messages":{"@path":"/messages"}}]
+        """.trimIndent()
+
+        val PLAN_DATA = """
+            {"columns":{"items":{"todo":{"title":"To do"},"done":{"title":"Done"}},"order":["todo","done"]},
+             "cards":{"items":{"c1":{"label":"Draft the API","column":"todo"},"c2":{"label":"Ship it","column":"todo"}},"order":["c1","c2"]},
+             "answers":{}}
+        """.trimIndent()
 
         /**
          * A surface with a binding in every place one can sit: a property, a Button's event context,
