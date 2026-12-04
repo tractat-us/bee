@@ -99,7 +99,17 @@ object WhiteboardGuide {
             data = null,
             append = null,
             note = "A click records name \"ship\" with that context. Row lays children across, Card wraps one child, " +
-                "and Tabs, List and Divider work too: a container names its children by id, never inline.",
+                "and List and Divider work too: a container names its children by id, never inline.",
+        ),
+        Example(
+            name = "Tabs",
+            components = """[{"id":"root","component":"Tabs","tabs":[{"title":"Plan","child":"plan"},{"title":"Risks","child":"risks"}]},""" +
+                """{"id":"plan","component":"Text","text":"Ship SSO first."},""" +
+                """{"id":"risks","component":"Text","text":"- Legacy logins\n- App review"}]""",
+            data = null,
+            append = null,
+            note = "Each tab is {title, child}: child names one component by id, so a Column holds a tab of several. " +
+                "The first tab shows first, and each viewer switches tabs on their own.",
         ),
         Example(
             name = "Poll",
@@ -162,7 +172,7 @@ object WhiteboardGuide {
         |Surfaces
         |$SURFACES
         |${ESSENTIAL.joinToString("\n") { it.render() }}
-        |Call $EXAMPLES_TOOL for the rest: Text with Markdown, layout and a Button, Poll, Board, and Chat.
+        |Call $EXAMPLES_TOOL for the rest: Text with Markdown, layout and a Button, Tabs, Poll, Board, and Chat.
     """.trimMargin()
 
     /** The [EXAMPLES_TOOL] tool's result: every entry in [EXAMPLES]. */
