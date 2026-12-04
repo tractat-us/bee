@@ -114,7 +114,9 @@ it shows no `?k=` to keep it under.
 
 **The way off is a restart.** `--forget-devices` cuts off every key at once, the join link's
 included, and forgets every invite. It also moves the host's own key, `identity/`, aside, so
-every pass that key signed is `UntrustedIssuer`; the revocations stay. `--new-link` cuts off the
+every pass that key signed is `UntrustedIssuer`, and then its revocations, `revocations/`, the
+same way: a forget is a clean slate, so a device revoked before it pairs again after it (Iain,
+2026-12-02, [#308](https://github.com/tractat-us/bee/issues/308)). `--new-link` cuts off the
 link alone, and keeps invites and the host's key. The owner key isn't in the file, so neither
 touches it. A live socket isn't closed by anything else.
 
@@ -186,7 +188,7 @@ secret of the device's at all: its own key, which signs every pass, and a `Revoc
 | The join link's key | Stays bee's: a ticket the gate checks on every dial. Nothing is ever issued on it | Everyone holding the link holds it (below) |
 | Loopback | Stays bee's: the gate admits a local caller, with no pass | It is a fact about the transport, not an identity |
 | The host's in-memory `bridgeKey`, and `heldKeys` | Retire. The host's key is `DeviceKeyStore.platform("identity", dataDir)`: it signs every pass and is `KtorRoomHost`'s own | One key per device (Decided 5 of the kuilt identity spec) |
-| `--forget-devices` | Moves `identity/` aside, so every pass is `UntrustedIssuer`, as well as what it does today | Losing the host key is the safe direction (kuilt-identity) |
+| `--forget-devices` | Moves `identity/` aside, so every pass is `UntrustedIssuer`, then `revocations/`, as well as what it does today | Losing the host key is the safe direction (kuilt-identity); with every old pass void, the list guards nothing ([#308](https://github.com/tractat-us/bee/issues/308)) |
 | Revoking one device ([#164](https://github.com/tractat-us/bee/issues/164)) | `HostAdmission.revocations.revoke`, over `RevocationList.open` on `dataDir/revocations/` | One list, read by the gate and the claims room alike |
 | The key in the "Bring your Claude" line | A **Claude token**: a 256-bit bearer the page mints for its Claude, by proving its own key. The host keeps its hash and the `DidKey` that minted it | Claude Code holds only a URL, and a page's key can't leave the page. Stays bee's until #149's OAuth |
 | Kept HTTP sessions, keyed by the hash of `?k=` | `KeptIdentities` stays bee's, keyed by the Claude token's hash. The host holds a `DeviceKey` per token, and each bridge dials with that key, holding no pass: each claims link of its is a newcomer, and revoking its key evicts it | kuilt keeps a device's key and passes, never an app's identities. A key per token makes each Claude its own device in the claims room, so #164 can evict it |
