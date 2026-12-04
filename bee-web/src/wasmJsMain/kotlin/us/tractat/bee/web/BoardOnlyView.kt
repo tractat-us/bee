@@ -27,12 +27,12 @@ import kotlin.math.abs
  *   ([Occasion.Content]) only shrinks, and only when it overflows the tab, so a card dropped on a
  *   Board or a Sketch reporting its height doesn't move it ([decide]).
  * - **The bar on request.** `i` toggles `data-reveal`, which shows the bar (the attached people)
- *   over the board without moving it; the surfaces' headers stay hidden. It never opens the Invite
- *   panel: on a hosted board that shows a live join link and its QR code, which a shared screen
- *   would hand to the audience. The revealed bar keeps its own Invite control for anyone who means
+ *   over the board without moving it; the surfaces' headers stay hidden. It never opens Join: on a
+ *   hosted board its first choice shows a live join link and its QR code, which a shared screen
+ *   would hand to the audience. The revealed bar keeps its own Join control for anyone who means
  *   to show it.
- * - **Escape closes before it leaves.** While the bar is revealed, or the Invite or "Bring your
- *   Claude" panel is open, `Escape` hides those (each panel closes itself) and the view stays.
+ * - **Escape closes before it leaves.** While the bar is revealed, or Join's panel is open,
+ *   `Escape` hides those (the panel closes itself) and the view stays.
  *
  * DOM hooks: `<html data-view="board">`, `<html data-reveal>`, and `#board`'s `zoom`.
  */
@@ -74,7 +74,7 @@ internal class BoardOnlyView private constructor(private val board: HTMLElement)
         if (shown) root.setAttribute(REVEAL_ATTRIBUTE, "") else root.removeAttribute(REVEAL_ATTRIBUTE)
     }
 
-    /** Whether the Invite or "Bring your Claude" panel is open: each is `hidden` while closed. */
+    /** Whether Join's panel is open: it is `hidden` while closed. */
     private fun panelOpen(): Boolean = PANELS.any { id ->
         (document.getElementById(id) as? HTMLElement)?.let { !it.hidden } ?: false
     }
@@ -140,8 +140,8 @@ internal class BoardOnlyView private constructor(private val board: HTMLElement)
         private const val VIEW_ATTRIBUTE = "data-view"
         private const val REVEAL_ATTRIBUTE = "data-reveal"
 
-        /** Panels that close themselves on `Escape` (Invite.kt, BringYourClaude.kt). */
-        private val PANELS = listOf("invite", "bring-claude")
+        /** Panels that close themselves on `Escape` (Join.kt). */
+        private val PANELS = listOf("join-panel")
 
         /** The smallest zoom fitting goes to: below it, text is too small to read across a room. */
         const val FLOOR = 0.5

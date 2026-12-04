@@ -359,11 +359,13 @@ private fun startBoard(http: HttpClient, actor: PeerIdentity, viewer: Viewer, sc
         val onProblem: (String) -> Unit = { problem.textContent = it }
         val inputs = LiveInputs(root, client, author, scope, onProblem)
         val chrome = BoardChrome(root, shell.peers)
-        // A room screen has no person to bring a session, and its key is the room's own: never shown.
-        if (!screen) chrome.addToHint(BringYourClaude(shell, McpCommand.of(window.location.origin, access, viewer)).opener())
-        // The host says who may invite: the owner on a LAN host's own machine, or any admitted
-        // page on a public host (bee#145). A screen never asks.
-        if (!screen) offerInvite(shell, query)
+        // A room screen brings no one, and its key is the room's own: it gets no Join, and never
+        // asks for a join link.
+        if (!screen) {
+            val join = Join(shell, McpCommand.of(window.location.origin, access, viewer))
+            chrome.addToHint(join.opener())
+            askPhoneChoice(query, join::phone)
+        }
         val answering = if (screen) {
             OrphanAnswering.Refused
         } else {
@@ -434,21 +436,16 @@ internal fun claimsConnection(
     )
 
 /**
- * An Invite control in the bar, once the host gives this page its join links at
- * [InviteLinks.PATH], asked with the page's key [query] if it has one: a `--lan` host answers its
- * own machine, and a public host any key it admits. Anything else (a 404, a 403, no host) leaves
- * the bar as it is. A public host's link is minted, by `POST` to the same path with the same key,
- * when the panel opens (bee#215).
+ * What Join's phone choice shows, once the host answers `GET` [InviteLinks.PATH], asked with the
+ * page's key [query] if it has one: a `--lan` host gives its own machine the join link and refuses
+ * anyone else, a public host gives any key it admits the bare public URL (bee#145), and a host on
+ * loopback alone has none ([PhoneChoice.of]). A public host's link is minted, by `POST` to the same
+ * path with the same key, each time the phone choice shows (bee#215).
  */
-private fun offerInvite(shell: PageShell, query: String) {
+private fun askPhoneChoice(query: String, answer: (PhoneChoice) -> Unit) {
     val path = InviteLinks.PATH + if (query.isEmpty()) "" else "?$query"
-    fetchText(path) { text, _ ->
-        val links = text?.let { decodeOrNull(InviteLinks.serializer(), it) } ?: return@fetchText
-        val source = when (links.joins) {
-            InviteLinks.Joins.OnThisNetwork -> InviteSource.Fixed(links)
-            InviteLinks.Joins.Anywhere -> InviteSource.Minted { done -> mintInvite(path, done) }
-        }
-        Invite(shell, source)
+    getText(path) { status, text ->
+        answer(PhoneChoice.of(status, text) { InviteSource.Minted { done -> mintInvite(path, done) } })
     }
 }
 
@@ -528,6 +525,16 @@ private suspend fun askBoardId(): HostAnswer {
     }""",
 )
 private external fun fetchText(path: String, onDone: (String?, Boolean) -> Unit)
+
+/** Fetches [path] past every cache and calls [onDone] with its status and text, or with 0 and null when no host answered. */
+@JsFun(
+    """(path, onDone) => {
+        fetch(path, { cache: 'no-store' })
+            .then((r) => r.text().then((text) => [r.status, text]))
+            .then(([status, text]) => onDone(status, text), () => onDone(0, null));
+    }""",
+)
+private external fun getText(path: String, onDone: (Int, String?) -> Unit)
 
 internal val REQUEST_TIMEOUT_MS = PairingWire.REQUEST_TIMEOUT.inWholeMilliseconds.toInt()
 
