@@ -98,7 +98,9 @@ object WhiteboardGuide {
                 """{"id":"yes_label","component":"Text","text":"Ship it"}]""",
             data = null,
             append = null,
-            note = "A click records name \"ship\" with that context. Row lays children across, Card wraps one child, " +
+            note = "A click records name \"ship\" with that context. A pressed Button stays locked, refusing another press, " +
+                "until you bee_action_done its record: mark it done before long work. Give a Button \"repeatable\":true to " +
+                "record every press, as a form's submit. Row lays children across, Card wraps one child, " +
                 "and List and Divider work too: a container names its children by id, never inline.",
         ),
         Example(
@@ -238,7 +240,7 @@ object WhiteboardGuide {
             |
             |1. Call bee_board to see what is up and who is here, set your bee_presence status, and call $EXAMPLES_TOOL for every component that renders.
             |2. $start
-            |3. Surfaces you didn't open stand as they are unless someone asks; your own follow the conversation: update them in place as things are decided, open a new surface for a new topic (one that supersedes another opens with replaces naming it), and close the ones that are settled.
+            |3. Surfaces you didn't open stand as they are unless someone asks; your own follow the conversation: update them in place as things are decided, open a new surface for a new topic (one that supersedes another opens with replaces naming it), and close the ones that are settled. A pressed Button stays locked until you bee_action_done its record: mark it done before long work.
             |4. Put a Done button on your main surface, if you opened one. Then loop: bee_wait_action with timeoutSeconds 20, passing back the cursor it returned; with no surfaceId it hears the surfaces you opened. If the topic is surfaces someone else opened, one, several or the whole board, wait with surfaceIds naming each of them, and each surface you open too, so one wait hears them all; each wait takes the cursor the last returned. For the whole board, leave out a surface a session still attached opened: its records are that session's. Before the first wait, bee_list_actions with the same surfaceIds, again if it says synced false, and start from the cursor that returns, so records already there, such as a rehearsal's, are passed over, unless the person asks you to handle what's already there: then wait from no cursor. Act on each record, bee_action_done it, and change only what the record is about. Re-read bee_board now and then for what others changed.
             |5. Stop when someone clicks Done or says, here or on the board, that they are done, or when bee_board's peopleAttached is 0 on two reads a minute apart. A person listed in attached is here, however long ago they last acted. A quiet spell is no reason to stop. If you opened the topic's surface, or someone asks, leave a short summary surface of what was decided. Clear your bee_presence status, and say here that you have stopped.
         """.trimMargin()
