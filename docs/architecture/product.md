@@ -66,6 +66,12 @@ get onto it. A rule here binds every subsystem that puts something in front of a
 - **The chrome is a bar and a collapsed "Details".** The bar holds the bee mark, the attached
   peers and whether the page is online. "Details" sits after the board, closed, with what the page
   knows for debugging ([`PageShell.kt`](../../bee-web/src/wasmJsMain/kotlin/us/tractat/bee/web/PageShell.kt)).
+- **A board-only view drops the chrome** for a projector or a shared screen
+  ([#168](https://github.com/tractat-us/bee/issues/168)). `?view=board` or the `f` key opens it,
+  and `f` or `Escape` leaves it. The board fills the tab, surfaces share its width, and a board
+  taller than the tab shrinks to fit, down to half size. `i` shows the attached people and the
+  Invite code. It has no control on the page
+  ([`BoardOnlyView.kt`](../../bee-web/src/wasmJsMain/kotlin/us/tractat/bee/web/BoardOnlyView.kt)).
 
 Iain's product rulings in the spec stand beside invariant 1 and aren't restated here: bee is a
 medium, not an app with screens ([§1](../superpowers/specs/2026-11-06-bee-design.md#1-the-idea)),
