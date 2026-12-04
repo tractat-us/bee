@@ -274,20 +274,24 @@ class BeeBridge(
         data: List<Pair<String, JsonElement>>,
         appends: List<Pair<String, JsonElement>>,
     ) {
-        beforeWrite()
+        val by = beforeWrite()
         val posted = mutableSetOf<JsonElement>()
         write(surfaceId, posted) { state ->
             // A removed id reads as no surface too, but it's gone for good: say so (bee#274).
             if (state.isRemoved(surfaceId)) throw SurfaceRemoved(surfaceId)
             // A doc whose open hasn't arrived (bee#171) is no surface yet, so it's refused, not written.
             requireNotNull(state.meta(surfaceId)) { "No surface $surfaceId on the board." }
-            val collections = collections(state.surfaceDoc(surfaceId)?.toSurfaceView(surfaceId), components)
+            val view = requireNotNull(state.surfaceDoc(surfaceId)) { "No surface $surfaceId on the board." }.toSurfaceView(surfaceId)
+            val collections = collections(view, components)
+            val answers = SurfaceValidator.answerBindings(view.components.values + components)
             val writes = buildList<(BoardState) -> Patch<BoardState>> {
                 title?.let { add { s -> s.retitleSurface(author, surfaceId, it) } }
                 if (components.isNotEmpty()) add { it.updateComponents(author, surfaceId, components) }
                 data.forEach { (path, value) ->
                     val taken = mutableListOf<Pair<String, JsonArray>>()
-                    ReadBackData.take(path, value, collections, taken)?.let { rest -> add { it.updateData(author, surfaceId, path, rest) } }
+                    ReadBackData.take(path, value, collections, taken)
+                        ?.let { ReadBackData.ownAnswersOnly(path, it, answers, by.toString()) }
+                        ?.let { rest -> add { it.updateData(author, surfaceId, path, rest) } }
                     addAll(heldOrAppended(surfaceId, taken))
                 }
                 addAll(appendsTo(surfaceId, appends, posted))
@@ -302,8 +306,7 @@ class BeeBridge(
      * among its components, as [components] leave them, binds that holds nothing yet. A path written
      * as a whole array before the bridge could append stays one.
      */
-    private fun collections(view: SurfaceView?, components: List<JsonObject>): Set<String> {
-        if (view == null) return emptySet()
+    private fun collections(view: SurfaceView, components: List<JsonObject>): Set<String> {
         val after = view.components + components.mapNotNull { c -> (c["id"] as? JsonPrimitive)?.content?.let { it to c } }
         val unheld = SurfaceValidator.appendedBindings(after.values).filter { ReadBackData.valueAt(view.data, it) == null }
         return view.appended + unheld
@@ -313,18 +316,30 @@ class BeeBridge(
      * Writes for each of [collections], a pointer and the entries data names there: those the
      * collection holds already are passed over, and the rest are appended, in order. A Chat's
      * messages are never appended this way: a session posts only its own text, through append
-     * ([append]), so one the Chat doesn't hold is refused.
+     * ([append]), so one the Chat doesn't hold is refused. Nor is a Poll's option that names the id of
+     * one the Poll holds: an option is never rewritten, so a relabel is refused, not appended twice.
      */
     private fun heldOrAppended(surfaceId: String, collections: List<Pair<String, JsonArray>>): List<(BoardState) -> Patch<BoardState>> =
         collections.map { (pointer, entries) ->
             { state: BoardState ->
-                val view = state.surfaceDoc(surfaceId)?.toSurfaceView(surfaceId)
-                val missing = ReadBackData.missing(entries, view?.data?.let { ReadBackData.valueAt(it, pointer) } as? JsonArray)
-                val chat = view?.let { NotionActions.chatAt(it, pointer) }
+                // Each write runs after the surface's open or the update's check that it's there.
+                val view = requireNotNull(state.surfaceDoc(surfaceId)) { "No surface $surfaceId on the board." }.toSurfaceView(surfaceId)
+                val held = ReadBackData.valueAt(view.data, pointer) as? JsonArray
+                val missing = ReadBackData.missing(entries, held)
+                val chat = NotionActions.chatAt(view, pointer)
                 require(chat == null || missing.isEmpty()) {
                     "Chat \"$chat\" doesn't hold ${missing.size} of the messages data names at $pointer. Data there lists the " +
                         "messages the Chat holds, as bee_board reads them back; post a new one with append " +
                         "{\"$pointer\": [{\"text\": \"…\"}]}."
+                }
+                NotionActions.pollOptionsAt(view, pointer)?.let { poll ->
+                    val heldIds = NotionActions.optionIds(held).toSet()
+                    val relabelled = NotionActions.optionIds(JsonArray(missing)).filter { it in heldIds }
+                    require(relabelled.isEmpty()) {
+                        "Poll \"$poll\" already holds option ${relabelled.joinToString { "\"$it\"" }} at $pointer, and an option is " +
+                            "never rewritten. Data there lists the options the Poll holds, as bee_board reads them back; add a new " +
+                            "one, with a new id, through append."
+                    }
                 }
                 joined(state, missing.map { entry -> { s: BoardState -> s.appendEntry(author, surfaceId, pointer, entry) } })
             }
