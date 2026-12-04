@@ -1,8 +1,9 @@
-// The Notions catalog (spec §5.6): A2UI v1.0's basic catalog's components, plus Sketch, Poll, Board
-// and Chat, under bee's own id. Keep SurfaceValidator.NOTIONS_COMPONENT_TYPES (bee-a2ui) in step
+// The Notions catalog (spec §5.6): A2UI v1.0's basic catalog's components, plus Sketch, Poll, Board,
+// Chat and Ask, under bee's own id. Keep SurfaceValidator.NOTIONS_COMPONENT_TYPES (bee-a2ui) in step
 // with this list: the bridge refuses what the renderer can't draw.
 import { basicCatalog } from '@a2ui/web_core/catalogs/basic/v1';
 import { TextApi as V09TextApi } from '@a2ui/web_core/v0_9/basic_catalog';
+import { Ask } from './ask.js';
 import { Board } from './board.js';
 import { Chat } from './chat.js';
 import { Poll } from './poll.js';
@@ -25,5 +26,5 @@ export const Text = {
 export const notionsCatalog = basicCatalog.derive({
   catalogId: NOTIONS_CATALOG_ID,
   components: [...basicCatalog.components.keys()].map((name) => (name === Text.name ? Text : name))
-    .concat([Sketch, Poll, Board, Chat]),
+    .concat([Sketch, Poll, Board, Chat, Ask]),
 });

@@ -146,6 +146,16 @@ object WhiteboardGuide {
                 "text, and the bridge stamps your identity, a fresh id and the time. Text is plain, never markup, up " +
                 "to ${NotionActions.MAX_MESSAGE_LENGTH} characters, and a message is never edited.",
         ),
+        Example(
+            name = "Ask: a field that sends on Enter",
+            components = """[{"id":"root","component":"Ask","placeholder":"Ask a question"}]""",
+            data = null,
+            append = null,
+            note = "One field with its own Send. Enter or Send records \"ask\" with {id, text}, which your wait hears, " +
+                "and empties the field; nothing is written to data, so file the text where it belongs, as a Board card. " +
+                "Optional: action names the record, label shows above the field, and multiline true lets Shift-Enter " +
+                "start a new line. Prefer it to a TextField and a Button for many short messages.",
+        ),
     )
 
     private const val SURFACES =

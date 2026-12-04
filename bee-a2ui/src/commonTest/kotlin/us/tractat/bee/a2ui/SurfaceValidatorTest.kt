@@ -206,6 +206,12 @@ class SurfaceValidatorTest {
         )
     }
 
+    /** An Ask needs nothing: no label, no binding. Its send only records. */
+    @Test
+    fun anAskWithNoPropertiesIsValid() {
+        assertEquals(emptyList(), SurfaceValidator.errors(view(component("root", SurfaceValidator.ASK))))
+    }
+
     /** A Chat binds its messages, and they're appended, never written as data (bee#214). */
     @Test
     fun aChatBindsMessagesThatAreAppended() {

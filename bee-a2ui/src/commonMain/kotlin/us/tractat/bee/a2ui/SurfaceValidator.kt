@@ -14,13 +14,13 @@ import kotlinx.serialization.json.JsonPrimitive
 object SurfaceValidator {
     /**
      * The component types the Notions catalog renders today: A2UI v1.0's basic catalog plus
-     * `Sketch`, `Poll`, `Board` and `Chat` (`bee-notions/src/catalog.js`), so it always matches what the
+     * `Sketch`, `Poll`, `Board`, `Chat` and `Ask` (`bee-notions/src/catalog.js`), so it always matches what the
      * renderer can draw.
      */
     val NOTIONS_COMPONENT_TYPES: Set<String> = setOf(
         "Text", "Image", "Icon", "Video", "AudioPlayer", "Row", "Column", "List", "Card", "Tabs",
         "Modal", "Divider", "Button", "TextField", "CheckBox", "ChoicePicker", "Slider", "DateTimeInput",
-        SKETCH, POLL, BOARD, CHAT,
+        SKETCH, POLL, BOARD, CHAT, ASK,
     )
 
     /** A question, options and per-peer answers ([NotionActions]): binds `question`, `options` and `answers`. */
@@ -36,6 +36,13 @@ object SurfaceValidator {
 
     /** People and agents talking: binds `messages`, appended `{id, author, text, at}` ([NotionActions]). */
     const val CHAT = "Chat"
+
+    /**
+     * One field and its Send: properties `placeholder?`, `label?`, `action?` and `multiline?`, none
+     * required and none bound. A send records `action` (`ask` by default) with `{id, text}` and
+     * writes nothing, so it only records ([NotionActions]).
+     */
+    const val ASK = "Ask"
 
     /** The URL schemes a Board card's `href` may use. The page opens it, so never `javascript:`. */
     private val CARD_HREF_SCHEMES = listOf("http://", "https://")
