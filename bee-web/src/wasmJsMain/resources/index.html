@@ -278,6 +278,10 @@
       opacity: 0.7;
       box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.2);
     }
+    /* A Tabs' labels: the stock element's buttons keep the browser's small control font. Size them
+       as a Board card's label (bee-notions/src/board.js), so a tab reads at least as large as the
+       cards under it. */
+    a2ui-tabs .a2ui-tab-button { font-family: inherit; font-size: 1.05rem; }
     .bee-invalid-surface { color: var(--alert); font-size: 0.9em; }
     /* An empty board: a quiet line in the middle of it, saying how to start. */
     .bee-empty-hint {
@@ -338,12 +342,15 @@
     #records { padding-left: 20px; }
     #pair-again { order: 1; align-self: center; margin-top: 12px; }
     /* The board-only view (BoardOnlyView.kt, bee#168): `?view=board` or the `f` key. The board is
-       the whole tab: no bar, history or Details, and no width cap. One surface fills the width;
-       several share it in equal columns, each at least 32rem, newest first. `i` shows the bar
-       (who is attached) over the board, without moving it. */
+       the whole tab: no bar, history, Details or surface headers, and no width cap. One surface
+       fills the width; several share it in equal columns, each at least 32rem, newest first. `i`
+       shows the bar (who is attached) over the board, without moving it, and the headers. */
     :root[data-view="board"] #bar,
     :root[data-view="board"] #history,
-    :root[data-view="board"] #details { display: none; }
+    :root[data-view="board"] #details,
+    :root[data-view="board"]:not([data-reveal]) .bee-card-head { display: none; }
+    /* The body is as tall as what it holds, so fitting can measure a board shorter than the tab. */
+    :root[data-view="board"] body { min-height: 0; }
     :root[data-view="board"] #board {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(min(100%, 32rem), 1fr));
