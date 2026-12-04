@@ -119,7 +119,7 @@ object WhiteboardGuide {
                 """"href":"https://example.com/api-draft","detail":"Endpoints and errors first"}},"order":["c1"]}}""",
             append = null,
             note = "People drag cards between columns; each drop moves the card and records \"drop\" with " +
-                "{card, column}. Add a card by writing /cards/items/<id> and a new /cards/order. A card's " +
+                "{card, column}, but a drop into the card's own column records nothing. Add a card by writing /cards/items/<id> and a new /cards/order. A card's " +
                 "optional href (http: or https: only) makes its label a link, and its optional detail is one " +
                 "short line under the label: keep the label short and put the rest there. An empty href or detail clears it.",
         ),
@@ -174,7 +174,10 @@ object WhiteboardGuide {
      * surfaces the session didn't open stand as they are unless someone asks, its own follow the conversation, and a
      * click changes only what it's about ([#323](https://github.com/tractat-us/bee/issues/323)). A follower waits on
      * the topic's surface and, once it has opened surfaces too, alternates with a wait on its own; a cursor is good in
-     * either scope ([BoardActionSource]). Following more than one surface another session opened is #323's point 3. The loop stops on Done or when no person is attached,
+     * either scope ([BoardActionSource]). A wait with no cursor starts from the beginning, so the follower starts from
+     * the cursor a bee_list_actions of that surface returns, which names every record already on it, and doesn't act
+     * on a rehearsal's records. Any actor's record can fire a cue, so only the person who set the cues fires one.
+     * Following more than one surface another session opened is #323's point 3. The loop stops on Done or when no person is attached,
      * not after a quiet spell, since a talk has quiet spells; the re-read of bee_board is what bounds the polling
      * until a wait wakes on an action ([#233](https://github.com/tractat-us/bee/issues/233)).
      */
@@ -184,7 +187,8 @@ object WhiteboardGuide {
                 "The topic is what the person typed after the command: \"$it\", though that may be only its first word, " +
                     "so take the whole of what they typed. If it names surfaces already on the board, they are the topic: " +
                     "work with them as they stand. Otherwise start with one small surface that frames it. The topic may say " +
-                    "what a cue does, in the person's words, as \"when I drop a card in Now, bring its tab forward\": do just that. " +
+                    "what a cue does, in the person's words, as \"when I drop a card in Now, bring its tab forward\": do just that, " +
+                    "and only when the record's actor is that person; bee_action_done anyone else's without acting on it. " +
                     "If the topic is unclear, ask on the board."
             }
             ?: "Ask, on the board, what to work on: a surface with a field and a Send button (the field entry in the bee server's instructions). Wait for the answer, then draw it."
@@ -193,8 +197,8 @@ object WhiteboardGuide {
             |
             |1. Call bee_board to see what is up and who is here, set your bee_presence status, and call $EXAMPLES_TOOL for every component that renders.
             |2. $start
-            |3. Surfaces you didn't open stand as they are unless someone asks; your own follow the conversation: update them in place as things are decided, open a new surface for a new topic (one that supersedes another opens with replaces naming it), and close the ones that are settled. When you ask a question, put the way to answer on the board too: Buttons for the options, or a field and a Send button.
-            |4. Put a Done button on your main surface, if you opened one. Then loop: bee_wait_action with timeoutSeconds 20, passing back the cursor it returned; with no surfaceId it hears the surfaces you opened. If the topic is a surface someone else opened, wait on its surfaceId, and once you have opened surfaces too, alternate with a wait without one; either wait takes the cursor the other returned. Only one such surface can be followed for now. Act on each record, bee_action_done it, and change only what the record is about. Re-read bee_board now and then for what others changed.
+            |3. Surfaces you didn't open stand as they are unless someone asks; your own follow the conversation: update them in place as things are decided, open a new surface for a new topic (one that supersedes another opens with replaces naming it), and close the ones that are settled.
+            |4. Put a Done button on your main surface, if you opened one. Then loop: bee_wait_action with timeoutSeconds 20, passing back the cursor it returned; with no surfaceId it hears the surfaces you opened. If the topic is a surface someone else opened, wait on its surfaceId, and once you have opened surfaces too, alternate with a wait without one; either wait takes the cursor the other returned. Before the first wait on it, bee_list_actions its surfaceId and start from the cursor that returns, so records already there, such as a rehearsal's, are passed over. Only one such surface can be followed for now. Act on each record, bee_action_done it, and change only what the record is about. Re-read bee_board now and then for what others changed.
             |5. Stop when someone clicks Done or says, here or on the board, that they are done, or when bee_board shows no person attached. A quiet spell is no reason to stop. If you opened the topic's surface, or someone asks, leave a short summary surface of what was decided. Clear your bee_presence status, and say here that you have stopped.
         """.trimMargin()
     }
