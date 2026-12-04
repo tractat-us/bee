@@ -126,12 +126,20 @@ internal class InvitePane(container: Element) {
 
     init {
         pane.appendChild(element("p", "invite-asking").also { it.textContent = ASKING })
+        focusable(true)
+    }
+
+    /** A tab panel with nothing in it to focus takes focus itself, so a keyboard reaches its text (ARIA tabs pattern). */
+    private fun focusable(itself: Boolean) {
+        if (itself) pane.setAttribute("tabindex", "0") else pane.removeAttribute("tabindex")
     }
 
     /** Fills the pane with what the host answered. */
     fun answer(choice: PhoneChoice) {
         this.choice = choice
         while (pane.firstChild != null) pane.removeChild(pane.firstChild!!)
+        // A code comes with Copy, to focus; an explanation has nothing to.
+        focusable(choice is PhoneChoice.Unreachable)
         when (choice) {
             is PhoneChoice.Unreachable -> pane.appendChild(
                 element("p", "invite-unreachable").also { why ->

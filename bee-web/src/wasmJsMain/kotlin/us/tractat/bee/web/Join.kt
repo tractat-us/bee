@@ -23,8 +23,11 @@ import org.w3c.dom.events.KeyboardEvent
  * - **Opening shows the phone choice.** The control always opens on "A phone or laptop"; the empty
  *   board's hint ([opener]) opens on "A Claude".
  *
+ * - **Tabs by keyboard too.** The tabs follow the ARIA tabs pattern: the selected one alone is in
+ *   the Tab order, and the arrow keys, Home and End switch between them.
+ *
  * DOM hooks: `#join-toggle` (`aria-expanded`), `#join-panel` (`hidden`), `#join-close`, the tabs
- * `#join-phone` and `#join-claude` (`aria-selected`), and the panes `#invite` and `#bring-claude`
+ * `#join-phone` and `#join-claude` (`aria-selected`, `tabindex`), and the panes `#invite` and `#bring-claude`
  * (each `hidden` while the other shows); [opener] makes a `.bring-claude-open` button for elsewhere.
  */
 internal class Join(shell: PageShell, command: McpCommand) {
@@ -55,11 +58,14 @@ internal class Join(shell: PageShell, command: McpCommand) {
                 tabs.setAttribute("role", "tablist")
                 tabs.appendChild(phoneTab)
                 tabs.appendChild(claudeTab)
+                tabs.addEventListener("keydown", { event -> onTabKey(event as KeyboardEvent) })
             },
         )
         invite = InvitePane(panel).also { it.pane.asTabPanel("join-phone") }
         claude = ClaudePane(panel, command).also { it.pane.asTabPanel("join-claude") }
         toggle.addEventListener("click", { if (panel.hidden) show(Choice.Phone) else close() })
+        // Registered after BoardOnlyView's, which startBoard guarantees: that one must see Escape
+        // while the panel is still open, to keep the board-only view rather than leave it.
         document.addEventListener("keydown", { event ->
             if ((event as KeyboardEvent).key == "Escape" && !panel.hidden) close()
         })
@@ -113,6 +119,22 @@ internal class Join(shell: PageShell, command: McpCommand) {
         }
     }
 
+    /**
+     * The tabs' keys, as the ARIA tabs pattern has them: the arrows move to the other tab, Home to
+     * the first and End to the last, each showing its pane at once, and focus follows.
+     */
+    private fun onTabKey(event: KeyboardEvent) {
+        val next = when (event.key) {
+            "ArrowLeft", "ArrowRight" -> if (choice == Choice.Phone) Choice.Claude else Choice.Phone
+            "Home" -> Choice.Phone
+            "End" -> Choice.Claude
+            else -> return
+        }
+        event.preventDefault()
+        show(next)
+        (if (next == Choice.Phone) phoneTab else claudeTab).focus()
+    }
+
     private fun close() {
         panel.hidden = true
         toggle.setAttribute("aria-expanded", "false")
@@ -126,8 +148,10 @@ internal class Join(shell: PageShell, command: McpCommand) {
     private companion object {
         const val PANEL_ID = "join-panel"
 
+        /** Shows or hides [tab]'s [pane]; only the selected tab is in the page's Tab order. */
         fun select(tab: HTMLElement, pane: HTMLElement, selected: Boolean) {
             tab.setAttribute("aria-selected", selected.toString())
+            tab.setAttribute("tabindex", if (selected) "0" else "-1")
             pane.hidden = !selected
         }
 
@@ -138,6 +162,7 @@ internal class Join(shell: PageShell, command: McpCommand) {
                 it.setAttribute("role", "tab")
                 it.setAttribute("aria-controls", controls)
                 it.setAttribute("aria-selected", "false")
+                it.setAttribute("tabindex", "-1")
                 it.addEventListener("click", { onClick() })
             }
 

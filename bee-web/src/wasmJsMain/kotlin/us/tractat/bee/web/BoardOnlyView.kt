@@ -44,6 +44,7 @@ internal class BoardOnlyView private constructor(private val board: HTMLElement)
 
     private fun start(opened: Boolean) {
         show(opened, rewriteUrl = false)
+        // Registered before Join's, which startBoard guarantees: Escape must find Join's panel still open.
         document.addEventListener("keydown", { event -> onKey(event as KeyboardEvent) })
         window.addEventListener("resize", { fit(Occasion.Refit) })
         onTabSwitch { fit(Occasion.Refit) }
