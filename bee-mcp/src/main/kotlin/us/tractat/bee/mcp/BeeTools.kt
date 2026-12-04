@@ -20,6 +20,7 @@ import us.tractat.bee.core.BoardState
 import us.tractat.bee.core.ClaimOutcome
 import us.tractat.bee.core.ClaimTarget
 import us.tractat.bee.core.PeerIdentity
+import us.tractat.bee.core.PeerKind
 import us.tractat.bee.core.PresenceEntry
 
 /**
@@ -54,7 +55,9 @@ object BeeTools {
             description = "Reads the shared board: the open surfaces with their components and data, the closed " +
                 "surface ids (newest first), who is attached, each claim the host has mirrored, and whether this " +
                 "session's claims are online. You is this session's own identity. Attached lists each peer once: " +
-                "agents, and the people and room screens with the board open, leaving out any that departed. A person's lastActedAt is when their page loaded. A claim a person " +
+                "agents, and the people and room screens with the board open, leaving out any that departed. peopleAttached " +
+                "counts the people and room screens attached now. A person's lastActedAt is when their page loaded, " +
+                "not whether they are still here: one listed in attached is on the board now. A claim a person " +
                 "reassigned to this session shows here as held by it; the record itself arrives through " +
                 "bee_wait_action, on its surface or board-wide, with its token. Just after connecting it waits a " +
                 "moment for the board to arrive; synced false means it hadn't, and the board shown may be missing surfaces.",
@@ -215,6 +218,11 @@ object BeeTools {
         synced: Boolean,
     ): JsonObject = buildJsonObject {
         put("you", you.toString())
+        // A departed identity never comes back, though its last presence entry lingers until it ages out.
+        val gone = state.departures().map { it.identity }.toSet()
+        val attached = roster.filterNot { it.identity in gone }.sortedBy { it.identity.toString() }
+        // Stated outright: a follower read an old lastActedAt as gone and stopped mid-talk.
+        put("peopleAttached", attached.count { it.identity.kind == PeerKind.Human })
         put(
             "open",
             buildJsonArray {
@@ -239,12 +247,10 @@ object BeeTools {
             JsonObject(state.claims.entries.mapValues { (_, v) -> buildJsonObject { put("status", v.status); put("holder", v.holder); put("token", v.token) } }),
         )
         put("departed", JsonArray(state.departures().map { JsonPrimitive("${it.identity} (${it.reason})") }))
-        // A departed identity never comes back, though its last presence entry lingers until it ages out.
-        val gone = state.departures().map { it.identity }.toSet()
         put(
             "attached",
             JsonArray(
-                roster.filterNot { it.identity in gone }.sortedBy { it.identity.toString() }.map { entry ->
+                attached.map { entry ->
                     buildJsonObject {
                         put("identity", entry.identity.toString())
                         put("status", entry.status)
