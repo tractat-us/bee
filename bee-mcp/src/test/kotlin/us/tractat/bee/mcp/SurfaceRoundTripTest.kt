@@ -108,8 +108,9 @@ class SurfaceRoundTripTest {
      * as written, changes nothing: the card stays where it was dragged, and the Poll's options and the
      * Chat's messages, which the board reads back under data, are taken as the entries the surface
      * already holds, so none is appended twice. The Board and Poll alone reopen as a new surface the
-     * same way. The Chat's messages don't: a message there is a person's, and a session never posts as
-     * anyone else (bee#214).
+     * same way, but without the person's answer: an answer is a person's own, so a session never
+     * writes one for anyone else, and a new surface starts with nobody's. The Chat's messages don't
+     * reopen at all: a message there is a person's, and a session never posts as anyone else (bee#214).
      */
     @Test
     fun aSurfaceReadBackAfterADragRedrawsFromItsSavedSpecUnchanged() = runTest(timeout = 120.seconds) {
@@ -158,10 +159,109 @@ class SurfaceRoundTripTest {
             { assertEquals(data, after["data"], "the redraw leaves the data as it was: the card's column, each option and message once") },
             { assertEquals(null, reopened.isError, "the read-back Board and Poll reopen as a new surface: ${reopened.text()}") },
             { assertEquals(components, again?.get("components"), "the reopened surface has the same components") },
-            { assertEquals(withoutChat, again?.get("data"), "the reopened surface has the same data: the card's column, the options and the answer") },
+            { assertEquals(JsonPrimitive("SSO"), data["answers"]?.jsonObject?.get("human:iain"), "the read-back holds the answer: $data") },
+            {
+                assertEquals(
+                    JsonObject(withoutChat + ("answers" to JsonObject(emptyMap()))),
+                    again?.get("data"),
+                    "the reopened surface has the card's column and the options, but not the person's answer",
+                )
+            },
         )
         rig.close()
     }
+
+    /**
+     * A person's Poll answer is theirs alone (bee#214's rule for Chat): a session redrawing from a
+     * read-back taken before the person changed their answer leaves the newer answer, and a session
+     * writing another peer's answer key outright writes nothing there. Its own key it may write.
+     * Control: the stale read-back does hold the older answer, so the redraw had it to write.
+     */
+    @Test
+    fun aRedrawFromAStaleReadBackLeavesAPersonsNewerAnswer() = runTest(timeout = 120.seconds) {
+        val rig = JoinRig(this).apply { start() }
+        val ada = rig.session("ada")
+        val browser = rig.browser()
+        val components = Json.parseToJsonElement(POLL).jsonArray
+        val opened = ada.call(
+            BeeTools.OPEN,
+            mapOf(
+                "surfaceId" to "pick",
+                "title" to "Pick",
+                "components" to components,
+                "data" to Json.parseToJsonElement("""{"answers":{}}"""),
+                "append" to Json.parseToJsonElement("""{"/question":["Which?"],"/options":[{"id":"a","label":"Alpha"},{"id":"b","label":"Beta"}]}"""),
+            ),
+        )
+        browser.state.first { it.surfaceDoc("pick") != null }
+        browser.act("pick", "root", NotionActions.ANSWER, "option" to "a")
+        ada.client.state.first { answers(it, "pick")["human:iain"] == JsonPrimitive("a") }
+        val stale = ada.surface("pick").getValue("data").jsonObject
+        browser.act("pick", "root", NotionActions.ANSWER, "option" to "b")
+        ada.client.state.first { answers(it, "pick")["human:iain"] == JsonPrimitive("b") }
+
+        val redrawn = ada.call(
+            BeeTools.UPDATE,
+            mapOf("surfaceId" to "pick", "components" to components, "data" to JsonObject(stale.mapKeys { "/${it.key}" })),
+        )
+        val afterRedraw = ada.surface("pick").getValue("data").jsonObject["answers"]
+        val direct = ada.call(BeeTools.UPDATE, mapOf("surfaceId" to "pick", "data" to Json.parseToJsonElement("""{"/answers/human:iain":"a"}""")))
+        val afterDirect = ada.surface("pick").getValue("data").jsonObject["answers"]
+        val own = ada.bridge.self.toString()
+        val ownAnswer = ada.call(BeeTools.UPDATE, mapOf("surfaceId" to "pick", "data" to JsonObject(mapOf("/answers" to JsonObject(mapOf(own to JsonPrimitive("a")))))))
+        val afterOwn = ada.surface("pick").getValue("data").jsonObject["answers"]?.jsonObject
+        assertAll(
+            { assertEquals(null, opened.isError, "the poll opens: ${opened.text()}") },
+            { assertEquals(JsonPrimitive("a"), stale["answers"]?.jsonObject?.get("human:iain"), "control: the stale read-back holds the older answer: $stale") },
+            { assertEquals(null, redrawn.isError, "the stale read-back still redraws: ${redrawn.text()}") },
+            { assertEquals(JsonObject(mapOf("human:iain" to JsonPrimitive("b"))), afterRedraw, "the redraw leaves the person's newer answer") },
+            { assertEquals(null, direct.isError, "a write to another peer's answer is passed over, not refused: ${direct.text()}") },
+            { assertEquals(JsonObject(mapOf("human:iain" to JsonPrimitive("b"))), afterDirect, "a session never writes another peer's answer") },
+            { assertEquals(null, ownAnswer.isError, "the session answers as itself: ${ownAnswer.text()}") },
+            { assertEquals(JsonPrimitive("a"), afterOwn?.get(own), "the session's own answer is written: $afterOwn") },
+            { assertEquals(JsonPrimitive("b"), afterOwn?.get("human:iain"), "beside the person's, untouched: $afterOwn") },
+        )
+        rig.close()
+    }
+
+    /**
+     * A Poll option is an appended entry, never rewritten: a read-back that names a held option's id
+     * with another label is refused, as a Chat refuses a message it doesn't hold, rather than
+     * appended as a second option with the same id. Control: the same options as held are passed
+     * over without error, so the refusal is the relabel's.
+     */
+    @Test
+    fun aRelabelledPollOptionIsRefusedAndChangesNothing() = runTest(timeout = 120.seconds) {
+        val rig = JoinRig(this).apply { start() }
+        val ada = rig.session("ada")
+        val opened = ada.call(
+            BeeTools.OPEN,
+            mapOf(
+                "surfaceId" to "pick",
+                "title" to "Pick",
+                "components" to Json.parseToJsonElement(POLL).jsonArray,
+                "data" to Json.parseToJsonElement("""{"answers":{}}"""),
+                "append" to Json.parseToJsonElement("""{"/question":["Which?"],"/options":[{"id":"a","label":"Alpha"},{"id":"b","label":"Beta"}]}"""),
+            ),
+        )
+        val held = ada.surface("pick").getValue("data").jsonObject.getValue("options")
+        val same = ada.call(BeeTools.UPDATE, mapOf("surfaceId" to "pick", "data" to JsonObject(mapOf("/options" to held))))
+        val relabel = ada.call(
+            BeeTools.UPDATE,
+            mapOf("surfaceId" to "pick", "data" to Json.parseToJsonElement("""{"/options":[{"id":"a","label":"Alpha 2"},{"id":"b","label":"Beta"}]}""")),
+        )
+        val after = ada.surface("pick").getValue("data").jsonObject["options"]
+        assertAll(
+            { assertEquals(null, opened.isError, "the poll opens: ${opened.text()}") },
+            { assertEquals(null, same.isError, "control: the options as held pass: ${same.text()}") },
+            { assertEquals(true, relabel.isError, "a relabelled option is refused: ${relabel.text()}") },
+            { assertEquals(held, after, "the refused relabel changes nothing") },
+        )
+        rig.close()
+    }
+
+    private fun answers(state: BoardState, surfaceId: String): JsonObject =
+        state.surfaceDoc(surfaceId)?.toSurfaceView(surfaceId)?.data?.get("answers") as? JsonObject ?: JsonObject(emptyMap())
 
     /** The `busy` [card] on surface [surfaceId] holds, as `bee_board` reads it back, or null. */
     private suspend fun Session.busy(surfaceId: String, card: String): String? =
@@ -200,6 +300,8 @@ class SurfaceRoundTripTest {
 
     private companion object {
         val BOARD = """[{"id":"root","component":"Board","columns":{"@path":"/columns"},"cards":{"@path":"/cards"}}]"""
+
+        val POLL = """[{"id":"root","component":"Poll","question":{"@path":"/question"},"options":{"@path":"/options"},"answers":{"@path":"/answers"}}]"""
 
         /** A Board, a Poll and a Chat: the three Notions whose data people change on the board. */
         val PLAN = """
