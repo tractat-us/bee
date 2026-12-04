@@ -1,5 +1,6 @@
 package us.tractat.bee.core
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /**
@@ -35,5 +36,34 @@ data class InviteLinks(val numeric: List<String>, val named: String, val joins: 
 
     companion object {
         const val PATH: String = "/invite"
+    }
+}
+
+/**
+ * Why the host refused a page its join link, or an invite: the JSON body of a 403 from
+ * [InviteLinks.PATH]. A 403 alone can't tell the page which words to show, and a page whose key the
+ * host no longer admits needs other words than a `--lan` page off the host's machine.
+ *
+ * A page that can't read the body (none, a proxy's own, or a reason it doesn't know) treats the
+ * 403 as it did before there was one.
+ *
+ * @param refused why, in a word the page reads
+ * @param why the same in a sentence, for a person reading the answer
+ */
+@Serializable
+data class InviteRefusal(val refused: Reason, val why: String) {
+    /** Why the host refused. */
+    @Serializable
+    enum class Reason {
+        /** A hosted board, and the page's key is missing or one the host doesn't admit: never given, or forgotten since. */
+        @SerialName("not-admitted")
+        NotAdmitted,
+
+        /**
+         * A `--lan` host, and the page isn't its owner's own: another device, or a keyed page, even
+         * one on the host's machine. Only the owner's page, on that machine and holding no key, is given the link.
+         */
+        @SerialName("not-the-owners-page")
+        NotTheOwnersPage,
     }
 }
