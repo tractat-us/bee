@@ -46,7 +46,8 @@ import kotlin.time.Duration.Companion.seconds
  *   ([CardView.unheard]) carries `data-unheard`, which mutes its actions, and a
  *   `.bee-card-unheard` line saying so. The actions stay live: the record still lands on the board.
  *
- * - **Every name shows as [PeerLook] shows it**: `🤖 iain` for an agent, with the peer's colour.
+ * - **Every name shows as [PeerLook] shows it**: `🤖 iain` for an agent, with the peer's colour,
+ *   and `🤖 iain #6b3c` when the view shows another agent named iain too ([BoardView.alike]).
  *
  * DOM hooks: `article.bee-card[data-surface-id]`, its `.bee-card-title` and `.bee-card-opener`
  * (`data-peer`, the opener's identity), `.bee-card-state`, `.bee-card-working`, and `.bee-badge`
@@ -57,7 +58,7 @@ import kotlin.time.Duration.Companion.seconds
  */
 class BoardChrome(private val root: Element, private val strip: Element) {
     private val cards = mutableMapOf<String, Card>()
-    private var peers: List<PeerView>? = null
+    private var peers: Pair<List<PeerView>, Set<String>>? = null
     private val hint: HTMLElement = (root.appendChild(emptyHint()) as HTMLElement).also { it.hidden = true }
     private val empty = MutableStateFlow(false)
 
@@ -97,9 +98,9 @@ class BoardChrome(private val root: Element, private val strip: Element) {
         empty.value = view.cards.isEmpty()
         val open = view.cards.map { it.surfaceId }.toSet()
         (cards.keys - open).forEach { id -> cards.remove(id)?.element?.remove() }
-        view.cards.forEachIndexed { index, it -> card(it.surfaceId).show(it, index) }
+        view.cards.forEachIndexed { index, it -> card(it.surfaceId).show(it, index, view.alike) }
         adoptPlaceholders()
-        if (view.peers != peers) showPeers(view.peers)
+        if (view.peers to view.alike != peers) showPeers(view.peers, view.alike)
     }
 
     private fun card(id: String): Card = cards.getOrPut(id) { Card(id).also { root.appendChild(it.element) } }
@@ -110,8 +111,8 @@ class BoardChrome(private val root: Element, private val strip: Element) {
             .forEach { placeholder -> placeholder.getAttribute(SURFACE_ID)?.let { slot(it).appendChild(placeholder) } }
     }
 
-    private fun showPeers(shown: List<PeerView>) {
-        peers = shown
+    private fun showPeers(shown: List<PeerView>, alike: Set<String>) {
+        peers = shown to alike
         while (strip.firstChild != null) strip.firstChild?.let { strip.removeChild(it) }
         shown.forEach { peer ->
             val item = strip.appendChild(element("li", "bee-peer")) as Element
@@ -119,7 +120,7 @@ class BoardChrome(private val root: Element, private val strip: Element) {
             item.setAttribute("data-state", peer.state.name)
             (peer.state as? PeerState.Departed)?.let { item.setAttribute(REASON, reasonName(it.reason)) }
             item.setAttribute("title", "${peer.identity}: ${label(peer)}")
-            item.appendChild(PeerLook.element(peer.identity, "bee-peer-name"))
+            item.appendChild(PeerLook.element(peer.identity, "bee-peer-name", alike))
             item.appendChild(element("span", "bee-peer-state").also { it.textContent = label(peer) })
             peer.status?.let { status -> item.appendChild(element("span", "bee-peer-status").also { it.textContent = status }) }
         }
@@ -130,18 +131,18 @@ class BoardChrome(private val root: Element, private val strip: Element) {
         val element: HTMLElement = (element("article", CARD_CLASS) as HTMLElement).also { it.setAttribute(SURFACE_ID, id) }
         private val head = element.appendChild(element("header", "bee-card-head")) as Element
         val body: Element = element.appendChild(element("div", "bee-card-body")) as Element
-        private var shown: CardView? = null
+        private var shown: Pair<CardView, Set<String>>? = null
 
-        /** Shows [view] as the board's [index]th card. */
-        fun show(view: CardView, index: Int) {
+        /** Shows [view] as the board's [index]th card, naming agents as [alike] says. */
+        fun show(view: CardView, index: Int, alike: Set<String>) {
             element.style.order = index.toString()
-            if (view == shown) return
-            shown = view
+            if (view to alike == shown) return
+            shown = view to alike
             while (head.firstChild != null) head.firstChild?.let { head.removeChild(it) }
             head.appendChild(element("h2", "bee-card-title").also { it.textContent = view.title })
             val meta = head.appendChild(element("p", "bee-card-meta")) as Element
             meta.appendChild(element("span", "bee-card-by").also { it.textContent = "opened by " })
-            meta.appendChild(PeerLook.element(view.openedBy, "bee-card-opener"))
+            meta.appendChild(PeerLook.element(view.openedBy, "bee-card-opener", alike))
             when (val opener = view.opener) {
                 is OpenerState.Attached -> meta.working(opener.status)
                 is OpenerState.Listening -> meta.live(LISTENING).working(opener.status)
@@ -153,7 +154,7 @@ class BoardChrome(private val root: Element, private val strip: Element) {
                             it.textContent = departedText(opener.reason)
                         },
                     )
-                    if (view.unheard) head.appendChild(element("p", UNHEARD_CLASS).also { it.textContent = unheardText(view.openedBy, opener.reason) })
+                    if (view.unheard) head.appendChild(element("p", UNHEARD_CLASS).also { it.textContent = unheardText(view.openedBy, opener.reason, alike) })
                 }
                 OpenerState.Away -> Unit
             }
@@ -166,7 +167,7 @@ class BoardChrome(private val root: Element, private val strip: Element) {
                 badge.setAttribute("data-claim-target", claim.target)
                 badge.setAttribute("title", "${claim.target}, ${if (claim.orphaned) "orphaned" else "held"} by ${claim.holder}")
                 badge.appendChild(document.createTextNode(if (claim.orphaned) "orphaned: " else "claimed by "))
-                badge.appendChild(PeerLook.element(claim.holder, "bee-badge-holder"))
+                badge.appendChild(PeerLook.element(claim.holder, "bee-badge-holder", alike))
                 if (claim.orphaned) badge.appendChild(document.createTextNode(" left"))
             }
         }
@@ -206,8 +207,8 @@ class BoardChrome(private val root: Element, private val strip: Element) {
         }
 
         /** The line under a card whose opener is gone: `🤖 iain left — answers here wait for another session`. */
-        fun unheardText(openedBy: PeerIdentity, reason: DepartReason): String =
-            "${PeerLook.label(openedBy)} ${departedText(reason)} — answers here wait for another session"
+        fun unheardText(openedBy: PeerIdentity, reason: DepartReason, alike: Set<String>): String =
+            "${PeerLook.label(openedBy, alike)} ${departedText(reason)} — answers here wait for another session"
 
         /** The empty board's hint: what it is, and the whiteboard prompt that starts a session on it. */
         fun emptyHint(): Element = element("p", HINT_CLASS).also { hint ->

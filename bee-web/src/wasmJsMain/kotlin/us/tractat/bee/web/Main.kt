@@ -669,15 +669,19 @@ internal fun Element.appendElement(tag: String, id: String): Element =
         appendChild(it)
     }
 
-/** Every record on the board, in sequence order, each with what its basis saw. */
+/**
+ * Every record on the board, in sequence order, each with what its basis saw. Its actors read apart
+ * as [PeerLook] reads them: an instance on agents that share a name among the records.
+ */
 private fun showRecords(list: Element, state: BoardState) {
     val shown = state.records.entries().map { it.second }
+    val alike = PeerLook.alike(shown.map { it.actor })
     while (list.childElementCount > shown.size) list.lastElementChild?.remove()
     shown.forEachIndexed { index, record ->
         val item = list.children.item(index) ?: list.appendElement("li", "record-$index")
         item.setAttribute("data-surface-id", record.surfaceId)
         item.textContent = ""
-        item.appendChild(PeerLook.element(record.actor, "record-actor"))
+        item.appendChild(PeerLook.element(record.actor, "record-actor", alike))
         item.appendChild(document.createTextNode(" ${describe(record)}"))
     }
 }
