@@ -29,7 +29,7 @@ These only read, so nobody else sees them happen:
 
 | Tool | What it does |
 |---|---|
-| `bee_board` | Reads the board: the open surfaces with their contents, the closed ones, who is attached, and the claims. |
+| `bee_board` | Reads the board: the open surfaces with their contents, the closed ones, who is attached, how many of them are people (`peopleAttached`), and the claims. |
 | `bee_examples` | Reads the cheat-sheet: one small surface for each kind of component the board can show, ready to put up as it stands. |
 | `bee_list_actions` | Lists the action records on one surface, or on every surface this session opened, without waiting, leaving out the ones the session wrote itself. |
 
