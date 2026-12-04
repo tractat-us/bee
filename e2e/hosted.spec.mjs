@@ -220,6 +220,23 @@ test('an invite link admits whoever opens it, under the name they give, and is r
   expect((await lineOf(robin)).key).not.toBe(line.key);
 });
 
+// A tab whose key the host no longer admits, as after a deploy that forgot its devices (bee#325):
+// Join's phone choice says to pair again, and the control it names is there.
+test('a tab the board no longer admits is told to pair again, not sent to the board\'s computer', async ({ browser }) => {
+  const lee = await device(browser, '203.0.113.27');
+  const refused = lee.waitForResponse((response) => new URL(response.url()).pathname === '/invite');
+  await lee.goto(`${origin}/?name=lee#k=a-key-this-host-forgot`);
+  const answer = await refused;
+  expect(answer.status()).toBe(403);
+  expect((await answer.json()).refused).toBe('not-admitted');
+  await lee.locator('#bar #join-toggle').click();
+  await expect(lee.locator('#invite-unreachable')).toHaveText(
+    'This tab is no longer admitted to the board. Choose “Pair this screen again” to pair it afresh.',
+  );
+  await expect(lee.locator('#pair-again')).toHaveText('Pair this screen again');
+  await expect(lee.locator('#pair-again')).toBeVisible();
+});
+
 test('an invite the board never made says so, and offers pairing by code instead', async ({ browser }) => {
   const owner = await device(browser, '203.0.113.10');
   await owner.goto(`${origin}/?name=morgan#k=${OWNER_KEY}`);
