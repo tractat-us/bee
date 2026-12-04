@@ -129,8 +129,8 @@ link alone, and keeps invites and the host's key. The owner key isn't in the fil
 touches it, and a Claude kept on it comes back as itself after a forget, as a keyless one on the
 host's own machine does (invariant 6). A live socket isn't closed by anything else.
 
-**A Claude on HTTP holds the URL its person copied, and the key in it.** The page's "Bring your
-Claude" line carries the tab's own key ([`BringYourClaude.kt`](../../bee-web/src/wasmJsMain/kotlin/us/tractat/bee/web/BringYourClaude.kt)),
+**A Claude on HTTP holds the URL its person copied, and the key in it.** Join's "A Claude"
+line carries the tab's own key ([`BringYourClaude.kt`](../../bee-web/src/wasmJsMain/kotlin/us/tractat/bee/web/BringYourClaude.kt)),
 so a Claude's key is its person's. The host runs a bridge per session, which dials the board on
 loopback with the host's own `bridgeKey`. It keeps each resumable session's identities in
 `http-sessions.json` under the SHA-256 of its `?k=` (invariant 6).

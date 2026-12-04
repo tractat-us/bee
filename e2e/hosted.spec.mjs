@@ -8,8 +8,8 @@
 // the X-Forwarded-For a proxy would append, so pairing limits each by its own address.
 //
 // Iain's flow, end to end: the owner opens the board by the owner link, a teammate opens the bare
-// URL and shows a code, the owner types it and presses Admit, and the teammate's Bring your Claude
-// line carries the teammate's own key.
+// URL and shows a code, the owner types it and presses Admit, and the teammate's line under Join,
+// "A Claude", carries the teammate's own key.
 import { test, expect } from '@playwright/test';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
