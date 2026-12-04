@@ -1,6 +1,7 @@
 package us.tractat.bee.a2ui
 
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -138,6 +139,34 @@ class SurfaceValidatorTest {
                 "Component \"root\" is a Board whose card \"c4\" has href \"https://\", which isn't an http: or https: URL.",
                 "Component \"root\" is a Board whose card \"c5\" has href 7, which isn't an http: or https: URL.",
                 "Component \"root\" is a Board whose card \"c6\" has detail [\"x\"], which isn't a string.",
+            ),
+            SurfaceValidator.errors(bad),
+        )
+    }
+
+    /** A Board card may say it is being worked on: busy true while an agent works on it, false once it's done. */
+    @Test
+    fun aBoardCardThatIsBusyOrNotIsValid() {
+        val cards = boardWith(
+            "c1" to card { put("busy", true) },
+            "c2" to card { put("busy", false) },
+        )
+        assertEquals(emptyList(), SurfaceValidator.errors(cards))
+    }
+
+    /** busy is true or false: a string, a number or null is named, so the page never guesses what it means. */
+    @Test
+    fun aBoardCardWhoseBusyIsNoBooleanIsNamed() {
+        val bad = boardWith(
+            "c1" to card { put("busy", "true") },
+            "c2" to card { put("busy", 1) },
+            "c3" to card { put("busy", JsonNull) },
+        )
+        assertEquals(
+            listOf(
+                "Component \"root\" is a Board whose card \"c1\" has busy \"true\", which isn't true or false.",
+                "Component \"root\" is a Board whose card \"c2\" has busy 1, which isn't true or false.",
+                "Component \"root\" is a Board whose card \"c3\" has busy null, which isn't true or false.",
             ),
             SurfaceValidator.errors(bad),
         )

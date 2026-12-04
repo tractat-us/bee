@@ -28,8 +28,9 @@ object SurfaceValidator {
 
     /**
      * Columns and draggable cards ([NotionActions]): binds `columns` and `cards`. A card is
-     * `{label, column, href?, detail?}`: its label links to `href`, an `http:` or `https:` URL,
-     * and `detail` is one muted line under it ([cardErrors]).
+     * `{label, column, href?, detail?, busy?}`: its label links to `href`, an `http:` or `https:`
+     * URL, `detail` is one muted line under it, and `busy`, true or false, shows a working marker
+     * ([cardErrors]).
      */
     const val BOARD = "Board"
 
@@ -147,7 +148,8 @@ object SurfaceValidator {
 
     /**
      * The problems with the cards a Board [component] binds in [data]: an `href` that isn't an
-     * `http:` or `https:` URL string (empty is fine: it clears the link), or a `detail` that isn't a string. Cards not written yet are fine.
+     * `http:` or `https:` URL string (empty is fine: it clears the link), a `detail` that isn't a string,
+     * or a `busy` that isn't true or false. Cards not written yet are fine.
      */
     private fun cardErrors(id: String, component: JsonObject, data: JsonObject): List<String> {
         if (component["component"]?.stringOrNull() != BOARD) return emptyList()
@@ -162,9 +164,16 @@ object SurfaceValidator {
                 card["detail"]?.takeUnless { it.stringOrNull() != null }?.let {
                     "Component \"$id\" is a Board whose card \"$cardId\" has detail $it, which isn't a string."
                 },
+                card["busy"]?.takeUnless { isBoolean(it) }?.let {
+                    "Component \"$id\" is a Board whose card \"$cardId\" has busy $it, which isn't true or false."
+                },
             )
         }
     }
+
+    /** Whether [value] is a JSON `true` or `false`, never the string "true". */
+    private fun isBoolean(value: JsonElement): Boolean =
+        value is JsonPrimitive && !value.isString && (value.content == "true" || value.content == "false")
 
     /** Whether [href] is a string naming an `http:` or `https:` URL, case aside. */
     private fun isCardHref(href: JsonElement): Boolean {
