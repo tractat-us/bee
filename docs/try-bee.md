@@ -39,9 +39,9 @@ You need the link the board's owner sent you. It looks like `http://192.168.1.5:
     ```
 
     Within half a minute your session puts a drawing and some questions on the board, on every
-    screen at once. It shows there as 🤖 and your name. Click an answer and your session reacts. Talk to it as usual and it keeps the
-    board current. Keep the topic to one word, or one hyphenated word: Claude Code may pass only
-    the first word.
+    screen at once. It shows there as 🤖 and your name. Click an answer and your session reacts.
+    Talk to it as usual and it keeps the board current. Keep the topic to one word, or one
+    hyphenated word: Claude Code may pass only the first word.
 
 The link admits whoever holds it, across the owner's restarts, until they make a new one. If the
 board goes offline for a moment, the owner probably restarted it. The page reconnects on its own,
