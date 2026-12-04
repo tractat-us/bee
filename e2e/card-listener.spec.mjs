@@ -63,7 +63,7 @@ test('an agent card reads listening while its bridge waits, and mutes its action
     await expect(card).toHaveAttribute('data-unheard', '', SEEN);
     await expect(card.locator('.bee-card-gone')).toHaveText('left');
     await expect(card.locator('.bee-card-state')).toHaveCount(0);
-    await expect(card.locator('.bee-card-unheard')).toHaveText(`${NAME} left — answers here wait for another session`);
+    await expect(card.locator('.bee-card-unheard')).toHaveText(`🤖 ${NAME} left — answers here wait for another session`);
     // Muted, never hidden: the question and options still show, and an answer still lands on the board.
     await expect(card.locator('bee-poll .question')).toHaveText('Which first?');
     await expect(option('Passkeys')).toHaveCSS('opacity', '0.5');
