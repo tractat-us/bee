@@ -244,7 +244,9 @@ class BeeBridge(
         val posted = mutableSetOf<JsonElement>()
         var closed = emptyList<String>()
         val collections = mutableListOf<Pair<String, JsonArray>>()
-        val rest = ReadBackData.take("", data, SurfaceValidator.appendedBindings(components), collections) as? JsonObject ?: JsonObject(emptyMap())
+        // An object at the root stays one: take and ownAnswersOnly drop keys of it, never it.
+        val held = ReadBackData.take("", data, SurfaceValidator.appendedBindings(components), collections) as JsonObject
+        val rest = ReadBackData.ownAnswersOnly("", held, SurfaceValidator.answerBindings(components), by.toString()) as JsonObject
         write(surfaceId, posted) { state ->
             require(state.surfaceDoc(surfaceId) == null) { "Surface $surfaceId is already on the board; update or reopen it." }
             val now = clock()

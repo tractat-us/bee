@@ -34,6 +34,29 @@ internal object ReadBackData {
         )
     }
 
+    /**
+     * [value], to be written as data at [pointer], without any key of a Poll's answers at one of
+     * [answers] but [own]'s. An answer is its peer's own (bee#214): a read-back holds every peer's,
+     * and writing them back would undo any answer changed since, or cast it on a new surface. The
+     * rest still writes, so a read-back redraws. Returns null when the write is to another peer's
+     * answer itself. An answers object keeps [own]'s key only, so it is still written as an object.
+     */
+    fun ownAnswersOnly(pointer: String, value: JsonElement, answers: Set<String>, own: String): JsonElement? {
+        if (answers.isEmpty()) return value
+        val at = normalized(pointer) ?: return value
+        answers.firstOrNull { at.startsWith("$it/") }?.let { poll ->
+            return value.takeIf { SurfaceFormat.segments(at)[SurfaceFormat.segments(poll).size] == own }
+        }
+        if (value !is JsonObject) return value
+        if (at in answers) return JsonObject(value.filterKeys { it == own })
+        if (answers.none { it.startsWith("$at/") }) return value
+        return JsonObject(
+            value.entries.mapNotNull { (key, child) ->
+                ownAnswersOnly("$at/${SurfaceFormat.escapeSegment(key)}", child, answers, own)?.let { key to it }
+            }.toMap(),
+        )
+    }
+
     /** Of [entries], those [held] doesn't hold, in order: each entry held is matched once. */
     fun missing(entries: JsonArray, held: JsonArray?): List<JsonElement> {
         val unmatched = held.orEmpty().toMutableList()
