@@ -7,7 +7,7 @@ board. This page lists all of it: two prompts you type, and the tools the sessio
 
 | Type this | What the session does |
 |---|---|
-| `/mcp__bee__whiteboard [topic]` | Whiteboards with the people in the room: draws the topic, or asks on the board what to work on, keeps the board current as you talk, and reacts to clicks and typing until someone says done. |
+| `/mcp__bee__whiteboard [topic]` | Whiteboards with the people in the room: draws a topic, works with a board already up, or asks on the board what to work on; draws what people ask for, and reacts to clicks and typing until someone says done. |
 | `/mcp__bee__checkin [focus]` | Keeps one status card for itself on the board, named after its repo, and asks you for decisions with buttons, until you press **Done** or **Pause** on the card. |
 
 Both arguments are optional. Keep each to one word: Claude Code may pass only the first word that
