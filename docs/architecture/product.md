@@ -71,8 +71,8 @@ get onto it. A rule here binds every subsystem that puts something in front of a
   and `f` or `Escape` leaves it. The board fills the tab without the surfaces' headers, surfaces
   share its width, and the board zooms to fit the tab with no scroll: a short one grows, up to
   twice its size, and a tall one shrinks, down to half. It grows only when the view opens, the
-  window resizes or a tab is switched, and shrinks between those only when the board outgrows the
-  tab, so it holds still under a presenter. `i` shows the attached people over the board without
+  window resizes, a tab is switched or a surface opens or closes, and shrinks between those only
+  when the board outgrows the tab, so it holds still under a presenter. `i` shows the attached people over the board without
   moving it, never the headers or the Invite code. It has no control on the page
   ([`BoardOnlyView.kt`](../../bee-web/src/wasmJsMain/kotlin/us/tractat/bee/web/BoardOnlyView.kt)).
 

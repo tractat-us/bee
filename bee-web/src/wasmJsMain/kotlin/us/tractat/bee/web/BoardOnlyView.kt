@@ -22,9 +22,10 @@ import kotlin.math.abs
  * - **Fits the tab, and holds still.** [fit] zooms the board so it needs no scroll either way: up
  *   to [CEILING], so a short board fills a shared screen, and down to [FLOOR], below which text is
  *   too small to read and the page scrolls instead. It refits both ways only on [Occasion.Refit]:
- *   entering the view, a window resize, or a switch to another tab of a Tabs. Between those, a
- *   board that changes size ([Occasion.Content]) only shrinks, and only when it overflows the tab,
- *   so a card dropped on a Board or a Sketch reporting its height doesn't move it ([decide]).
+ *   entering the view, a window resize, a switch to another tab of a Tabs, or a surface opened or
+ *   closed, so a board that loses a surface grows back. Between those, a board that changes size
+ *   ([Occasion.Content]) only shrinks, and only when it overflows the tab, so a card dropped on a
+ *   Board or a Sketch reporting its height doesn't move it ([decide]).
  * - **The bar on request.** `i` toggles `data-reveal`, which shows the bar (the attached people)
  *   over the board without moving it; the surfaces' headers stay hidden. It never opens the Invite
  *   panel: on a hosted board that shows a live join link and its QR code, which a shared screen
@@ -46,6 +47,7 @@ internal class BoardOnlyView private constructor(private val board: HTMLElement)
         document.addEventListener("keydown", { event -> onKey(event as KeyboardEvent) })
         window.addEventListener("resize", { fit(Occasion.Refit) })
         onTabSwitch { fit(Occasion.Refit) }
+        onCardsChange(board) { fit(Occasion.Refit) }
         observeSize(board) { fit(Occasion.Content) }
     }
 
@@ -121,7 +123,10 @@ internal class BoardOnlyView private constructor(private val board: HTMLElement)
 
     /** Why [fit] runs. */
     internal enum class Occasion {
-        /** Entering the view, a window resize, or a tab switch: the board may grow or shrink. */
+        /**
+         * Entering the view, a window resize, a tab switch, or a surface opened or closed: the
+         * board may grow or shrink.
+         */
         Refit,
 
         /** The board changed size by itself, a card dropped or a Sketch grown: it may only shrink. */
@@ -217,10 +222,12 @@ internal class BoardOnlyView private constructor(private val board: HTMLElement)
         private const val SHRINK_MARGIN = 0.99
 
         /**
-         * The share of the tab's height a fitted board fills. The rest holds about one more Board
-         * card at the zoom a short board grows to: a card's pitch at zoom 1.7 is 87px of 1080.
+         * The share of the tab's height a fitted board fills. The rest, 130px of 1080, holds one
+         * more Board card at any zoom up to [CEILING]: a card's pitch is about 51px at full size,
+         * 102px at 2×. Measured at 1920×1080: a 3×8 Board fits at 1.62, and a card dropped into
+         * its tallest column ends it 1020px down in Chromium, 1031px in WebKit, the zoom held.
          */
-        const val TARGET = 0.92
+        const val TARGET = 0.88
 
         /** A refit that would change the zoom by less than this share of it leaves the zoom alone. */
         const val HOLD = 0.03
@@ -271,6 +278,25 @@ private external fun pageWidth(): Double
     }, true)""",
 )
 private external fun onTabSwitch(onSwitch: () -> Unit)
+
+/**
+ * Calls [onChange] once a surface's card joins or leaves [board], at the next frame, after the
+ * page has drawn it. Other children (the empty-board hint, a placeholder on its way into its card)
+ * don't count. Several cards in one burst call it once.
+ */
+@JsFun(
+    """(board, onChange) => {
+      let pending = false;
+      const isCard = (node) => node.classList?.contains('bee-card');
+      new MutationObserver((mutations) => {
+        if (pending) return;
+        if (!mutations.some((m) => [...m.addedNodes, ...m.removedNodes].some(isCard))) return;
+        pending = true;
+        requestAnimationFrame(() => { pending = false; onChange(); });
+      }).observe(board, { childList: true });
+    }""",
+)
+private external fun onCardsChange(board: Element, onChange: () -> Unit)
 
 /** Calls [onChange] whenever [element]'s size changes. */
 @JsFun("(element, onChange) => new ResizeObserver(() => onChange()).observe(element)")

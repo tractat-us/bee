@@ -40,6 +40,10 @@ test.beforeAll(async () => {
   host = new Host(await freePort(), mkdtempSync(join(tmpdir(), 'bee-board-only-fit-')));
   await host.start();
   agent = await startAgent('e2e-board-only-fit', { port: host.port });
+});
+
+/** Opens the Tabs surface the tests measure. The first test opens it onto an empty board. */
+async function openTabs() {
   await agent.call('bee_surface_open', {
     surfaceId: TABS,
     title: 'The talk',
@@ -50,7 +54,7 @@ test.beforeAll(async () => {
     ],
     data: { short: board(8), tall: board(24) },
   });
-});
+}
 
 test.afterAll(async () => {
   await agent?.kill();
@@ -85,6 +89,32 @@ async function settled(page) {
   return last;
 }
 
+// First: the board is empty until it opens the Tabs surface the tests after it measure.
+test('a page opened into the view on an empty board grows to fit a surface opened after it, and grows back when one closes', async ({ page }) => {
+  await page.goto(`${host.url}/?name=alex&view=board`);
+  await expect(page.locator('#status')).toHaveText(/^online/, { timeout: 15_000 });
+  await expect(page.locator('#board article.bee-card')).toHaveCount(0);
+  await openTabs();
+  await expect(card(page).locator('bee-board [data-column="done"]')).toBeVisible({ timeout: 10_000 });
+  const grown = await settled(page);
+  expect(grown).toBeGreaterThan(1);
+  expect(await scrolls(page)).toBe(false);
+  // A tall surface beside it shrinks the board; closing it grows the board back.
+  const tall = 'board-only-tall';
+  await agent.call('bee_surface_open', {
+    surfaceId: tall,
+    title: 'Tall',
+    components: [{ id: 'root', component: 'Board', columns: { '@path': '/columns' }, cards: { '@path': '/cards' } }],
+    data: board(24),
+  });
+  await expect.poll(() => zoom(page)).toBeLessThan(1);
+  await agent.call('bee_surface_close', { surfaceId: tall });
+  await expect(page.locator(`#board article.bee-card[data-surface-id="${tall}"]`)).toHaveCount(0);
+  await expect.poll(() => zoom(page)).toBeGreaterThan(1);
+  expect(await settled(page)).toBeCloseTo(grown, 2);
+  expect(await scrolls(page)).toBe(false);
+});
+
 test('a short Board grows to fill a 1920×1080 tab, no scroll either way, never past 2×', async ({ page }) => {
   await open(page, '/?name=alex&view=board');
   const grown = await settled(page);
@@ -94,7 +124,7 @@ test('a short Board grows to fill a 1920×1080 tab, no scroll either way, never 
   expect(await scrolls(page)).toBe(false);
   // It fills the tab: the board reaches well down it, not the lower third left empty.
   const bottom = await page.evaluate(() => document.getElementById('board').getBoundingClientRect().bottom);
-  expect(bottom).toBeGreaterThan(1080 * 0.9);
+  expect(bottom).toBeGreaterThan(1080 * 0.85);
 });
 
 test('switching to a taller tab shrinks the board to fit, and back to the shorter one grows it again', async ({ page }) => {

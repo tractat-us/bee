@@ -85,7 +85,7 @@ class BoardOnlyViewTest {
     @Test
     fun aShortBoardGrowsToTheTargetShareOfTheTabUpToTheCeiling() {
         assertAll(
-            // A tab that ends 690px down a 1080px tab grows until it fills 92% of it.
+            // A tab that ends 690px down a 1080px tab grows until it fills 88% of it.
             { assertEquals(1080.0 / 690 * BoardOnlyView.TARGET, fit(height = 690.0), absoluteTolerance = 1e-9) },
             { assertEquals(BoardOnlyView.CEILING, fit(height = 300.0)) },
         )
@@ -93,7 +93,7 @@ class BoardOnlyViewTest {
 
     @Test
     fun aBoardThatFitsAtFullSizeIsNeverMadeSmaller() {
-        // 1050px fits a 1080px tab; 92% of the tab would be a shade under full size.
+        // 1050px fits a 1080px tab; 88% of the tab would be under full size.
         assertEquals(1.0, fit(height = 1050.0))
     }
 
