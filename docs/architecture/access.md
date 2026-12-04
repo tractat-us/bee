@@ -51,7 +51,10 @@ seed. The kept HTTP sessions of [#159](https://github.com/tractat-us/bee/pull/15
     The join link's key never resumes, whatever the name, since everyone holding the link holds
     it. A paired device's key qualifies, and so does the hosted owner key, though every one of the
     owner's tabs and machines may hold it. Each kept identity goes to at most one session, and two kept sessions under one name and
-    key go to neither. Enforcer: `HttpBridges.resumable` and `KeptIdentities`
+    key go to neither. A session resumes by its name and its caller's key alone, and a name no
+    longer says its tool, so one person's Claude and Codex under one name on one key can resume
+    each other's kept identity; kuilt personas ([#302](https://github.com/tractat-us/bee/issues/302))
+    are expected to tell them apart (Iain, 2026-12-04). Enforcer: `HttpBridges.resumable` and `KeptIdentities`
     ([`KeptSessions.kt`](../../bee-mcp/src/main/kotlin/us/tractat/bee/mcp/KeptSessions.kt),
     `SessionNameTest`, `KeptIdentitiesTest`, `McpHttpRestartTest`'s
     `onlyAPairedDevicesOwnKeyComesBackAsItselfNeverTheJoinLinks`). A `Keyed` call never resumes,
