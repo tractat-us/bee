@@ -46,7 +46,7 @@ class HostIdentityTest {
     }
 
     @Test
-    fun aRevocationOutlivesARestart() = runTest {
+    fun aRevocationOutlivesARestartAndANewLink() = runTest {
         val first = boot()
         val device = DeviceKey.generate().id
         val pass = Grant.issue(first.keys.deviceKey(), device, GrantScope.AnyRoomOfIssuer, issuedAt = ISSUED, notAfter = Grant.NO_EXPIRY)
@@ -55,10 +55,14 @@ class HostIdentityTest {
 
         val restarted = boot()
         val after = restarted.trust().verify(pass, device, ROOM, now = ISSUED + 2)
+        val newLink = boot(KeyReset.NewLink)
+        val afterNewLink = newLink.trust().verify(pass, device, ROOM, now = ISSUED + 2)
         assertAll(
             { assertEquals(GrantVerdict.Valid, before, "rig: the pass admitted before it was revoked") },
             { assertEquals(ISSUED + 1, restarted.revocations.notBefore(device), "the cutoff is read back") },
             { assertEquals(GrantVerdict.Revoked, after, "the restarted host refuses the revoked pass") },
+            // --new-link keeps the key, so a list it dropped would let the revoked pass back in.
+            { assertEquals(GrantVerdict.Revoked, afterNewLink, "--new-link keeps the revocations") },
         )
     }
 
