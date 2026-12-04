@@ -84,7 +84,8 @@ claude --model claude-haiku-5-5 "/mcp__bee__whiteboard <surfaceId>" --append-sys
 It acts only on a move made under the name it knows you by. Anyone else's move isn't a cue. If it
 can't tell which person on the board is you, it asks in the terminal before it starts. Dropping a
 card back into its own column records nothing, so it isn't a cue. A quiet stretch doesn't stop
-it: it stops when you press its Done or tell it you're done, or when nobody is left on the board.
+it. It stops when you tell it you're done, on the board or in its terminal, or when no person is
+left on the board.
 
 With [the Claude Code plugin](plugin.md), the prompt is `/bee:draw <surfaceId>`, and the line
 needs no `--mcp-config`.
@@ -95,11 +96,12 @@ needs no `--mcp-config`.
   watching sees a code or a key.
 - **Join's code is a way in.** If it's on screen when you share:
   - for a board on your laptop, someone watching from elsewhere, on a video call, usually can't
-    reach your network, so the code does nothing for them. Someone in the room on the same Wi-Fi can
-    scan it and join, and keep coming back until you run `bee-up --new-link`.
+    reach your network, so the code does nothing for them. Someone in the room on the same
+    Wi-Fi can scan it and join, and keep coming back until you run `bee-up --new-link`.
   - for a hosted board, anyone who scans it joins, from anywhere, for a day.
 - **Join's A Claude line holds your key.** Never share a screen with it open.
-- **The board itself is plain HTTP** on your network. Don't put on it anything you wouldn't say
-  to the room.
+- **A board on your laptop travels over plain HTTP**, so anyone on your network can read it.
+  Don't put on it anything you wouldn't say to the room.
 
-To shut out someone who got on, [Try bee](try-bee.md#safety) has the one command.
+To shut out someone who got onto a board on your laptop, [Try bee](try-bee.md#safety) has the one
+command.
