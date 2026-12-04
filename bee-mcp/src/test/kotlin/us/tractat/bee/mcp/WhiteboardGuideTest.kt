@@ -227,7 +227,7 @@ class WhiteboardGuideTest {
             },
             {
                 assertTrue(
-                    "Leave out a surface a session still attached opened: its records are that session's." in step(4),
+                    "For the whole board, leave out a surface a session still attached opened: its records are that session's." in step(4),
                     "a follower never takes another live session's clicks: ${step(4)}",
                 )
             },
