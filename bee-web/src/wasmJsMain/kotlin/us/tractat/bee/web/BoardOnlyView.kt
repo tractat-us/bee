@@ -15,14 +15,15 @@ import org.w3c.dom.url.URLSearchParams
  *   there. The `f` key toggles it and `Escape` leaves it. A key typed into a field
  *   ([typingInField]) never does either. Each toggle rewrites the tab's URL with `replaceState`,
  *   so a reload keeps the view. There is no control on the page: product.md invariant 1.
- * - **No chrome.** `:root[data-view="board"]` (index.html) hides the bar, the history strip and
- *   "Details", and lays the board over the tab's whole width: one surface fills it, several share
- *   it in equal columns.
- * - **Fits the tab.** While the board is taller than the tab, [fit] zooms it out until it fits,
- *   never past [FLOOR], below which text is too small to read and the page scrolls instead. It
- *   fits again whenever the tab or the board changes size.
- * - **People on request.** `i` toggles `data-reveal`, which shows the bar (the attached people)
- *   over the board. It never opens the Invite panel: on a hosted board that shows a live join
+ * - **No chrome.** `:root[data-view="board"]` (index.html) hides the bar, the history strip,
+ *   "Details" and each surface's header (its title and who opened it), and lays the board over the
+ *   tab's whole width: one surface fills it, several share it in equal columns.
+ * - **Fits the tab.** [fit] zooms the board to the largest size at which it needs no scroll either
+ *   way: up to [CEILING], so a short board fills a shared screen, and down to [FLOOR], below which
+ *   text is too small to read and the page scrolls instead. It fits again whenever the tab or the
+ *   board changes size, a switch to a shorter or taller tab of a Tabs included.
+ * - **Chrome on request.** `i` toggles `data-reveal`, which shows the bar (the attached people)
+ *   over the board, and the surfaces' headers. It never opens the Invite panel: on a hosted board that shows a live join
  *   link and its QR code, which a shared screen would hand to the audience. The revealed bar keeps
  *   its own Invite control for anyone who means to show it.
  * - **Escape closes before it leaves.** While the bar is revealed, or the Invite or "Bring your
@@ -71,17 +72,23 @@ internal class BoardOnlyView private constructor(private val board: HTMLElement)
         (document.getElementById(id) as? HTMLElement)?.let { !it.hidden } ?: false
     }
 
-    /** Zooms the board out until the page needs no vertical scroll, from 1 down to [FLOOR]. */
+    /**
+     * Zooms the board to the largest size at which the page needs no scroll either way. It measures
+     * the board at full size, so every fit starts from the same place and can't oscillate, takes
+     * [fitScale] from that, then shrinks a step at a time while the zoomed board, reflowed to the
+     * narrower width, still overflows.
+     */
     private fun fit() {
         board.style.removeProperty("zoom")
         if (!on) return
-        var scale = 1.0
+        var scale = fitScale(1.0, contentHeight(), pageWidth(), window.innerHeight, window.innerWidth)
         repeat(FIT_STEPS) {
-            val next = nextScale(scale, contentHeight = pageHeight(), viewHeight = window.innerHeight)
+            board.style.setProperty("zoom", scale.toString())
+            val next = nextScale(scale, contentHeight(), pageWidth(), window.innerHeight, window.innerWidth)
             if (next == scale) return
             scale = next
-            board.style.setProperty("zoom", scale.toString())
         }
+        board.style.setProperty("zoom", scale.toString())
     }
 
     private fun urlWithView(boardOnly: Boolean): String {
@@ -106,8 +113,11 @@ internal class BoardOnlyView private constructor(private val board: HTMLElement)
         /** The smallest zoom fitting goes to: below it, text is too small to read across a room. */
         const val FLOOR = 0.5
 
-        /** Fitting measures, zooms and measures again, since a zoomed-out board reflows narrower. */
-        private const val FIT_STEPS = 8
+        /** The largest zoom fitting goes to: a short board grows to fill a shared screen, this far. */
+        const val CEILING = 2.0
+
+        /** Fitting measures, zooms and measures again, since a zoomed board reflows to a new width. */
+        private const val FIT_STEPS = 12
 
         /** Starts the view on [board], open at once if [params] ask for it. */
         fun start(board: HTMLElement, params: URLSearchParams) {
@@ -128,14 +138,35 @@ internal class BoardOnlyView private constructor(private val board: HTMLElement)
         }
 
         /**
-         * The zoom after [scale], for a page [contentHeight] tall in a tab [viewHeight] tall: the
-         * same while it fits, else smaller in proportion, a shade more, never under [FLOOR].
+         * The zoom that fits, from content [contentHeight] tall and [contentWidth] wide at [scale]
+         * in a tab [viewHeight] by [viewWidth]. Content that fits grows in proportion to the
+         * nearer edge, a shade under it, up to [CEILING]; content that overflows shrinks as
+         * [nextScale] does. Since it works from the content's size at full zoom (its size at
+         * [scale], divided by [scale]), any scale gives the same answer for the same content.
+         *
+         * A board spans the tab's width at any zoom and reflows to it, so width only binds when
+         * something in it is wider than the tab ([contentWidth] over [viewWidth]).
          */
-        internal fun nextScale(scale: Double, contentHeight: Int, viewHeight: Int): Double {
-            if (contentHeight <= viewHeight || scale <= FLOOR) return scale
-            val shrunk = scale * viewHeight / contentHeight * SHRINK_MARGIN
+        internal fun fitScale(scale: Double, contentHeight: Double, contentWidth: Double, viewHeight: Int, viewWidth: Int): Double {
+            if (!fits(contentHeight, contentWidth, viewHeight, viewWidth)) return nextScale(scale, contentHeight, contentWidth, viewHeight, viewWidth)
+            if (contentHeight <= 0.0) return scale
+            val grown = scale * minOf(viewHeight / contentHeight, viewWidth / maxOf(contentWidth, viewWidth.toDouble())) * SHRINK_MARGIN
+            return minOf(CEILING, maxOf(scale, grown))
+        }
+
+        /**
+         * The zoom after [scale], for content [contentHeight] by [contentWidth] in a tab
+         * [viewHeight] by [viewWidth]: the same while it fits, else smaller in proportion to the
+         * edge that overflows most, a shade more, never under [FLOOR].
+         */
+        internal fun nextScale(scale: Double, contentHeight: Double, contentWidth: Double, viewHeight: Int, viewWidth: Int): Double {
+            if (fits(contentHeight, contentWidth, viewHeight, viewWidth) || scale <= FLOOR) return scale
+            val shrunk = scale * minOf(viewHeight / contentHeight, viewWidth / contentWidth) * SHRINK_MARGIN
             return maxOf(FLOOR, minOf(scale - MIN_STEP, shrunk))
         }
+
+        private fun fits(contentHeight: Double, contentWidth: Double, viewHeight: Int, viewWidth: Int): Boolean =
+            contentHeight <= viewHeight && contentWidth <= viewWidth
 
         /** A little under the exact ratio, so rounding never leaves a one-pixel scroll. */
         private const val SHRINK_MARGIN = 0.99
@@ -154,9 +185,17 @@ internal class BoardOnlyView private constructor(private val board: HTMLElement)
 )
 private external fun typingInField(event: Event): Boolean
 
-/** The page's whole height, scrolled or not. */
-@JsFun("() => document.documentElement.scrollHeight")
-private external fun pageHeight(): Int
+/**
+ * The height of what the page holds, scrolled or not, and short of the tab when it is short: the
+ * body's own height, which the view leaves at its content's (index.html), not the page's, which is
+ * never less than the tab.
+ */
+@JsFun("() => document.body.getBoundingClientRect().height")
+private external fun contentHeight(): Double
+
+/** The page's whole width, scrolled or not: more than the tab only when something overflows it. */
+@JsFun("() => document.documentElement.scrollWidth")
+private external fun pageWidth(): Double
 
 /** Calls [onChange] whenever [element]'s size changes. */
 @JsFun("(element, onChange) => new ResizeObserver(() => onChange()).observe(element)")
