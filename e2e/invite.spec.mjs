@@ -153,3 +153,51 @@ test('a caller off loopback is refused the link, whatever header it sends', asyn
   expect(response.status).toBe(403);
   expect(await response.text()).not.toContain(key);
 });
+
+// A proxy can hold a response back for ever (bee#209): the page gives up on the link after a few
+// seconds and says so, rather than say "Asking…" for good.
+test('a host that never answers for the link gets the couldn\'t-ask message, not "Asking…" for ever', async ({ page }) => {
+  await page.route((url) => url.pathname === '/invite', () => {});
+  await openBoard(page, '/?name=alex');
+  await toggle(page).click();
+  await expect(page.locator('#invite-unreachable')).toHaveText(
+    "Couldn't ask the board for a join link. Reload the page to try again.",
+    { timeout: 10_000 },
+  );
+});
+
+// The ARIA tabs pattern: only the selected tab is in the Tab order, the arrows, Home and End switch
+// tabs and move focus with them, and a pane with nothing to focus takes focus itself.
+test('the arrow keys, Home and End switch Join\'s tabs, and focus follows', async ({ page }) => {
+  await openBoard(page, '/?name=alex');
+  await toggle(page).click();
+  const phoneTab = page.locator('#join-phone');
+  const claudeTab = page.locator('#join-claude');
+  const selected = async (tab, other) => {
+    await expect(tab).toHaveAttribute('aria-selected', 'true');
+    await expect(tab).toHaveAttribute('tabindex', '0');
+    await expect(tab).toBeFocused();
+    await expect(other).toHaveAttribute('aria-selected', 'false');
+    await expect(other).toHaveAttribute('tabindex', '-1');
+  };
+  await expect(phoneTab).toHaveAttribute('tabindex', '0');
+  await expect(claudeTab).toHaveAttribute('tabindex', '-1');
+  // On a host without --lan the phone pane holds only words, so it takes focus itself.
+  await expect(page.locator('#invite-unreachable')).toBeVisible();
+  await expect(phone(page)).toHaveAttribute('tabindex', '0');
+
+  await phoneTab.focus();
+  await page.keyboard.press('ArrowRight');
+  await selected(claudeTab, phoneTab);
+  await expect(claude(page)).toBeVisible();
+  await expect(phone(page)).toBeHidden();
+  await page.keyboard.press('ArrowRight');
+  await selected(phoneTab, claudeTab);
+  await expect(phone(page)).toBeVisible();
+  await page.keyboard.press('ArrowLeft');
+  await selected(claudeTab, phoneTab);
+  await page.keyboard.press('Home');
+  await selected(phoneTab, claudeTab);
+  await page.keyboard.press('End');
+  await selected(claudeTab, phoneTab);
+});
