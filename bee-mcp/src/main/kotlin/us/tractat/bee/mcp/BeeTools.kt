@@ -70,8 +70,9 @@ object BeeTools {
             description = "Puts a new surface $SHARED. Takes surfaceId, title, components (A2UI v1.0 components " +
                 "from the Notions catalog, one with id \"root\"), an optional data object, and an optional append, " +
                 "which maps a JSON Pointer to the entries appended there, each its own entry a vote can name. A " +
-                "malformed surface is refused, naming the bad id or type, and the board is unchanged. To redraw the " +
-                "same picture, bee_surface_update it in place; never open a new surface per revision. A new surface " +
+                "malformed surface is refused, naming the bad id or type, and the board is unchanged. To redraw a " +
+                "surface, even wholesale, bee_surface_update it in place; never open a new id per revision, which " +
+                "loses every session waiting on the old one. A new surface " +
                 "that supersedes old ones names them in replaces: each still open closes as it opens, and the " +
                 "result's closed lists them. A closed surface is removed a day after its close, and its id is " +
                 "refused for good after that: use a new surfaceId. Notions adds " +
@@ -112,7 +113,10 @@ object BeeTools {
                 "and its place on the board. Components are upserted by id. Data is written at JSON Pointers (data " +
                 "maps each pointer to its value). Entries are appended (append maps each pointer to an array of new " +
                 "entries), and an appended entry, like a Poll's option, is never rewritten. Refused, with the board " +
-                "unchanged, if the result would be malformed.",
+                "unchanged, if the result would be malformed. To redraw the surface whole, send every component of " +
+                "the new spec, root included, and each top-level data key: a component the new root no longer " +
+                "reaches stops showing. The id stays, so a session waiting on it keeps hearing it. A data path keeps " +
+                "its type, and an object written there merges its keys. Never close and reopen a surface to redraw it.",
             inputSchema = schema(required = listOf("surfaceId")) {
                 putJsonObject("surfaceId") { put("type", "string") }
                 putJsonObject("title") { put("type", "string"); put("description", "The surface's new title. Omitted, the title is left alone.") }
@@ -131,7 +135,8 @@ object BeeTools {
         server.addTool(
             name = CLOSE,
             toolAnnotations = ToolHints.write(destructive = true, idempotent = true),
-            description = "Puts a surface's closing $SHARED. A closed surface keeps its content and records for a day, then the host removes it.",
+            description = "Puts a surface's closing $SHARED. A closed surface keeps its content and records for a day, then the host " +
+                "removes it. To redraw a surface, bee_surface_update it in place instead: its id can't be opened again.",
             inputSchema = schema(required = listOf("surfaceId")) { putJsonObject("surfaceId") { put("type", "string") } },
         ) { request ->
             tool {
