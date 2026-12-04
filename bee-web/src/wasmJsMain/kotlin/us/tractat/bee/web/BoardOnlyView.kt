@@ -21,8 +21,12 @@ import org.w3c.dom.url.URLSearchParams
  * - **Fits the tab.** While the board is taller than the tab, [fit] zooms it out until it fits,
  *   never past [FLOOR], below which text is too small to read and the page scrolls instead. It
  *   fits again whenever the tab or the board changes size.
- * - **People and the invite on request.** `i` toggles `data-reveal`, which shows the bar (the
- *   attached people) over the board, and opens the Invite panel, if the page has one.
+ * - **People on request.** `i` toggles `data-reveal`, which shows the bar (the attached people)
+ *   over the board. It never opens the Invite panel: on a hosted board that shows a live join
+ *   link and its QR code, which a shared screen would hand to the audience. The revealed bar keeps
+ *   its own Invite control for anyone who means to show it.
+ * - **Escape closes before it leaves.** While the bar is revealed, or the Invite or "Bring your
+ *   Claude" panel is open, `Escape` hides those (each panel closes itself) and the view stays.
  *
  * DOM hooks: `<html data-view="board">`, `<html data-reveal>`, and `#board`'s `zoom`.
  */
@@ -41,7 +45,7 @@ internal class BoardOnlyView private constructor(private val board: HTMLElement)
 
     private fun onKey(event: KeyboardEvent) {
         if (event.defaultPrevented || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return
-        when (keyAction(event.key, typingInField(event), on, revealed)) {
+        when (keyAction(event.key, typingInField(event), on, revealed || (on && panelOpen()))) {
             KeyAction.Toggle -> show(!on)
             KeyAction.Leave -> show(false)
             KeyAction.Reveal -> reveal(!revealed)
@@ -60,9 +64,11 @@ internal class BoardOnlyView private constructor(private val board: HTMLElement)
 
     private fun reveal(shown: Boolean) {
         if (shown) root.setAttribute(REVEAL_ATTRIBUTE, "") else root.removeAttribute(REVEAL_ATTRIBUTE)
-        // The Invite panel is the page's own, opened and closed by its own control.
-        val invite = document.getElementById(INVITE_TOGGLE) as? HTMLElement ?: return
-        if ((invite.getAttribute("aria-expanded") == "true") != shown) invite.click()
+    }
+
+    /** Whether the Invite or "Bring your Claude" panel is open: each is `hidden` while closed. */
+    private fun panelOpen(): Boolean = PANELS.any { id ->
+        (document.getElementById(id) as? HTMLElement)?.let { !it.hidden } ?: false
     }
 
     /** Zooms the board out until the page needs no vertical scroll, from 1 down to [FLOOR]. */
@@ -93,7 +99,9 @@ internal class BoardOnlyView private constructor(private val board: HTMLElement)
         private const val BOARD = "board"
         private const val VIEW_ATTRIBUTE = "data-view"
         private const val REVEAL_ATTRIBUTE = "data-reveal"
-        private const val INVITE_TOGGLE = "invite-toggle"
+
+        /** Panels that close themselves on `Escape` (Invite.kt, BringYourClaude.kt). */
+        private val PANELS = listOf("invite", "bring-claude")
 
         /** The smallest zoom fitting goes to: below it, text is too small to read across a room. */
         const val FLOOR = 0.5
@@ -106,10 +114,13 @@ internal class BoardOnlyView private constructor(private val board: HTMLElement)
             BoardOnlyView(board).start(opened = params.get(VIEW_PARAM) == BOARD)
         }
 
-        /** What [key] does, given whether it was typed into a field, the view is on, and the people are shown. */
+        /**
+         * What [key] does, given whether it was typed into a field, the view is on, and something
+         * [revealed] sits over the board: the people, or an open panel. Caps Lock's `F` is `f`.
+         */
         internal fun keyAction(key: String, inField: Boolean, on: Boolean, revealed: Boolean): KeyAction = when {
             inField -> KeyAction.None
-            key == "f" -> KeyAction.Toggle
+            key == "f" || key == "F" -> KeyAction.Toggle
             key == "i" && on -> KeyAction.Reveal
             key == "Escape" && revealed -> KeyAction.Hide
             key == "Escape" && on -> KeyAction.Leave

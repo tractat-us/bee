@@ -1,7 +1,8 @@
 // The board-only view (tractat-us/bee#168): the board as the whole tab, for a projector or a
 // shared screen. `?view=board` opens it, `f` toggles it (never from a field), and a tall Board
 // zooms out to fit a 1280×720 tab with no scroll. Its own host (host.mjs), so the shared board's
-// surfaces don't change what fits; a real bee-mcp bridge (agent.mjs) opens the surfaces.
+// surfaces don't change what fits; a real bee-mcp bridge (agent.mjs) opens the surfaces. The host
+// runs with --lan, so the owner's page on loopback has an Invite panel, which `i` must not open.
 import { test, expect } from '@playwright/test';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -35,7 +36,7 @@ function tallBoard() {
 
 test.beforeAll(async () => {
   test.setTimeout(120_000);
-  host = new Host(await freePort(), mkdtempSync(join(tmpdir(), 'bee-board-only-')));
+  host = new Host(await freePort(), mkdtempSync(join(tmpdir(), 'bee-board-only-')), ['--lan']);
   await host.start();
   agent = await startAgent('e2e-board-only', { port: host.port });
   await agent.call('bee_surface_open', {
@@ -63,6 +64,7 @@ test.afterAll(async () => {
 const card = (page, id) => page.locator(`#board article.bee-card[data-surface-id="${id}"]`);
 const view = (page) => page.evaluate(() => document.documentElement.getAttribute('data-view'));
 const scrolls = (page) => page.evaluate(() => document.documentElement.scrollHeight > window.innerHeight);
+const zoom = (page) => page.evaluate(() => Number(getComputedStyle(document.getElementById('board')).zoom));
 
 async function open(page, path) {
   await page.goto(`${host.url}${path}`);
@@ -79,9 +81,9 @@ test('?view=board hides the chrome and fits a tall Board in the tab with no scro
   // Full-bleed: the board spans the tab, not the normal view's 880px column.
   expect((await page.locator('#board').boundingBox()).width).toBeGreaterThan(1200);
   await expect.poll(() => scrolls(page)).toBe(false);
-  const zoom = await page.evaluate(() => Number(getComputedStyle(document.getElementById('board')).zoom));
-  expect(zoom).toBeLessThan(1);
-  expect(zoom).toBeGreaterThanOrEqual(0.5);
+  const fitted = await zoom(page);
+  expect(fitted).toBeLessThan(1);
+  expect(fitted).toBeGreaterThanOrEqual(0.5);
   await page.screenshot({ path: test.info().outputPath('board-only-1280x720.png') });
 });
 
@@ -123,15 +125,41 @@ test('f typed into a field types, and leaves the view as it is', async ({ page }
   await expect(page.locator('#bar')).toBeVisible();
 });
 
-test('i shows who is attached over the board, and Escape hides them before leaving', async ({ page }) => {
+test('i shows who is attached over the board, never Invite, and Escape hides them before leaving', async ({ page }) => {
   await open(page, '/?name=alex&view=board');
   await expect(page.locator('#bar')).toBeHidden();
   await page.keyboard.press('i');
   await expect(page.locator('#bar')).toBeVisible();
   await expect(page.locator('#peers li.bee-peer').first()).toBeVisible();
+  // The revealed bar carries Invite, but `i` leaves it closed: its join link isn't for the audience.
+  await expect(page.locator('#bar #invite-toggle')).toBeVisible();
+  await expect(page.locator('#invite')).toBeHidden();
   await page.keyboard.press('Escape');
   await expect(page.locator('#bar')).toBeHidden();
   expect(await view(page)).toBe('board');
   await page.keyboard.press('Escape');
   expect(await view(page)).toBeNull();
+});
+
+test('Escape with a panel open closes the panel and stays in the view', async ({ page }) => {
+  await open(page, '/?name=alex');
+  await page.locator('#bar #invite-toggle').click();
+  await expect(page.locator('#invite')).toBeVisible();
+  await page.keyboard.press('f');
+  expect(await view(page)).toBe('board');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#invite')).toBeHidden();
+  expect(await view(page)).toBe('board');
+  await page.keyboard.press('Escape');
+  expect(await view(page)).toBeNull();
+});
+
+// Last: it closes the tall Board the tests above need.
+test('a board that gets shorter zooms back up to full size', async ({ page }) => {
+  await open(page, '/?name=alex&view=board');
+  await expect.poll(() => zoom(page)).toBeLessThan(1);
+  await agent.call('bee_surface_close', { surfaceId: BOARD });
+  await expect(card(page, BOARD)).toHaveCount(0);
+  await expect.poll(() => zoom(page)).toBe(1);
+  expect(await scrolls(page)).toBe(false);
 });

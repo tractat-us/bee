@@ -340,7 +340,7 @@
     /* The board-only view (BoardOnlyView.kt, bee#168): `?view=board` or the `f` key. The board is
        the whole tab: no bar, history or Details, and no width cap. One surface fills the width;
        several share it in equal columns, each at least 32rem, newest first. `i` shows the bar
-       (who is attached) and the Invite panel over the board, without moving it. */
+       (who is attached) over the board, without moving it. */
     :root[data-view="board"] #bar,
     :root[data-view="board"] #history,
     :root[data-view="board"] #details { display: none; }
@@ -352,6 +352,9 @@
       gap: 12px;
       max-width: none;
       padding: 8px;
+      /* Sized by its content, not stretched to the tab: a board that gets shorter shrinks its box,
+         so the ResizeObserver fires and fitting zooms it back up. */
+      flex: none;
     }
     :root[data-view="board"] #board > :not(.bee-card) { grid-column: 1 / -1; }
     :root[data-view="board"][data-reveal] #bar {

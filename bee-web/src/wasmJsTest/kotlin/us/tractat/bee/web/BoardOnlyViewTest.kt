@@ -16,6 +16,7 @@ class BoardOnlyViewTest {
         assertAll(
             { assertEquals(KeyAction.Toggle, key("f", on = false)) },
             { assertEquals(KeyAction.Toggle, key("f", on = true)) },
+            { assertEquals(KeyAction.Toggle, key("F", on = false)) },
         )
     }
 
@@ -43,7 +44,6 @@ class BoardOnlyViewTest {
             { assertEquals(KeyAction.Reveal, key("i", on = true)) },
             { assertEquals(KeyAction.Reveal, key("i", on = true, revealed = true)) },
             { assertEquals(KeyAction.None, key("i", on = false)) },
-            { assertEquals(KeyAction.None, key("F", on = false)) },
         )
     }
 
@@ -60,6 +60,13 @@ class BoardOnlyViewTest {
             { assertEquals(BoardOnlyView.FLOOR, BoardOnlyView.nextScale(1.0, contentHeight = 7200, viewHeight = 720)) },
             { assertEquals(BoardOnlyView.FLOOR, BoardOnlyView.nextScale(BoardOnlyView.FLOOR, contentHeight = 7200, viewHeight = 720)) },
         )
+    }
+
+    @Test
+    fun aTallBoardAboveTheFloorShrinksInProportion() {
+        // 720 / 1000, less the 1% margin: 0.72 × 0.99.
+        val next = BoardOnlyView.nextScale(1.0, contentHeight = 1000, viewHeight = 720)
+        assertEquals(0.7128, next, absoluteTolerance = 1e-9)
     }
 
     @Test

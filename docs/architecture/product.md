@@ -69,7 +69,7 @@ get onto it. A rule here binds every subsystem that puts something in front of a
 - **A board-only view drops the chrome** for a projector or a shared screen
   ([#168](https://github.com/tractat-us/bee/issues/168)). `?view=board` or the `f` key opens it,
   and `f` or `Escape` leaves it. The board fills the tab, surfaces share its width, and a board
-  taller than the tab shrinks to fit, down to half size. `i` shows the attached people and the
+  taller than the tab shrinks to fit, down to half size. `i` shows the attached people, never the
   Invite code. It has no control on the page
   ([`BoardOnlyView.kt`](../../bee-web/src/wasmJsMain/kotlin/us/tractat/bee/web/BoardOnlyView.kt)).
 
