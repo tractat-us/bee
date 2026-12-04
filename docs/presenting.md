@@ -81,9 +81,10 @@ claude --model claude-haiku-5-5 "/mcp__bee__whiteboard <surfaceId> When I drop a
   all with the cues, as "Follow talk and questions." or "Follow the whole board." The session
   follows them all at once, and hears a move on any of them as soon as you make it.
 - **The cues** go in the session's first message, in your own words: after the id, in the
-  prompt that starts it, as here, or as the first thing you type once it's running. Don't rely on
-  a flag such as `--append-system-prompt` for them: it can be lost when the session is launched in
-  the background, and a follower without its cues finds no cue in any move.
+  prompt that starts it, as here, or as the first thing you type once it's running. The command
+  may pass on only the id, but the session reads the whole message. Don't rely on a flag such as
+  `--append-system-prompt` for them: it can be lost when the session is launched in the
+  background, and then the session finds no cue in any move.
 - **A light model is enough.** The work is mechanical, and a light model's shorter turns bring
   each action sooner after you move a card.
 - **The prompt goes before `--mcp-config`**, which takes every word after it as a config file.
