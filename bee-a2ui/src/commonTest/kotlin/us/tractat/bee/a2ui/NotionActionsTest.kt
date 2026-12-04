@@ -1,6 +1,8 @@
 package us.tractat.bee.a2ui
 
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -19,7 +21,7 @@ class NotionActionsTest {
     @Test
     fun anAnswerWritesTheActorsOwnAnswer() {
         assertEquals(
-            NotionEdit.Write("/answers/human:alex", JsonPrimitive("lunch")),
+            listOf(NotionEdit.Write("/answers/human:alex", JsonPrimitive("lunch"))),
             NotionActions.edit(poll(), action("poll", NotionActions.ANSWER, "option" to "lunch"), "human:alex", AT),
         )
     }
@@ -28,7 +30,7 @@ class NotionActionsTest {
     fun anAnswerEscapesTheActorAsOneKey() {
         assertEquals(
             "/answers/agent:a~1b~0c#0badf00d",
-            NotionActions.edit(poll(), action("poll", NotionActions.ANSWER, "option" to "lunch"), "agent:a/b~c#0badf00d", AT)?.path,
+            NotionActions.edit(poll(), action("poll", NotionActions.ANSWER, "option" to "lunch"), "agent:a/b~c#0badf00d", AT).single().path,
         )
     }
 
@@ -42,8 +44,8 @@ class NotionActionsTest {
         )
         val view = poll(options = options)
         assertAll(
-            { assertEquals(JsonPrimitive("r1"), NotionActions.edit(view, action("poll", NotionActions.ANSWER, "option" to "r1"), "human:alex", AT)?.value) },
-            { assertEquals(JsonPrimitive("Wait"), NotionActions.edit(view, action("poll", NotionActions.ANSWER, "option" to "Wait"), "human:alex", AT)?.value) },
+            { assertEquals(JsonPrimitive("r1"), NotionActions.edit(view, action("poll", NotionActions.ANSWER, "option" to "r1"), "human:alex", AT).single().value) },
+            { assertEquals(JsonPrimitive("Wait"), NotionActions.edit(view, action("poll", NotionActions.ANSWER, "option" to "Wait"), "human:alex", AT).single().value) },
             { assertEquals(listOf("r1", "Wait"), NotionActions.optionIds(options)) },
         )
     }
@@ -59,10 +61,134 @@ class NotionActionsTest {
     @Test
     fun aDropWritesTheCardsColumn() {
         assertEquals(
-            NotionEdit.Write("/work/cards/items/c1/column", JsonPrimitive("doing")),
+            listOf(NotionEdit.Write("/work/cards/items/c1/column", JsonPrimitive("doing"))),
             NotionActions.edit(board(), action("board", NotionActions.DROP, "card" to "c1", "column" to "doing"), "human:alex", AT),
         )
     }
+
+    /** A drop with `before` moves the card's column and rewrites the order so it sits above that card. */
+    @Test
+    fun aDropBeforeACardRewritesTheOrder() {
+        val view = board(cards = listOf("c1" to "todo", "c2" to "todo", "c3" to "todo", "c4" to "doing"))
+        assertAll(
+            {
+                assertEquals(
+                    listOf(column("c3", "todo"), order("c3", "c1", "c2", "c4")),
+                    NotionActions.edit(view, drop("c3", "todo", JsonPrimitive("c1")), "human:alex", AT),
+                    "moved up within its own column",
+                )
+            },
+            {
+                assertEquals(
+                    listOf(column("c4", "todo"), order("c1", "c4", "c2", "c3")),
+                    NotionActions.edit(view, drop("c4", "todo", JsonPrimitive("c2")), "human:alex", AT),
+                    "moved into another column, between two cards",
+                )
+            },
+        )
+    }
+
+    /** A null `before` puts the card last, so it ends its column. */
+    @Test
+    fun aDropBeforeNothingPutsTheCardLast() {
+        val view = board(cards = listOf("c1" to "todo", "c2" to "todo", "c3" to "doing"))
+        assertEquals(
+            listOf(column("c1", "doing"), order("c2", "c3", "c1")),
+            NotionActions.edit(view, drop("c1", "doing", JsonNull), "human:alex", AT),
+        )
+    }
+
+    /** A drop without `before` writes the column alone, as every drop did before `before`: the order is untouched. */
+    @Test
+    fun aDropWithoutBeforeLeavesTheOrderAlone() {
+        val view = board(cards = listOf("c1" to "todo", "c2" to "todo", "c3" to "doing"))
+        assertEquals(
+            listOf(column("c1", "doing")),
+            NotionActions.edit(view, action("board", NotionActions.DROP, "card" to "c1", "column" to "doing"), "human:alex", AT),
+        )
+    }
+
+    /** `from` is for the record's readers: a drop writes the same with it, whether it names the card's column or another. */
+    @Test
+    fun aDropsFromChangesNoWrite() {
+        val view = board(cards = listOf("c1" to "todo", "c2" to "todo", "c3" to "doing"))
+        fun edits(vararg context: Pair<String, String>) =
+            NotionActions.edit(view, action("board", NotionActions.DROP, *context), "human:alex", AT)
+        assertAll(
+            {
+                assertEquals(
+                    edits("card" to "c1", "column" to "doing"),
+                    edits("card" to "c1", "column" to "doing", "from" to "todo"),
+                    "a move into another column",
+                )
+            },
+            {
+                assertEquals(
+                    listOf(column("c2", "todo"), order("c2", "c1", "c3")),
+                    NotionActions.edit(view, drop("c2", "todo", JsonPrimitive("c1"), from = "todo"), "human:alex", AT),
+                    "a reorder, whose from is its column",
+                )
+            },
+        )
+    }
+
+    /** The rewrite starts from the order every page shows: duplicates and unknown ids gone, missing cards after, by id. */
+    @Test
+    fun aReorderStartsFromTheShownOrder() {
+        val view = board(cards = listOf("c1" to "todo", "c2" to "todo", "c3" to "todo"), order = listOf("c2", "gone", "c2"))
+        assertEquals(
+            listOf(column("c3", "todo"), order("c3", "c2", "c1")),
+            NotionActions.edit(view, drop("c3", "todo", JsonPrimitive("c2")), "human:alex", AT),
+        )
+    }
+
+    @Test
+    fun aDropBeforeItselfAnUnknownCardOrANonIdIsRefused() {
+        val view = board(cards = listOf("c1" to "todo", "c2" to "todo"))
+        fun refusal(before: JsonElement) = assertFailsWith<IllegalArgumentException> {
+            NotionActions.edit(view, drop("c1", "todo", before), "human:alex", AT)
+        }.message
+        assertAll(
+            { assertEquals("Board \"board\" can't put card \"c1\" before \"c1\": that isn't another card.", refusal(JsonPrimitive("c1"))) },
+            { assertEquals("Board \"board\" can't put card \"c1\" before \"c9\": that isn't another card.", refusal(JsonPrimitive("c9"))) },
+            { assertEquals("Board \"board\" can't put card \"c1\" before 2: that isn't another card.", refusal(JsonPrimitive(2))) },
+        )
+    }
+
+    /** A `before` in another column, as when that card moved at the same moment, is refused: the record would name a place untrue. */
+    @Test
+    fun aDropBeforeACardInAnotherColumnIsRefused() {
+        val view = board(cards = listOf("c1" to "todo", "c2" to "doing"))
+        val refused = assertFailsWith<IllegalArgumentException> {
+            NotionActions.edit(view, drop("c1", "todo", JsonPrimitive("c2")), "human:alex", AT)
+        }
+        assertEquals("Board \"board\" can't put card \"c1\" before \"c2\": that card isn't in column \"todo\".", refused.message)
+    }
+
+    /** An order kept as an append-only array can't be rewritten whole, so the drop is refused, not half made. */
+    @Test
+    fun aReorderOfAnAppendOnlyOrderIsRefused() {
+        val view = board(cards = listOf("c1" to "todo", "c2" to "todo")).copy(appended = setOf("/work/cards/order"))
+        val refused = assertFailsWith<IllegalArgumentException> {
+            NotionActions.edit(view, drop("c2", "todo", JsonPrimitive("c1")), "human:alex", AT)
+        }
+        assertEquals("Board \"board\" keeps its card order append-only, so a drop can't reorder it.", refused.message)
+    }
+
+    private fun drop(card: String, column: String, before: JsonElement, from: String? = null) = A2uiAction(
+        name = NotionActions.DROP,
+        surfaceId = "s",
+        sourceComponentId = "board",
+        timestamp = "2026-11-08T12:00:00Z",
+        context = JsonObject(
+            mapOf("card" to JsonPrimitive(card), "column" to JsonPrimitive(column), "before" to before) +
+                listOfNotNull(from?.let { "from" to JsonPrimitive(it) }),
+        ),
+    )
+
+    private fun column(card: String, column: String) = NotionEdit.Write("/work/cards/items/$card/column", JsonPrimitive(column))
+
+    private fun order(vararg ids: String) = NotionEdit.Write("/work/cards/order", JsonArray(ids.map(::JsonPrimitive)))
 
     @Test
     fun aDropOfAnUnknownCardOrOntoAnUnknownColumnIsRefused() {
@@ -82,14 +208,16 @@ class NotionActionsTest {
     @Test
     fun aSendAppendsTheMessageAsItsActor() {
         assertEquals(
-            NotionEdit.Append(
-                "/talk/messages",
-                buildJsonObject {
-                    put("id", "m1")
-                    put("author", "human:alex")
-                    put("text", "Ship it <b>now</b>")
-                    put("at", "2026-11-09T12:00:00Z")
-                },
+            listOf(
+                NotionEdit.Append(
+                    "/talk/messages",
+                    buildJsonObject {
+                        put("id", "m1")
+                        put("author", "human:alex")
+                        put("text", "Ship it <b>now</b>")
+                        put("at", "2026-11-09T12:00:00Z")
+                    },
+                ),
             ),
             NotionActions.edit(chat(), action("chat", NotionActions.SEND, "id" to "m1", "text" to "Ship it <b>now</b>"), "human:alex", AT),
         )
@@ -112,7 +240,7 @@ class NotionActionsTest {
             },
             { assertEquals("A message on Chat \"chat\" has no id.", refusal("id" to "", "text" to "hi")) },
             { assertEquals("A send on \"chat\" has no id.", refusal("text" to "hi")) },
-            { assertEquals(longest, (NotionActions.edit(chat(), action("chat", NotionActions.SEND, "id" to "m1", "text" to longest), "human:alex", AT) as NotionEdit.Append).value.jsonObject["text"]?.jsonPrimitive?.content) },
+            { assertEquals(longest, (NotionActions.edit(chat(), action("chat", NotionActions.SEND, "id" to "m1", "text" to longest), "human:alex", AT).single() as NotionEdit.Append).value.jsonObject["text"]?.jsonPrimitive?.content) },
         )
     }
 
@@ -185,11 +313,11 @@ class NotionActionsTest {
             it.copy(components = it.components + ("go" to component("go", "Button")) + ("ask" to component("ask", SurfaceValidator.ASK)))
         }
         assertAll(
-            { assertNull(NotionActions.edit(view, action("go", "press"), "human:alex", AT)) },
-            { assertNull(NotionActions.edit(view, action("poll", "press"), "human:alex", AT)) },
+            { assertEquals(emptyList(), NotionActions.edit(view, action("go", "press"), "human:alex", AT)) },
+            { assertEquals(emptyList(), NotionActions.edit(view, action("poll", "press"), "human:alex", AT)) },
             // An Ask writes nothing, even one whose action shares Chat's name.
-            { assertNull(NotionActions.edit(view, action("ask", "ask", "id" to "q1", "text" to "why?"), "human:alex", AT)) },
-            { assertNull(NotionActions.edit(view, action("ask", NotionActions.SEND, "id" to "q1", "text" to "why?"), "human:alex", AT)) },
+            { assertEquals(emptyList(), NotionActions.edit(view, action("ask", "ask", "id" to "q1", "text" to "why?"), "human:alex", AT)) },
+            { assertEquals(emptyList(), NotionActions.edit(view, action("ask", NotionActions.SEND, "id" to "q1", "text" to "why?"), "human:alex", AT)) },
         )
     }
 
@@ -227,7 +355,11 @@ class NotionActionsTest {
         appended = emptySet(),
     )
 
-    private fun board() = SurfaceView(
+    /** A board with columns todo and doing, and [cards] (id to column) listed in [order]. */
+    private fun board(
+        cards: List<Pair<String, String>> = listOf("c1" to "todo"),
+        order: List<String> = cards.map { it.first },
+    ) = SurfaceView(
         id = "s",
         catalogId = NOTIONS_CATALOG_ID,
         components = mapOf(
@@ -246,8 +378,8 @@ class NotionActionsTest {
                     put("order", JsonArray(listOf(JsonPrimitive("todo"), JsonPrimitive("doing"))))
                 }
                 putJsonObject("cards") {
-                    putJsonObject("items") { putJsonObject("c1") { put("label", "Spec"); put("column", "todo") } }
-                    put("order", JsonArray(listOf(JsonPrimitive("c1"))))
+                    putJsonObject("items") { cards.forEach { (id, column) -> putJsonObject(id) { put("label", "Spec"); put("column", column) } } }
+                    put("order", JsonArray(order.map(::JsonPrimitive)))
                 }
             }
         },

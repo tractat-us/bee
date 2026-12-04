@@ -128,8 +128,11 @@ object WhiteboardGuide {
                 """"cards":{"items":{"c1":{"label":"Draft the API","column":"todo",""" +
                 """"href":"https://example.com/api-draft","detail":"Endpoints and errors first"}},"order":["c1"]}}""",
             append = null,
-            note = "People drag cards between columns; each drop moves the card and records \"drop\" with " +
-                "{card, column}, but a drop into the card's own column records nothing. Add a card by writing " +
+            note = "People drag cards between columns and up or down within one; each drop moves the card and records " +
+                "\"drop\" with {card, column, from, before?}: from is the column it left, so a drop whose from equals " +
+                "column is a reorder, not an arrival; before is the card it now sits above, or null when it is last, " +
+                "and a move without before leaves it where order puts it. A drop that leaves the card where it was " +
+                "records nothing. Add a card by writing " +
                 "/cards/items/<id> and a new /cards/order. A card's " +
                 "optional href (http: or https: only) makes its label a link, and its optional detail is one " +
                 "short line under the label: keep the label short and put the rest there. An empty href or detail clears it. " +

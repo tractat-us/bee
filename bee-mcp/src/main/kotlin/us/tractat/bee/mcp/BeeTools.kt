@@ -85,7 +85,7 @@ object BeeTools {
                 "Board, which binds columns and cards, each {items: {<id>: …}, order: [<id>]}, a column {title, " +
                 "owner?} and a card {label, column, href?, detail?, busy?}: href, an http: or https: URL, makes the label " +
                 "a link, and detail is one short line under it; an empty href or detail clears it. busy true shows a working " +
-                "marker while you work on the card; set it false when done. A drop moves a card to another column. " +
+                "marker while you work on the card; set it false when done. A drop moves a card to another column, or to a place in one: its record's before is the card it now sits above, null when last, and a drop whose from equals its column is a reorder. " +
                 "Chat binds messages, appended {id, author, text, at}: post one with append {\"/messages\": " +
                 "[{\"text\": \"…\"}]}, text only (plain, at most ${NotionActions.MAX_MESSAGE_LENGTH} characters), and " +
                 "the bridge stamps your identity, id and time. Each answer, drop or message is also an action record. " +

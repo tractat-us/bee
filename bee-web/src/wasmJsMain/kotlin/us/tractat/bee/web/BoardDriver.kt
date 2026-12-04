@@ -187,12 +187,11 @@ class BoardDriver(
                 )
                 val view = requireNotNull(state.surfaceDoc(action.surfaceId)).toSurfaceView(action.surfaceId)
                 if (action.answersAnOrphan()) OrphanDecision.answered(seen?.data, view.data)
-                val edited = NotionActions.edit(view, action, actor.toString(), at)
-                    ?.let { state.write(action.surfaceId, it) }
-                val recorded = (edited?.let { state.piece(it.delta) } ?: state).appendRecord(author, record)
+                val edited = state.write(action.surfaceId, NotionActions.edit(view, action, actor.toString(), at))
+                val recorded = (edited?.let(state::piece) ?: state).appendRecord(author, record)
                 // Read in the transform, so it names the record of whichever run lands.
                 written = Written(recorded.delta.records().single().first, view)
-                edited?.let { Patch(it.delta.piece(recorded.delta)) } ?: recorded
+                edited?.let { Patch(it.piece(recorded.delta)) } ?: recorded
             }
             return checkNotNull(written)
         } catch (refused: IllegalArgumentException) {
@@ -200,6 +199,16 @@ class BoardDriver(
             return null
         }
     }
+
+    /**
+     * [edits] made one after another as this page's author, each from the state the one before
+     * left, so each mints its own tags: their joined delta, or null when there are none.
+     */
+    private fun BoardState.write(surfaceId: String, edits: List<NotionEdit>): BoardState? =
+        edits.fold(this to null as BoardState?) { (current, delta), edit ->
+            val patch = current.write(surfaceId, edit)
+            current.piece(patch.delta) to (delta?.piece(patch.delta) ?: patch.delta)
+        }.second
 
     /** [edit] made as this page's author: a write from the register just read (A13), or an append (A12). */
     private fun BoardState.write(surfaceId: String, edit: NotionEdit): Patch<BoardState> = when (edit) {
