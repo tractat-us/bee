@@ -42,6 +42,9 @@ Allow five minutes, and do these with your teammate in the room, on the laptops 
     claude --mcp-config ~/.bee/mcp.json --allowedTools 'mcp__bee__*'
     ```
 
+    A prompt goes before `--mcp-config`, which takes every word after it as a config file:
+    `claude "/mcp__bee__whiteboard" --mcp-config ~/.bee/mcp.json --allowedTools 'mcp__bee__*'`.
+
     Or use [the Claude Code plugin](plugin.md). For this demo the line above is the better pick:
     a session started with it keeps its place on the board through the restart beat. A plugin
     session has to reconnect from `/mcp`.

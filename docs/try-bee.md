@@ -91,7 +91,8 @@ itself, with its cards still its own.
     ```
 
     Then type `/mcp__bee__whiteboard <topic>`, as in [Join someone's board](#join-someones-board).
-    A session started this way keeps its place on the board through a restart.
+    To pass it as a prompt instead, put it before `--mcp-config`, which takes every word after it
+    as a config file. A session started this way keeps its place on the board through a restart.
 
 4. Optional: to have bee in **every** Claude session you start, in any folder, add it once:
 
