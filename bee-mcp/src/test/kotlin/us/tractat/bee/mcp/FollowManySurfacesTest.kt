@@ -68,13 +68,14 @@ class FollowManySurfacesTest {
         val returned = listOf(first, second, third).map { it.record() }
         val targets = returned.map { BoardActionSource.target(BoardActionSource.parseRecordId(it.string("recordId"))) }
         val table = rig.voter.table.value
+        val claims = targets.map { rig.claimsOf(it) }
         val onFollowed = follower.client.state.value.records().filter { it.second.surfaceId in followed }.map { BoardActionSource.recordId(it.first) }
         assertAll(
             { assertEquals(emptyList(), start.first, "rig: nothing on the followed surfaces yet") },
             { assertEquals(listOf("questions", "talk", "questions"), returned.map { it.string("surfaceId") }, "both surfaces, in the order clicked") },
             { assertEquals(onFollowed, returned.map { it.string("recordId") }, "every record on the followed surfaces, once, in sequence order") },
             { assertTrue(last.timedOut, "nothing else is on the followed surfaces: ${last.record}") },
-            { assertEquals(listOf(1, 1, 1), targets.map { rig.claimsOf(it) }, "each record claimed once") },
+            { assertEquals(listOf(1, 1, 1), claims, "each record claimed once") },
             {
                 assertEquals(
                     returned.map { ClaimStatus.Held(follower.bridge.self, BoardActionSource.parseToken(it.string("token"))) },
