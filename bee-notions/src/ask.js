@@ -83,6 +83,15 @@ export class AskElement extends A2uiLitElement {
     return this;
   }
 
+  /**
+   * The whole width it's given, in a centred Row too, where a flex item otherwise shrinks to the
+   * field's default size. It still shrinks to make room for a sibling in the Row.
+   */
+  connectedCallback() {
+    super.connectedCallback();
+    Object.assign(this.style, { display: 'block', width: '100%', minWidth: '0' });
+  }
+
   render() {
     const props = this.controller?.props;
     if (!props) return nothing;
