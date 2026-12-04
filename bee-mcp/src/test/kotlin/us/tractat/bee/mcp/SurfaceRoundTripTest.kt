@@ -277,7 +277,7 @@ class SurfaceRoundTripTest {
     private suspend fun BoardClient.act(surfaceId: String, componentId: String, name: String, vararg context: Pair<String, String>) = mutate { state ->
         val view = state.surfaceDoc(surfaceId)!!.toSurfaceView(surfaceId)
         val action = A2uiAction(name, surfaceId, componentId, "", JsonObject(context.associate { it.first to JsonPrimitive(it.second) }))
-        when (val edit = NotionActions.edit(view, action, "human:iain", Instant.fromEpochMilliseconds(0))) {
+        when (val edit = NotionActions.edit(view, action, "human:iain", Instant.fromEpochMilliseconds(0)).also { require(it.size <= 1) { "$name on $componentId makes ${it.size} edits" } }.singleOrNull()) {
             is NotionEdit.Write -> state.updateData(ReplicaId("web-iain"), surfaceId, edit.path, edit.value)
             is NotionEdit.Append -> state.appendEntry(ReplicaId("web-iain"), surfaceId, edit.path, edit.value)
             null -> error("$name on $componentId edits nothing")
