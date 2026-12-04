@@ -194,7 +194,7 @@ object WhiteboardGuide {
         |Surfaces
         |$SURFACES
         |${ESSENTIAL.joinToString("\n") { it.render() }}
-        |Call $EXAMPLES_TOOL for the rest: Text with Markdown, layout and a Button, Tabs, Poll, Board, Chat, and Ask.
+        |Call $EXAMPLES_TOOL for the rest: Text with Markdown, layout and a Button, Tabs, Poll, Board, and Chat.
     """.trimMargin()
 
     /** The [EXAMPLES_TOOL] tool's result: every entry in [EXAMPLES]. */
