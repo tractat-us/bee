@@ -5,6 +5,9 @@ Fly.io machine, app `bee-tractat-us`, and stays on around the clock: the host th
 always-on copy and its one voter, so the board outlives every laptop that joins it. This page is
 for whoever runs it.
 
+For now it is a test host, and it **forgets every device each time it starts**: see
+[Every restart starts clean](#every-restart-starts-clean).
+
 ## Getting on the board
 
 Nobody reaches a hosted board from loopback. A device gets on by an invite link someone already
@@ -47,13 +50,12 @@ is always the owner, by key. Below,
     - Each key may have 10 links live at once, and the board 100. The board lets in at most 100
       devices a day by invite, counted since the host last started. Past a limit, Invite or the
       joiner's page says so.
-    - **When the host forgets its devices** (`bee-host --forget-devices`), every invite stops
-      working with every device key. The next time Invite opens, it shows a new link. Only the
-      owner gets back on by opening a new tab, with the owner link; everyone else gets on again
-      by a new invite or a code.
+    - **Every restart forgets every invite**, with every device key
+      ([below](#every-restart-starts-clean)). The next time Invite opens, it shows a new link.
+      Only the owner gets back on by opening a new tab, with the owner link; everyone else gets
+      on again by a new invite or a code.
     - The secret rides in the fragment, like your owner key, so it never reaches Fly's proxy or
-      a log. The host keeps only its hash, in `invites` in the data dir, so a deploy keeps every
-      live invite.
+      a log. The host keeps only its hash, in `invites` in the data dir.
     - Add `?name=<their name>` before the `#` to fill the name in for them.
     - **Without a link**, someone opening `https://bee.tractat.us/` gets a six-digit code instead.
       Someone already on the board types it in and presses **Admit**. With nobody admitted on the
@@ -73,7 +75,33 @@ is always the owner, by key. Below,
     ```
 
     The app restarts with the new key. The old one then stops admitting, in any `claude mcp`
-    config too. Rotating it leaves invites and the keys they gave alone.
+    config too. Like any restart, it also forgets every invite and the keys they gave.
+
+## Every restart starts clean
+
+Hosted bee is a test host for now, so it starts clean each time it starts (Iain, 2026-12-04):
+`fly.toml` runs `bee-host` with `--forget-devices`. After a restart:
+
+- **The board is as it was**, under the same id. Only who may reach it is forgotten.
+- **The owner key still works.** Open the owner link in a new tab to get back on. A Claude whose
+  `claude mcp` line holds the owner key gets straight back on too, though as a new peer.
+- **Everyone else is off.** Their invites, keys and Claude lines stop working. They get back on
+  by a new invite or a code, then copy a new line from **Bring your Claude**.
+- **Every Claude comes back as a new peer**, the owner's included. The one it was departs about
+  a minute after the boot, so the board asks what to do with any claim it held, as it does for
+  anyone who leaves.
+
+That is every start, not only a deploy. Rotating the owner key restarts the app, Fly restarts it
+when it moves the machine, and it restarts the host after the JVM runs out of heap
+(`-XX:+ExitOnOutOfMemoryError`). Each of those forgets every device too.
+
+Each start moves the old host key and revocation list aside, to `identity.forgotten-<epoch ms>`
+and `revocations.forgotten-<epoch ms>` under `/data`, and never deletes them. They take a few
+kilobytes a start, so the 1 GB volume holds years of restarts.
+
+**To stop forgetting**, delete `--forget-devices` from the `[processes]` line in `fly.toml`, merge
+that, and run the deploy workflow. The first start without it keeps whoever came on since the
+last start.
 
 ## Deploy
 
@@ -100,7 +128,9 @@ machine, and the host locks its data directory, so the app runs exactly one mach
 - never `flyctl scale count 2` or `flyctl machine clone`. A second machine gets its own empty
   volume, or none, and splits the board in two.
 
-A deploy restarts the one machine, so every peer's socket drops for a few seconds and redials.
+A deploy restarts the one machine, so every peer's socket drops for a few seconds. While the
+host forgets on every start, only the owner key's peers get back on by redialling
+([above](#every-restart-starts-clean)).
 
 ## When the deploy fails its health check
 
@@ -147,7 +177,8 @@ bee-tractat-us` reports it.
 [`deploy.yml`](../.github/workflows/deploy.yml) are the whole of it. The image holds a Java 25
 runtime and `bee-host`'s distribution, with the page it serves. It builds nothing, so no build
 credential reaches Fly. The host runs as the unprivileged user `bee`, on a `shared-cpu-1x` machine
-with 1 GB of memory and a 576 MB heap. Its GC log is `/data/gc.log`.
+with 1 GB of memory and a 576 MB heap. Its GC log is `/data/gc.log`. Its command line is the
+`[processes]` line in `fly.toml`, which replaces the image's own `CMD`.
 
 The host starts with `--client-ip-header Fly-Client-IP` because Fly's proxy puts the app's own
 address rightmost in `X-Forwarded-For`: read from there, every caller shares one address, and one
