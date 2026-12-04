@@ -70,6 +70,7 @@ class InviteEndpointTest {
         assertAll(
             { assertEquals(HttpStatusCode.Forbidden, response.status) },
             { assertFalse(pairing.joinKey.value in body) },
+            { assertEquals("not-the-owners-page", refusedOf(body), "why, as the page reads it") },
         )
     }
 
@@ -84,6 +85,7 @@ class InviteEndpointTest {
         assertAll(
             { assertEquals(HttpStatusCode.Forbidden, response.status) },
             { assertEquals(1, body.split(pairing.joinKey.value).size, "no key in the answer") },
+            { assertEquals("not-the-owners-page", refusedOf(body), "a keyed page on this machine is not the owner's either") },
         )
     }
 
