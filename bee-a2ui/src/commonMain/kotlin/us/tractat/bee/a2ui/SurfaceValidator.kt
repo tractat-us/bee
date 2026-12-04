@@ -220,6 +220,23 @@ object SurfaceValidator {
         }
     }
 
+    /**
+     * The pointer, in its one written form, of every binding among [components] whose data a basis
+     * must name: each Poll's question and options, and each Chat's messages. A binding that isn't
+     * an absolute JSON Pointer is left out.
+     */
+    fun appendedBindings(components: Collection<JsonObject>): Set<String> = components.flatMap { component ->
+        APPENDED_BINDINGS[component["component"]?.stringOrNull()].orEmpty().mapNotNull { binding ->
+            A2uiBindings.pathOf(component[binding])?.takeIf { it.startsWith("/") }?.let { path ->
+                try {
+                    SurfaceFormat.pointer(SurfaceFormat.segments(path))
+                } catch (_: IllegalArgumentException) {
+                    null
+                }
+            }
+        }
+    }.toSet()
+
     /** A2UI's `DataBinding`: `{"@path": "/…"}`, an absolute pointer into the data model. */
     private fun isBinding(property: JsonElement?): Boolean = A2uiBindings.pathOf(property)?.startsWith("/") == true
 
