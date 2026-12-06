@@ -4,6 +4,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -21,8 +22,12 @@ import us.tractat.kuilt.core.Seam
 import us.tractat.kuilt.core.fabric.Connection
 import us.tractat.kuilt.core.fabric.identified
 import us.tractat.kuilt.identity.DeviceKeyStore
+import us.tractat.kuilt.identity.IdentityInternalApi
 import us.tractat.kuilt.identity.InMemoryDeviceKeyStore
+import us.tractat.kuilt.identity.KeyScheme
 import us.tractat.kuilt.identity.PersonaCache
+import us.tractat.kuilt.identity.PersonaId
+import us.tractat.kuilt.identity.PersonaStore
 import us.tractat.kuilt.identity.RevocationList
 import us.tractat.kuilt.raft.NodeId
 import us.tractat.kuilt.raft.RaftConfig
@@ -64,12 +69,14 @@ class ClaimsRig(
     /**
      * A learner under [node], built by the bridge's own factory, so its loom is named after [node].
      * It proves [deviceKeys]' key: a fresh one, unless a test means two links to be one device, as
-     * every link of a device is in production.
+     * every link of a device is in production. It acts as [actAs], its device unless a test joins
+     * as a persona ([PersonaJoiner]).
      */
     fun client(
         node: NodeId,
         scope: CoroutineScope = test.backgroundScope,
         deviceKeys: DeviceKeyStore = InMemoryDeviceKeyStore(),
+        actAs: ActAs = ActAs.Device,
     ): ClaimsClient =
         ClaimsLink.open(
             node = node,
@@ -78,12 +85,39 @@ class ClaimsRig(
             scope = scope,
             raftConfig = raftConfig,
             deviceKeys = deviceKeys,
+            actAs = actAs,
             clock = clock,
             // One seed per client in this rig, never from the node: a reused node must draw a new incarnation.
             random = Random(++clientSeeds),
         ).client
 
+    /** A learner under [node] acting as [joiner]'s persona, on [joiner]'s device. */
+    fun client(node: NodeId, joiner: PersonaJoiner, scope: CoroutineScope = test.backgroundScope): ClaimsClient =
+        client(node, scope, joiner.keys, joiner.actAs)
+
     fun report(line: String) = System.err.println("[claims-spike] $line")
+}
+
+/**
+ * A device holding one persona, as a page does once it has minted its own (bee#302): what a claims
+ * link opened with [actAs] proves, over [keys], which holds the persona's key.
+ */
+class PersonaJoiner private constructor(val keys: DeviceKeyStore, val actAs: ActAs.Persona) {
+    /** The persona this device acts as. */
+    val persona: PersonaId get() = actAs.persona.id
+
+    companion object {
+        /**
+         * A fresh device that mints one persona, with no recovery method, from [random]. kuilt opens
+         * a persona store only on a `KeyScheme`, which is behind its internal opt-in.
+         */
+        @OptIn(IdentityInternalApi::class)
+        suspend fun mint(random: Random): PersonaJoiner {
+            val keys = InMemoryDeviceKeyStore()
+            val store = PersonaStore.open(InMemoryDurableStore(), keys, KeyScheme.P256)
+            return PersonaJoiner(keys, ActAs.Persona(store.mint(random), store))
+        }
+    }
 }
 
 /**
@@ -106,6 +140,10 @@ class InMemoryClaimsHost(
     private class Link(val server: Connection, val remote: PeerId)
 
     private val pending = Channel<Link>(Channel.UNLIMITED)
+    private val hosted = MutableStateFlow<List<Room>>(emptyList())
+
+    /** Every room this host has admitted a dial into, oldest first: a test reads who each admitted from its roster. */
+    val rooms: StateFlow<List<Room>> get() = hosted
     private val deviceKeys = InMemoryDeviceKeyStore()
     private val holds = mutableMapOf<NodeId, HoldableConnection>()
     private val upHolds = mutableMapOf<NodeId, HoldableConnection>()
@@ -146,6 +184,7 @@ class InMemoryClaimsHost(
         val factory = SeamHostRoomFactory(loom = accept, scope = this, clock = clock, deviceKeyStore = deviceKeys, actAs = { ActAs.Device })
         while (true) {
             val room = factory.host(Pattern(SESSION), admission = admission)
+            hosted.update { it + room }
             launch { onRoom(room) }
         }
     }
