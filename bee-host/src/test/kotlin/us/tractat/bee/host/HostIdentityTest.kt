@@ -6,14 +6,24 @@ import us.tractat.kuilt.identity.Grant
 import us.tractat.kuilt.identity.GrantScope
 import us.tractat.kuilt.identity.GrantTrust
 import us.tractat.kuilt.identity.GrantVerdict
+import us.tractat.kuilt.identity.InMemoryDeviceKeyStore
+import us.tractat.kuilt.identity.PersonaCache
+import us.tractat.kuilt.identity.PersonaGraph
+import us.tractat.kuilt.identity.incept
+import us.tractat.kuilt.store.FileChannelDurableStore
 import us.tractat.kuilt.test.assertAll
 import java.nio.file.Files
 import kotlin.io.path.listDirectoryEntries
 import kotlin.io.path.name
+import kotlin.random.Random
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlin.time.Instant
 
 /**
@@ -134,6 +144,58 @@ class HostIdentityTest {
     fun forgettingDevicesOnAFreshDataDirMakesAKey() = runTest {
         val forgot = boot(KeyReset.ForgetDevices).keys.deviceKey().id
         assertEquals(forgot, boot().keys.deviceKey().id)
+    }
+
+    /** A persona's graph as a joiner presents it: one device, no recovery method. */
+    private suspend fun aPersona(): PersonaGraph = incept(InMemoryDeviceKeyStore().newPersonaKey(), recovery = emptyList(), Random(302))
+
+    /** [graph], heard as the claims room hears an admitted joiner's. */
+    private suspend fun HostIdentity.hear(graph: PersonaGraph) {
+        assertNotNull(personas.merge(graph.persona, graph.statements, presenterAdmitted = true, now = ISSUED), "rig: the cache takes the graph")
+    }
+
+    @Test
+    fun personaGraphsOutliveARestart() = runTest {
+        val graph = aPersona()
+        boot().hear(graph)
+        val restarted = boot()
+        val newLink = boot(KeyReset.NewLink)
+        assertAll(
+            { assertNotNull(restarted.personas.graph(graph.persona), "a restarted host still knows the persona it heard") },
+            { assertNotNull(newLink.personas.graph(graph.persona), "--new-link keeps the personas") },
+        )
+    }
+
+    @Test
+    fun forgettingDevicesSetsThePersonasAside() = runTest {
+        val graph = aPersona()
+        boot().hear(graph)
+        val forgot = boot(KeyReset.ForgetDevices)
+        val restarted = boot()
+        val aside = dir.listDirectoryEntries().map { it.name }
+        assertAll(
+            { assertNull(forgot.personas.graph(graph.persona), "the forget clears the personas") },
+            { assertNull(restarted.personas.graph(graph.persona), "and the next restart doesn't bring them back") },
+            {
+                assertEquals(
+                    listOf("${HostIdentity.PERSONAS_DIR}${HostIdentity.FORGOTTEN_SUFFIX}${BOOTED.toEpochMilliseconds()}"),
+                    aside.filter { it.startsWith("${HostIdentity.PERSONAS_DIR}${HostIdentity.FORGOTTEN_SUFFIX}") },
+                    "the old personas are moved aside, not deleted",
+                )
+            },
+        )
+    }
+
+    /**
+     * A store that doesn't read as a persona cache stops the boot (Review Focus 3): opened empty, it
+     * would forget every revocation and retirement the host heard.
+     */
+    @Test
+    fun aDamagedPersonaStoreStopsTheBoot() = runTest {
+        val store = dir.resolve(HostIdentity.PERSONAS_DIR)
+        FileChannelDurableStore(store.toFile()).write(PersonaCache.DEFAULT_STORE_KEY, byteArrayOf(1, 2, 3, 4))
+        val refused = assertFailsWith<IllegalStateException> { boot() }
+        assertTrue(store.toString() in refused.message.orEmpty(), "the message names $store, got: ${refused.message}")
     }
 
     private companion object {
