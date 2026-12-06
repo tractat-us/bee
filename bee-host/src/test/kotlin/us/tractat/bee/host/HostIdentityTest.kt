@@ -6,11 +6,14 @@ import us.tractat.kuilt.identity.Grant
 import us.tractat.kuilt.identity.GrantScope
 import us.tractat.kuilt.identity.GrantTrust
 import us.tractat.kuilt.identity.GrantVerdict
+import us.tractat.kuilt.identity.IdentityInternalApi
 import us.tractat.kuilt.identity.InMemoryDeviceKeyStore
+import us.tractat.kuilt.identity.KeyScheme
 import us.tractat.kuilt.identity.PersonaCache
 import us.tractat.kuilt.identity.PersonaGraph
-import us.tractat.kuilt.identity.incept
+import us.tractat.kuilt.identity.PersonaStore
 import us.tractat.kuilt.store.FileChannelDurableStore
+import us.tractat.kuilt.store.InMemoryDurableStore
 import us.tractat.kuilt.test.assertAll
 import java.nio.file.Files
 import kotlin.io.path.listDirectoryEntries
@@ -146,8 +149,15 @@ class HostIdentityTest {
         assertEquals(forgot, boot().keys.deviceKey().id)
     }
 
-    /** A persona's graph as a joiner presents it: one device, no recovery method. */
-    private suspend fun aPersona(): PersonaGraph = incept(InMemoryDeviceKeyStore().newPersonaKey(), recovery = emptyList(), Random(302))
+    /**
+     * A persona's graph as a joiner presents it: minted on a device of its own, with no recovery method.
+     * kuilt opens a persona store only on a [KeyScheme], which is behind its internal opt-in.
+     */
+    @OptIn(IdentityInternalApi::class)
+    private suspend fun aPersona(): PersonaGraph {
+        val store = PersonaStore.open(InMemoryDurableStore(), InMemoryDeviceKeyStore(), KeyScheme.P256)
+        return assertNotNull(store.graph(store.mint(Random(302)).id), "rig: the store holds the persona it minted")
+    }
 
     /** [graph], heard as the claims room hears an admitted joiner's. */
     private suspend fun HostIdentity.hear(graph: PersonaGraph) {
