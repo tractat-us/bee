@@ -77,7 +77,7 @@ file the phase 3 epic in kuilt**, with bee as its first consumer (§7).
 **The board needs a secure context for a lasting persona.** A page holds its persona's key in
 WebCrypto, which a LAN page over plain HTTP doesn't have. kuilt then gives it an ephemeral
 persona (kuilt Decided 18), so every reload makes a new stranger and strands that person's
-agents. This is the one hard dependency on the LAN, and §8 Q1 asks how to meet it.
+agents. This is the one hard dependency on the LAN, and §8 ruling 1 meets it with #163.
 
 ## 4. Every way input reaches an agent today
 
@@ -103,13 +103,22 @@ A survey of `main` at `bf5653188` found these paths. Each record's actor, each s
 
 ## 5. The rules
 
-1. **An agent receives only its own person's records (design call).** `bee_wait_action` and
-   `bee_list_actions` return a record only when its actor is the session's person, or another
-   agent of that person. This holds on every path: a board-wide wait, a one-surface wait on
-   anyone's surface, Chat, Ask, Buttons, Sketch choices, check-in cards and the companion. The
-   bridge enforces it, not the prompt: a record from anyone else never enters the agent's wait,
-   so no wording can make the agent act on it. A record that's filtered out is still on the
-   🐝board, and the agent still sees it in `bee_board`, labelled (rule 3).
+1. **A card says whose input it wants, and an agent receives only that (Iain: "if someone
+   creates a card looking for input that's the whole point").** Whoever opens a surface marks it
+   in its meta as wanting input from **its person** or from **everyone**.
+   - The default is its person. On such a card, `bee_wait_action` and `bee_list_actions`
+     return a record only when its actor is the session's person, or another agent of that person.
+   - A card that asks the room, such as a Poll, an Ask put to everyone or a Q&A, is opened for
+     everyone. Records from anyone reach its agent, each labelled with its person (rule 3), as
+     an answer to what the agent asked.
+   - Check-in cards (path 7) and the companion are always their person's: their records are
+     directions to an agent working on a machine.
+
+   This holds on every path: a board-wide wait, a one-surface wait on anyone's surface, Chat, Ask,
+   Buttons, Sketch choices, check-in cards and the companion. The bridge enforces it, not the
+   prompt: a record the card didn't ask for never enters the agent's wait, so no wording can make
+   the agent act on it. Such a record is still on the 🐝board, and the agent still sees it in
+   `bee_board`, labelled (rule 3).
 
    A board where everyone shares one person stays as it is today, since every record passes.
 
@@ -135,15 +144,15 @@ A survey of `main` at `bf5653188` found these paths. Each record's actor, each s
    it receives no records and says so once in `bee_board`: "this session has no person; bring it
    from your page to direct it". A one-person board on one laptop changes in nothing.
 
-**On the page (design call, against [`product.md`](../../architecture/product.md) invariant 1:
-no clutter).** Another person's agent's Buttons, Asks and Chat stay pressable, since a press may
-mean something to the people in the room. Nothing new is drawn on the card. A press the agent
-won't receive leaves one line in the page's toast: "Sent. Only Iain directs Iain's Claude." §8 Q2
-asks whether to disable such controls instead.
+**On the page: every control stays pressable (Iain).** A card asking for input wants it from
+whoever is there, and on a physical whiteboard anyone can write on anything. Nothing new is drawn on
+a card ([`product.md`](../../architecture/product.md) invariant 1). A press on another person's
+card that the card didn't ask for leaves one line in the page's toast (design call): "Sent. Only
+Iain directs Iain's Claude."
 
 ## 6. What changes, by module
 
-- **bee-core:** `PeerIdentity` gains the persona: a human is its persona, and an agent names its
+- **bee-core:** `SurfaceMeta` gains whose input the card wants (rule 1), and `PeerIdentity` gains the persona: a human is its persona, and an agent names its
   person's persona. `ActionRecord.actor` and `SurfaceMeta.openedBy` keep their shape and carry
   the new identity. Snapshots from before read as person-less, as §5 rule 5 treats a bridge with
   no person.
@@ -161,7 +170,8 @@ asks whether to disable such controls instead.
   toast line.
 
 #285–#289, the device-key passes from #149, are rebuilt on persona passes rather than built
-twice: each becomes "… on the joiner's persona" (§8 Q3).
+twice: each becomes "… on the joiner's persona", and any that personas make redundant is closed
+(Iain).
 
 ## 7. kuilt
 
@@ -172,20 +182,17 @@ twice: each becomes "… on the joiner's persona" (§8 Q3).
   personas make it buildable. Note on the issue that the hub principal now carries a persona.
 - **Personas 6.3 and 6.5** (unlinkable personas across rooms) aren't needed for this test.
 
-## 8. Questions for Iain
+## 8. Rulings (Iain, 2026-12-06)
 
-1. **How does a LAN page get a lasting persona?** (a) Build #163, HTTPS off loopback with a
-   CA the host mints. It's your ruling of 2026-11-08 and seven slices. A browser trusts the CA once
-   per host. (b) For the test only, the coworker reaches your laptop over an SSH tunnel, so their
-   page is on `localhost`, a secure context. (c) Ask kuilt for a software persona kept in
-   `localStorage` on an insecure page, which Decided 18 rules out. **Recommendation:** (b) for the
-   first test, then (a) before anyone else joins. (c) weakens kuilt for a stopgap.
-2. **A press on another person's agent's card:** keep it pressable with the one-line toast
-   (§5), or show those controls as disabled, naming whose they are?
-3. **#285–#289:** rebuild them on persona passes, as §6 proposes, and close what personas make
-   redundant?
-4. **The test's second person:** do they need roles (make host, evict, #164) before the first
-   session, or is a restart with `--forget-devices` enough to end it?
+1. **A LAN page gets a lasting persona from HTTPS: build #163** before the test. It's Iain's ruling
+   of 2026-11-08: HTTPS off loopback, with a CA the host mints, which a browser trusts once per host.
+   Rejected: an SSH tunnel to `localhost` for the first test, and a software persona kept in
+   `localStorage`, which kuilt's Decided 18 rules out.
+2. **A press on another person's card is allowed.** Every control stays pressable, and a card
+   asking for input hears from everyone (§5 rule 1, and the page note after rule 5).
+3. **#285–#289 are rebuilt on persona passes**, and any that personas make redundant is closed.
+4. **The test doesn't need roles.** Make host and evict (#164) follow the test, and a restart
+   with `--forget-devices` ends a session if it has to.
 
 ## 9. Build order
 
@@ -193,6 +200,8 @@ twice: each becomes "… on the joiner's persona" (§8 Q3).
 2. Pages and bridges act as personas; actors carry the persona; Claude tokens for HTTP and stdio
    (#302, #287).
 3. The bridge rules, 1 to 5, with a test for each path in §4. Each is a two-person fixture: a
-   record from the other person's page never reaches the agent's wait.
-4. The test with the coworker, on the LAN answer from Q1.
-5. Make host and evict by persona (#164, #173 rewritten).
+   record from the other person's page never reaches the agent's wait, unless the card asked everyone.
+4. HTTPS on the LAN (#163), so every page holds a lasting persona. It doesn't depend on steps 2
+   and 3, so it can be built alongside them.
+5. The test with the coworker.
+6. Make host and evict by persona (#164, #173 rewritten).
