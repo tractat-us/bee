@@ -25,6 +25,7 @@ import us.tractat.kuilt.identity.GrantScope
 import us.tractat.kuilt.identity.GrantSubject
 import us.tractat.kuilt.identity.InMemoryDeviceKeyStore
 import us.tractat.kuilt.raft.NodeId
+import us.tractat.kuilt.session.ActAs
 import us.tractat.kuilt.test.assertAll
 import java.nio.file.Files
 import kotlin.random.Random
@@ -120,7 +121,7 @@ class ClaimsPassTest {
             val claims = ClaimsConnection(
                 scope = dialScope,
                 nextNode = { NodeId("w290-${Random.Default.nextLong().toULong()}") },
-                open = { node, linkScope -> ClaimsLink.overWebSocket(node, http, address, BoardPin.to(host.boardId), linkScope, device, clock, Random.Default) },
+                open = { node, linkScope -> ClaimsLink.overWebSocket(node, http, address, BoardPin.to(host.boardId), linkScope, device, ActAs.Device, clock, Random.Default) },
                 onFailure = { },
                 retryDelay = { 200.milliseconds },
             )

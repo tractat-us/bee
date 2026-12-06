@@ -48,6 +48,7 @@ import us.tractat.kuilt.core.fabric.peerMesh
 import us.tractat.kuilt.crdt.ReplicaId
 import us.tractat.kuilt.identity.InMemoryDeviceKeyStore
 import us.tractat.kuilt.raft.NodeId
+import us.tractat.kuilt.session.ActAs
 import us.tractat.kuilt.test.fabric.connectionPair
 import java.nio.file.Files
 import java.nio.file.Path
@@ -206,6 +207,7 @@ internal class CompanionRig(
                     scope = linkScope,
                     raftConfig = claims.raftConfig,
                     deviceKeys = InMemoryDeviceKeyStore(),
+                    actAs = ActAs.Device,
                     clock = claims.clock,
                     random = Random(1_000 * n + links),
                 )
