@@ -10,7 +10,32 @@ our reading of it. Anything not checked is marked **[unverified]**.
 
 ## Summary
 
-_(in progress)_
+**Settled by prior art.**
+
+- The commuting-versus-ordered split has a principled test. Hamsaz computes, from each intent's
+  guard and the flow's invariants, which pairs of intents conflict; only those need one order
+  (section A). CALM gives a cheap lint in front of it. Applied to the working split, the test
+  agrees with it, and moves one intent: a delete can be a commuting tombstone, not a log entry.
+- kuilt already ships both halves. `SpeculativeSequencer` is a Decider with rollback for ordered
+  intents, and `JsonCrdt` carries the commuting ones (see [what kuilt gives](#what-kuilt-already-gives-a-card-flow)).
+- A claim is WS-HumanTask's claim, held as Temporal's heartbeat lease, fenced by bee's existing
+  token (section C).
+- A tier's state can use the vocabulary A2A and MCP share (submitted, working, input-required,
+  completed, failed, canceled), and terminal states never change again (section F).
+- A streamed partial is a preview; the sealed value is the record (sections E and F).
+- Auto-categorizing is a proposal a person accepts, with undo, as Parabol does it (section D).
+- Views are shared per board by default, and A2UI's data binding already separates the model
+  from the view (section G).
+
+**Still open.**
+
+- Nothing found extends one entry tier by tier; cascades replace and routers choose. bee defines
+  how a later tier adds to an earlier one.
+- No standard describes a per-card flow as data for a reducer over a replicated log. The first
+  survey found none, and this one found none either.
+- Changing a flow while cards are in it: the sources give two answers (Temporal's pinned versions,
+  Jira's status map). The map fits bee better, but nothing was tried.
+- Several sources were read only in part; each is marked where it's cited.
 
 ## Iain's rulings, 2026-12-06
 
@@ -417,3 +442,48 @@ one way or the other by a rule rather than by taste.
 - bee's board is shared by design, so the default view should be the board's, and a per-person
   view is a later question that product invariant 1 would have to justify
   ([product](../architecture/product.md#invariants)).
+
+## Recommendation
+
+All of this is **[inference]**, for the design of #356 and #357 to test.
+
+1. **Runtime contract: the Decider, run by kuilt.** A flow is `decide(state, intent) → events`
+   and `evolve(state, event) → state`. Ordered intents run through `SpeculativeSequencer`, whose
+   `apply` is `evolve(decide(...))` and throws to refuse. Commuting intents are `JsonCrdt` deltas
+   that `evolve` merges. That is Iain's MVI: the flow is the model, the intents are the
+   interactions, and his "CRDT-style delta" reading of the Decider holds for the commuting half.
+2. **Flow spec: data, in an XState-v6-shaped JSON subset.** States, transitions with a named
+   guard (`{ type, params }`), and per state a **kind** from A2A's list, so that "Asked" and
+   "Entered" are labels over a shared kind. Each intent carries a mark: `commutes` or `ordered`,
+   and for ordered ones `claim` (an exclusive reservation) or `escrow` (a bounded count).
+3. **Two checks run on every flow spec**, in a test:
+   - soundness: every reachable state reaches a terminal one, and no transition is dead
+     (graph search; section C);
+   - conflict: a Hamsaz-style pairwise check over a small bounded model that confirms every pair
+     of intents marked `commutes` really does, and fails the spec otherwise (section A).
+4. **A claim is a fenced lease.** Owner, deadline and fencing token; WS-HumanTask's verbs
+   (`claim`, `release`, `complete`, `skip`); a heartbeat extends it and may carry progress for the
+   next claimant; the host releases it when the deadline passes.
+5. **Delete is a tombstone that hides everything under it**, so it commutes, as bee's removed-id
+   marker already does for surfaces.
+6. **Each tier writes its own section of the card**, A2A-style: an artifact per tier, chunks
+   appended as commuting deltas, a tier state from the shared vocabulary, and `lastChunk` (done)
+   or cancel as an ordered intent that seals the section. A sealed section ignores later chunks.
+7. **Auto-categorizing is a suggestion on the card that a person accepts**, with undo. An
+   embedding match is the instant tier; a model proposes the categories.
+8. **The representation is an A2UI component tree bound to the flow's data model.** A Q&A list, a
+   kanban and retro columns are three trees over the same cards. The board's view is shared;
+   a per-person view waits until a need for it passes product invariant 1.
+
+## What bee has to invent regardless
+
+- The flow spec format itself, with its commuting and ordered marks and state kinds.
+- The pairwise conflict check: Hamsaz is the method, but no tool takes a JSON flow spec.
+- Tiers that extend one entry instead of replacing it, and the rule for which tier's text leads
+  when two are on the card.
+- A board-level phase that guards per-card intents, for retros.
+- Migrating a flow with cards in flight: a state map for removed states, and what happens to a
+  claim held on a state that's gone.
+- Which kuilt pieces graduate: a Decider-shaped adapter over `SpeculativeSequencer` and the lease
+  are generic, so they'd be kuilt issues, not bee code
+  ([bee and kuilt](../bee-and-kuilt.md#when-bee-needs-something-kuilt-lacks)).
