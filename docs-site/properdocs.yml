@@ -137,6 +137,7 @@ plugins:
           - spikes/2026-11-spike-2-crdt-behind-a2ui.md: Spike 2, two browsers editing one surface through a CRDT
           - spikes/2026-11-spike-3-bridge-mechanics.md: Spike 3a, the bridge surviving /clear, the /clear hook, and bounded waits
           - spikes/2026-11-spike-4-claims.md: Spike 4, exactly-once claims through one durable voter
+          - research/2026-12-06-card-flows-prior-art.md: Research, prior art for cards that flow through stops, from intents and reducers to tiers of agents
         Project:
           - project/index.md: Where bee stands, and what waits on Iain
           - project/timeline.md: Started, landed, and estimates for open work
@@ -180,6 +181,8 @@ nav:
           - A CRDT behind A2UI: spikes/2026-11-spike-2-crdt-behind-a2ui.md
           - Bridge mechanics: spikes/2026-11-spike-3-bridge-mechanics.md
           - Claims: spikes/2026-11-spike-4-claims.md
+      - Research:
+          - Cards that flow through stops: research/2026-12-06-card-flows-prior-art.md
   # Rendered from docs/project/plan.yaml by plan_pages.py.
   - Project:
       - Overview: project/index.md
