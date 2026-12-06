@@ -69,10 +69,14 @@ owner, as today.
 **Every agent shows its person.** Presence carries the persona, so the strip reads "Iain's
 Claude", and so does every record the agent writes.
 
-This link is bee's own until kuilt ships agent personas and delegation, its personas **phase 3**:
-there the person signs a delegation naming the agent's persona, and the link is signed, not
-recorded by the host. bee's link names that issue in a comment, and phase 3 replaces it. **Ask:
-file the phase 3 epic in kuilt**, with bee as its first consumer (§7).
+**The link comes from kuilt, not bee (Iain: "We should wait until kuilt phase 3 is done").** kuilt's
+personas **phase 3** gives agents personas of their own, and the person signs a delegation naming
+the agent's persona. The token above carries that delegation, so the link is signed, not recorded
+by the host. bee builds no link of its own in the meantime. Phase 3 has no issue yet: file it as a
+kuilt epic, with bee as its first consumer (§7).
+
+A stdio Claude gains a step, since it must carry its person's token. That's accepted: stdio
+Claudes are clunkier anyway (Iain).
 
 **The board needs a secure context for a lasting persona.** A page holds its persona's key in
 WebCrypto, which a LAN page over plain HTTP doesn't have. kuilt then gives it an ephemeral
@@ -133,11 +137,13 @@ A survey of `main` at `bf5653188` found these paths. Each record's actor, each s
    this machine. This rule is the backstop for path 13, which no filter closes: a card's text is
    whatever its writer typed.
 
-4. **An agent changes only its own person's surfaces (design call).** `bee_surface_update`,
-   `bee_surface_close` and `bee_board_clear` refuse a surface another person's agent opened, with
-   an error naming whose it is. People may still edit any surface from the page, as on a
-   whiteboard. Today an agent can rewrite another's Button and its action context, so a press
-   carries text the second agent chose (path 13).
+4. **An agent changes another person's surface only when that card is open to everyone (Iain:
+   "we will need shared flows").** `bee_surface_update`, `bee_surface_close` and
+   `bee_board_clear` refuse a surface another person's agent opened for its own person, with an
+   error naming whose it is. A card open to everyone, such as a shared Board, a retro or a card
+   flow (#359), takes edits from everyone's agents. People may still edit any surface from the
+   page, as on a whiteboard. Today an agent can rewrite another's Button and its action context, so
+   a press carries text the second agent chose (path 13).
 
 5. **A stdio bridge with no person still works on a board with one person (design call).** On the
    host's own machine it takes the owner's persona, as loopback takes the owner today. Elsewhere
@@ -175,8 +181,8 @@ twice: each becomes "… on the joiner's persona", and any that personas make re
 
 ## 7. kuilt
 
-- **Phase 3, agent personas and delegation:** no issue exists yet. File it as a kuilt epic, naming
-  bee as its first consumer and this spec's §3 as the link it replaces.
+- **Phase 3, agent personas and delegation, gates this design (Iain).** No issue exists yet. File it
+  as a kuilt epic with bee as its first consumer; §3 is what bee needs from it.
 - **tractat-us/kuilt#3149, an attested author per record:** parked since 2026-11-08 for bee's demo.
   This design doesn't need it, but it's the step from "no accidents" to "no forgery", and
   personas make it buildable. Note on the issue that the hub principal now carries a persona.
@@ -194,14 +200,32 @@ twice: each becomes "… on the joiner's persona", and any that personas make re
 4. **The test doesn't need roles.** Make host and evict (#164) follow the test, and a restart
    with `--forget-devices` ends a session if it has to.
 
-## 9. Build order
+5. **Accidents only is enough** for the guarantee. On a card open to everyone, only a label and
+   the prompts keep an agent from taking an answer as an instruction (rule 3).
+6. **A shared card takes edits from everyone's agents** (rule 4), since shared flows are the point.
+7. **A stdio Claude carrying a token is acceptable.**
+8. **The agent-to-person link waits for kuilt's phase 3** (§3, §7).
 
-1. Bump kuilt to a dev build with personas phase 1 (in flight).
-2. Pages and bridges act as personas; actors carry the persona; Claude tokens for HTTP and stdio
-   (#302, #287).
-3. The bridge rules, 1 to 5, with a test for each path in §4. Each is a two-person fixture: a
+## 9. Later
+
+- **Approval on a card, like an agent's auto mode (Iain, 2026-12-06: "We can figure this out
+  later").** A person says when a card needs their approval, or may be pressed only by its owner,
+  as Claude Code's auto mode says which actions need a person. It would make rule 1's switch
+  something a person sets, not only the agent that opened the card.
+- **A managed work laptop may refuse #163's CA**, since adding a root CA often needs admin
+  rights. Iain: "we'll find out". If it does, check whether a page reached past a certificate
+  warning still counts as a secure context with WebCrypto.
+- **Forged authors** (tractat-us/kuilt#3149), §2.
+
+## 10. Build order
+
+1. Bump kuilt to a dev build with personas phase 1 (done: #362, `0.7.0-dev.2207`).
+2. Pages and bridges act as personas, and actors carry the persona (#302).
+3. kuilt's phase 3: agent personas and delegation. Claude tokens for HTTP and stdio carry the
+   delegation (#287).
+4. The bridge rules, 1 to 5, with a test for each path in §4. Each is a two-person fixture: a
    record from the other person's page never reaches the agent's wait, unless the card asked everyone.
-4. HTTPS on the LAN (#163), so every page holds a lasting persona. It doesn't depend on steps 2
-   and 3, so it can be built alongside them.
-5. The test with the coworker.
-6. Make host and evict by persona (#164, #173 rewritten).
+5. HTTPS on the LAN (#163), so every page holds a lasting persona. It doesn't depend on steps 2
+   to 4, so it can be built alongside them.
+6. The test with the coworker.
+7. Make host and evict by persona (#164, #173 rewritten).
