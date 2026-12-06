@@ -4,6 +4,7 @@ import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import us.tractat.kuilt.identity.DeviceKeyStore
+import us.tractat.kuilt.identity.PersonaCache
 import us.tractat.kuilt.identity.RevocationList
 import us.tractat.kuilt.identity.platform
 import us.tractat.kuilt.store.FileChannelDurableStore
@@ -27,14 +28,23 @@ private val log = KotlinLogging.logger("us.tractat.bee.host.HostIdentity")
  * device back on its old pass. `--forget-devices` ([KeyReset.ForgetDevices]) loses both, the key
  * first: every old pass is void already, so the list guards nothing, and the forget is a clean
  * slate (Iain, 2026-12-02, bee#308).
+ *
+ * [personas] is what kuilt's gate and claims room read about a joiner's persona. bee's own devices
+ * act as `ActAs.Device` and name none, so it stays empty; it lives in memory until bee adopts
+ * personas (bee#302), which decides whether it is kept across restarts like [revocations].
  */
 class HostIdentity internal constructor(
     /** The host's own key: made on the first call that needs it, the same across restarts. */
     val keys: DeviceKeyStore,
     /** Every device revoked on this host, kept across restarts. */
     val revocations: RevocationList,
+    /** The persona graphs the gate and the claims room share, checked in P-256 as [keys] signs; in memory, see above. */
+    val personas: PersonaCache = PersonaCache.inMemory(PERSONA_BOUND),
 ) {
     companion object {
+        /** How many personas [personas] keeps beyond the ones it never evicts: kuilt's own example's bound. */
+        const val PERSONA_BOUND: Int = 500
+
         /** The host's key, as kuilt's platform store keeps it: `<dataDir>/identity/`. */
         const val KEY_APP_ID: String = "identity"
 
