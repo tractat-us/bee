@@ -6,7 +6,7 @@
 
 **Architecture:** Two independent stacks. Stack A puts kuilt personas phase 1 into bee: the host keeps the persona graphs it hears, `PeerIdentity` carries a person, claims links act as a chosen `ActAs`, the page acts as one persona minted into IndexedDB, and the gate reads a version 2 proof's persona. Stack B builds `docs/architecture/transport.md`'s seven slices: a name-constrained CA and leaf in the data dir, a sealed `Listener` serving TLS off loopback, join links carrying the CA pin, a bridge that pins, a trust page for browsers, and docs and e2e on TLS.
 
-**Tech Stack:** Kotlin Multiplatform (JVM + wasmJs), JDK 25, kuilt `0.7.0-dev.2225` (kuilt commit `7591144fe1`: `kuilt-identity` personas, `kuilt-session` `ActAs`, `kuilt-websocket` `HubPrincipal` and TLS helpers), Ktor 3.5.2 (Netty server, CIO client), BouncyCastle `bcpkix-jdk18on` for certificate minting until tractat-us/kuilt#3157, Playwright.
+**Tech Stack:** Kotlin Multiplatform (JVM + wasmJs), JDK 25, kuilt `0.7.0-dev.2225` (kuilt commit `7591144fe1`: `kuilt-identity` personas, `kuilt-session` `ActAs`, `kuilt-websocket` `HubPrincipal` and TLS helpers), Ktor 3.5.2 (Netty server, CIO client), kuilt's certificate minting from tractat-us/kuilt#3157 (spec §8 ruling 11), Playwright.
 
 **Spec:** [`docs/superpowers/specs/2026-12-06-two-people-one-board-design.md`](../specs/2026-12-06-two-people-one-board-design.md) (tractat-us/bee#361), for stack A. Stack B builds `docs/architecture/transport.md` as PR #163 (branch `design/https-everywhere`) writes it; spec §8 ruling 1 makes it a prerequisite of the test.
 
@@ -14,8 +14,8 @@
 
 - **Shell:** `source ~/.sdkman/bin/sdkman-init.sh && sdk use java 25.0.5.1+2-tem` first. Every `./gradlew` and `npx` command is fenced with `timeout 600`. The full gate is `timeout 600 ./gradlew check`.
 - **kuilt:** consume by coordinates, pinned at `0.7.0-dev.2225`. Never fork, vendor or monkey-patch kuilt. A gap is a tractat-us/kuilt issue; a bee workaround sits behind a `TODO(kuilt#N)` comment naming it. Load the `kuilt-primitives` skill before hand-rolling identity, transport or storage.
-- **Out of scope here, waiting on kuilt phase 3 (tractat-us/kuilt#4195):** the bridge rules (spec §5, rules 1–5), the page's toast line (§5), `SurfaceMeta`'s input switch (§6), Claude tokens (#287), the agent-to-person link (§3, ruling 8), and the two-person test. A bridge, the companion and the host keep `ActAs.Device`, and every agent identity stays person-less.
-- **Rulings not to reopen (spec §8):** HTTPS lands before the test (1); a press on another person's card is allowed (2); #285–#289 are rebuilt on persona passes, not built here (3); no roles before the test, #164 and #173 stay blocked (4); accidents only (5); shared cards take everyone's agents' edits (6); a stdio Claude carrying a token is accepted (7); the link waits on phase 3 (8).
+- **Not in this plan yet: stack C.** Iain ruled on 2026-12-06 not to wait for kuilt phase 3 (spec §8 ruling 8): the host records the agent-to-person link. Stack C therefore follows A: Claude tokens minted by a page proving its persona (#287), the bridge rules (spec §5, rules 1–5), the page's toast line (§5) and `SurfaceMeta`'s input switch (§6). It gets its own `writing-plans` pass. A bridge, the companion and the host keep `ActAs.Device` (ruling 9); a bridge's token names its person.
+- **Rulings not to reopen (spec §8):** HTTPS lands before the test (1); a press on another person's card is allowed (2); #285–#289 are rebuilt on persona passes, not built here (3); no roles before the test, #164 and #173 stay blocked (4); accidents only (5); shared cards take everyone's agents' edits (6); a stdio Claude carrying a token is accepted (7); the host records the link until phase 3 signs it (8); bridges act as their device (9); A6 follows the test (10); certificates come from kuilt (11); the owner's passkey and ephemeral guests follow the test (12).
 - **Threat model:** accidents only. An actor stays declared by its writer; nothing here attests it (tractat-us/kuilt#3149).
 - **No board-owner passkey** (spec §2): a LAN IP can't hold one. A page from the host's own machine is the board's owner, as today.
 - **Transport (`transport.md`):** plain HTTP is loopback's alone; `--unencrypted` is the one escape hatch, never suggested by a guide, the join flow or a printed link, refused beside `--local` and on a hosted board. Hosted bee keeps the platform's certificate.
@@ -36,19 +36,20 @@
 ## Prerequisites (not worker tasks)
 
 - **G1. kuilt `0.7.0-dev.2225`.** The PR on `build/kuilt-dev-2225` merges first. It carries kuilt's per-persona peer ids (kuilt#4188, #4191, #4202). Both stacks branch from `main` after it.
-- **G2. #163's design merges.** Rebase `design/https-everywhere` (it conflicts), and settle the loopback exception in its Settled entry by citing spec §8 ruling 1 ("HTTPS off loopback"). Iain merges it. Stack B starts after.
+- **G2. #163's design merges.** Rebase `design/https-everywhere` (it conflicts), and settle the loopback exception in its Settled entry by citing spec §8 ruling 1 ("HTTPS off loopback"). Iain approved merging it once rebased (2026-12-06). Stack B starts after.
 - **G3. Quota.** Dispatch nothing before the weekly reset, Mon 2026-12-07 08:00 ET.
-- **G4. For A6 only:** a tractat-us/kuilt issue asking that `ApplicationCall.deviceProof` return the first verdict when read twice on one call, or that the session-aware `KtorDeviceProof.principal` take a verdict the app's gate already reached. Today a second read is `Replayed`, so bee's `SocketGate` and kuilt's hub accept can't both read one proof.
+- **G4. For A6 only, after the test (spec §8 ruling 10):** tractat-us/kuilt#4223, asking that `ApplicationCall.deviceProof` return the first verdict when read twice on one call, or that the session-aware `KtorDeviceProof.principal` take a verdict the app's gate already reached. Today a second read is `Replayed`, so bee's `SocketGate` and kuilt's hub accept can't both read one proof.
+- **G6. For stack B: tractat-us/kuilt#3157** lands in a kuilt dev build: its three items and gaps 1, 2 and 5 of its 2026-11-09 comment for B1; gaps 3 and 4 by B4 and B6. Iain ruled out the `bcpkix` stopgap (spec §8 ruling 11). B1's steps below were written for BouncyCastle; re-plan B1 against kuilt's API when it ships.
 - **G5. Iain's hands:** name-constraint support on an iPhone, an Android phone and a Mac, before B6 (`transport.md` slice 1); real-iPhone and Android runs of B6.
 
 ## Dispatch
 
 | Stack | Tasks, in order | Size | Worker |
 |---|---|---|---|
-| A, #302 | A1 → A2 → A3 → A4 → A5, then A6 once G4 answers | S, S, M, M, M, M | one, `isolation: "worktree"` |
-| B, #163 | B1 → B2 → B3 → B4 → B5 → B6 → B7 | M, L, M, M, S, M, M | one, `isolation: "worktree"` |
+| A, #302 | A1 → A2 → A3 → A4 → A5, then A6 after the test, once G4 answers | S, S, M, M, M, M | one, `isolation: "worktree"` |
+| B, #163 (after G6) | B1 → B2 → B3 → B4 → B5 → B6 → B7 | M, L, M, M, S, M, M | one, `isolation: "worktree"` |
 
-S is up to 20 worker-minutes, M up to 45, L up to 90. A1 and A2 don't depend on each other. The two stacks share no file except `gradle/libs.versions.toml` (B1 adds `bcpkix`) and `docs/architecture/access.md` (A1, A3, A4, A5 edit § Current design; B edits none of it). Each task is its own PR, stacked on the one before. A LAN page holds a lasting persona only once A4 and B2 have both landed.
+S is up to 20 worker-minutes, M up to 45, L up to 90. A1 and A2 don't depend on each other. The two stacks share no file except `gradle/libs.versions.toml` (B1 bumps kuilt for #3157) and `docs/architecture/access.md` (A1, A3, A4, A5 edit § Current design; B edits none of it). Each task is its own PR, stacked on the one before. A LAN page holds a lasting persona only once A4 and B2 have both landed.
 
 ---
 
@@ -183,7 +184,7 @@ S is up to 20 worker-minutes, M up to 45, L up to 90. A1 and A2 don't depend on 
 
 ## Stack B: HTTPS off loopback (#163)
 
-Each task is a slice of `transport.md` § Future, by the same number, and moves that doc's text from Future into Current design as it lands. The three kuilt gaps are tractat-us/kuilt#3157 and its comment of 2026-11-09. bee works around them in `bee-host` and `bee-mcp`, behind `TODO(kuilt#3157)`.
+Each task is a slice of `transport.md` § Future, by the same number, and moves that doc's text from Future into Current design as it lands. The three kuilt gaps are tractat-us/kuilt#3157 and its comment of 2026-11-09. bee waits for them in kuilt rather than working around them (spec §8 ruling 11, G6).
 
 ### Task B1: The host mints and keeps a CA and leaf
 
@@ -328,7 +329,7 @@ Each task is a slice of `transport.md` § Future, by the same number, and moves 
 
 ## Left out, and why
 
-- **The board owner's passkey and retiring it on delete** (#302's third bullet): spec §2 rules out a board-owner passkey for this test. #302 stays open for it, or it moves to its own issue.
-- **Ephemeral guests** (#302's fourth bullet): the spec gives every page a lasting persona, and a one-off guest isn't in it.
-- **Bridges, the companion and HTTP sessions acting as personas:** agent personas are kuilt phase 3 (#4195), which gets its own design pass. Spec §10 step 2 says "pages and bridges act as personas"; this plan builds the pages' half.
+- **The board owner's passkey and retiring it on delete** (#302's third bullet): moved to #367, after the test.
+- **Ephemeral guests** (#302's fourth bullet): moved to #367, after the test.
+- **Bridges, the companion and HTTP sessions acting as personas:** agent personas are kuilt phase 3 (tractat-us/kuilt#4195). Until then a bridge acts as its device and its token names its person (spec §8 ruling 9), which stack C builds.
 - **#282** (a LAN phone's claims link) needs no task: `pageClaims` opens one wherever there is a secure context, and B2 gives every LAN page one.

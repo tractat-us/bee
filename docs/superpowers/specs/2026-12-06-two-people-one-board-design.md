@@ -69,11 +69,14 @@ owner, as today.
 **Every agent shows its person.** Presence carries the persona, so the strip reads "Iain's
 Claude", and so does every record the agent writes.
 
-**The link comes from kuilt, not bee (Iain: "We should wait until kuilt phase 3 is done").** kuilt's
-personas **phase 3** gives agents personas of their own, and the person signs a delegation naming
-the agent's persona. The token above carries that delegation, so the link is signed, not recorded
-by the host. bee builds no link of its own in the meantime. Phase 3 is
-[tractat-us/kuilt#4195](https://github.com/tractat-us/kuilt/issues/4195) (§7).
+**The host records the link until kuilt signs it (Iain, 2026-12-06: don't wait for phase 3).**
+The token above is the link: the host records which persona minted it, and a bridge carrying it
+acts for that person. A bridge itself still acts as its device (`ActAs.Device`); its token names
+its person. kuilt's personas **phase 3**
+([tractat-us/kuilt#4195](https://github.com/tractat-us/kuilt/issues/4195), §7) gives agents
+personas of their own, and the person signs a delegation naming the agent's persona. When it
+lands, the same token carries that delegation, so the link is signed rather than recorded, and
+nothing changes for the person. A recorded link is enough for accidents only (§8 ruling 5).
 
 A stdio Claude gains a step, since it must carry its person's token. That's accepted: stdio
 Claudes are clunkier anyway (Iain).
@@ -181,11 +184,16 @@ twice: each becomes "… on the joiner's persona", and any that personas make re
 
 ## 7. kuilt
 
-- **Phase 3, agent personas and delegation, gates this design (Iain):**
+- **Phase 3, agent personas and delegation, no longer gates this design (Iain, 2026-12-06):**
   [tractat-us/kuilt#4195](https://github.com/tractat-us/kuilt/issues/4195), with bee as its first
-  consumer; §3 is what bee needs from it. The kuilt session reads its spec as saying delegation
-  doesn't need pairing (phase 2), since a person who signs from one device needs nothing carried
-  to another. Its order against phase 2 is Iain's call, asked on that issue.
+  consumer. Until it lands, the host records the link (§3); phase 3 then signs it. Its order
+  against phase 2 is kuilt's call (Iain).
+- **Certificates for HTTPS:** [tractat-us/kuilt#3157](https://github.com/tractat-us/kuilt/issues/3157)
+  and the gaps in its comment of 2026-11-09. bee takes minting from kuilt and adds no stopgap of
+  its own (§8 ruling 11), so #163's first slice waits on it.
+- **A device proof read twice on one call:**
+  [tractat-us/kuilt#4223](https://github.com/tractat-us/kuilt/issues/4223), so bee's board relay
+  can know each link's persona. It follows the test (§8 ruling 10).
 - **tractat-us/kuilt#3149, an attested author per record:** parked since 2026-11-08 for bee's demo.
   This design doesn't need it, but it's the step from "no accidents" to "no forgery", and
   personas make it buildable. Note on the issue that the hub principal now carries a persona.
@@ -207,7 +215,17 @@ twice: each becomes "… on the joiner's persona", and any that personas make re
    the prompts keep an agent from taking an answer as an instruction (rule 3).
 6. **A shared card takes edits from everyone's agents** (rule 4), since shared flows are the point.
 7. **A stdio Claude carrying a token is acceptable.**
-8. **The agent-to-person link waits for kuilt's phase 3** (§3, §7).
+8. **The agent-to-person link doesn't wait for kuilt's phase 3:** the host records it until phase 3
+   signs it (§3, §7). This replaces the earlier ruling the same day ("We should wait until kuilt
+   phase 3 is done").
+9. **Until phase 3, a bridge acts as its device,** and its token names its person. Pages act as
+   personas (#302).
+10. **The board relay attesting each link's persona follows the test.** It needs
+    tractat-us/kuilt#4223; declared actors are enough for accidents only.
+11. **HTTPS takes its certificates from kuilt** (tractat-us/kuilt#3157), with no `bcpkix` stopgap
+    in bee.
+12. **The board owner's passkey and ephemeral guests follow the test** (#367).
+13. **Card flows (#358, #359) resume after the test.**
 
 ## 9. Later
 
@@ -222,13 +240,16 @@ twice: each becomes "… on the joiner's persona", and any that personas make re
 
 ## 10. Build order
 
-1. Bump kuilt to a dev build with personas phase 1 (done: #362, `0.7.0-dev.2207`).
-2. Pages and bridges act as personas, and actors carry the persona (#302).
-3. kuilt's phase 3: agent personas and delegation. Claude tokens for HTTP and stdio carry the
-   delegation (#287).
+1. Bump kuilt to a dev build with personas phase 1 (done: #362, `0.7.0-dev.2207`; then #364,
+   `0.7.0-dev.2225`, with per-persona peer ids).
+2. Pages act as personas, and actors carry the persona (#302). Bridges stay on their device.
+3. Claude tokens for HTTP and stdio, minted by a page proving its persona, which the host records
+   as the agent's person (#287).
 4. The bridge rules, 1 to 5, with a test for each path in §4. Each is a two-person fixture: a
    record from the other person's page never reaches the agent's wait, unless the card asked everyone.
-5. HTTPS on the LAN (#163), so every page holds a lasting persona. It doesn't depend on steps 2
-   to 4, so it can be built alongside them.
+5. HTTPS on the LAN (#163), so every page holds a lasting persona. It waits on
+   tractat-us/kuilt#3157, not on steps 2 to 4, so it can be built alongside them.
 6. The test with the coworker.
 7. Make host and evict by persona (#164, #173 rewritten).
+8. When kuilt's phase 3 lands, the token carries a signed delegation, and bridges act as agent
+   personas.
