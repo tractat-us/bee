@@ -41,6 +41,9 @@ reusable pieces after the spec, after the plan, and during execution.
 
 - The project name is lowercase: **bee**, even at the start of a sentence or a heading (like
   kuilt). Identifiers follow their language's own casing rules.
+- A bee board is a **🐝board** in prose: U+1F41D and `board`, no space. Headings and a section's
+  first mention come first, not every repeat. Code, file names, flags, tool names (`bee_board`),
+  quoted UI strings and dated specs, plans and spike notes keep `board`. The project stays **bee**.
 - Kotlin Multiplatform + Gradle, JDK 25: in a non-interactive shell, run
   `source ~/.sdkman/bin/sdkman-init.sh && sdk use java 25.0.5.1+2-tem` first.
 - Test methods: no `test` prefix; multi-assert tests use `assertAll()`.

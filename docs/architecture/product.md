@@ -1,6 +1,6 @@
 # Product
 
-Truth for what a person meets in bee: the board they see, what they do on it, and what it takes to
+Truth for what a person meets in bee: the 🐝board they see, what they do on it, and what it takes to
 get onto it. A rule here binds every subsystem that puts something in front of a person.
 
 ## Invariants
@@ -44,7 +44,7 @@ get onto it. A rule here binds every subsystem that puts something in front of a
 
 ## Current design
 
-- **The board is one page.** Open surfaces are cards in one column, newest first, and a card
+- **The 🐝board is one page.** Open surfaces are cards in one column, newest first, and a card
   never moves once it's placed ([`BoardView.kt`](../../bee-web/src/wasmJsMain/kotlin/us/tractat/bee/web/BoardView.kt),
   [`BoardChrome.kt`](../../bee-web/src/wasmJsMain/kotlin/us/tractat/bee/web/BoardChrome.kt)).
   An empty board shows one quiet hint on how to start.

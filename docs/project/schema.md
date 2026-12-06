@@ -6,7 +6,7 @@ repo at build time, so this page can't drift from them.
 
 ## Shape
 
-The format is chosen so a bee board can be seeded from it later:
+The format is chosen so a 🐝board can be seeded from it later:
 
 - `items` is an object keyed by id. An id is opaque and stable, and is never reused. It starts
   with `task-` (a v1 plan task), `bee-` (a bee issue or PR), `kuilt-` (kuilt work) or `out-`

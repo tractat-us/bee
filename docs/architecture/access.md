@@ -1,6 +1,6 @@
 # Access
 
-Truth for who may write to a board and who can take that away: the keys a host holds, how a
+Truth for who may write to a 🐝board and who can take that away: the keys a host holds, how a
 device gets one, and what a key lets its holder do. A rule here binds the host's gate, pairing,
 invites, the MCP bridges and any page control that changes who is on the board.
 
