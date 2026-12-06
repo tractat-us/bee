@@ -72,8 +72,8 @@ Claude", and so does every record the agent writes.
 **The link comes from kuilt, not bee (Iain: "We should wait until kuilt phase 3 is done").** kuilt's
 personas **phase 3** gives agents personas of their own, and the person signs a delegation naming
 the agent's persona. The token above carries that delegation, so the link is signed, not recorded
-by the host. bee builds no link of its own in the meantime. Phase 3 has no issue yet: file it as a
-kuilt epic, with bee as its first consumer (§7).
+by the host. bee builds no link of its own in the meantime. Phase 3 is
+[tractat-us/kuilt#4195](https://github.com/tractat-us/kuilt/issues/4195) (§7).
 
 A stdio Claude gains a step, since it must carry its person's token. That's accepted: stdio
 Claudes are clunkier anyway (Iain).
@@ -181,8 +181,11 @@ twice: each becomes "… on the joiner's persona", and any that personas make re
 
 ## 7. kuilt
 
-- **Phase 3, agent personas and delegation, gates this design (Iain).** No issue exists yet. File it
-  as a kuilt epic with bee as its first consumer; §3 is what bee needs from it.
+- **Phase 3, agent personas and delegation, gates this design (Iain):**
+  [tractat-us/kuilt#4195](https://github.com/tractat-us/kuilt/issues/4195), with bee as its first
+  consumer; §3 is what bee needs from it. The kuilt session reads its spec as saying delegation
+  doesn't need pairing (phase 2), since a person who signs from one device needs nothing carried
+  to another. Its order against phase 2 is Iain's call, asked on that issue.
 - **tractat-us/kuilt#3149, an attested author per record:** parked since 2026-11-08 for bee's demo.
   This design doesn't need it, but it's the step from "no accidents" to "no forgery", and
   personas make it buildable. Note on the issue that the hub principal now carries a persona.
