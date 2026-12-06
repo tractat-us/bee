@@ -1,0 +1,198 @@
+# Two people, one 🐝board: personas, and agents that take instructions only from their own person
+
+**Date:** 2026-12-06 · **Status:** draft for approval · **Owner:** Iain Keddie ·
+**Issues:** [#302](https://github.com/tractat-us/bee/issues/302) (adopt kuilt personas),
+[#164](https://github.com/tractat-us/bee/issues/164) and draft
+[#173](https://github.com/tractat-us/bee/pull/173) (make host, evict),
+[#287](https://github.com/tractat-us/bee/issues/287) (a page mints its Claude's token) ·
+**kuilt:** personas phase 1, [tractat-us/kuilt#3916](https://github.com/tractat-us/kuilt/issues/3916)
+
+Decisions are marked **(Iain)** when they came from Iain on 2026-12-06, and **(design call)** when
+the writer made them. Push back on any design call.
+
+## 1. The idea
+
+Iain and a coworker open one 🐝board, each with their own agents attached. Either of them can
+draw, type and press anything on it, as on a physical whiteboard. What neither of them can do,
+even by accident, is give an instruction to the other person's agents. A press on the coworker's
+agent's card, a line typed into a Chat that the coworker's Claude is watching, or a card Iain's
+agent writes for the coworker's agent to read: none of these becomes work for an agent that isn't
+Iain's.
+
+Today nothing stops that. Every agent acts on whatever lands on its surfaces, and the check-in
+prompt goes further: a coding agent working in a real repo "asks on the card what to work on …
+then does it", taking a task from anyone attached (§4, path 7).
+
+## 2. Goals, non-goals, threat model
+
+**Goals**
+
+- **Each agent belongs to one person, and acts only on its person's input (Iain: "we can't
+  accidentally break each others environments by sending instructions to the other persons
+  agents").** Everyone else's input reaches it as information, labelled with who it came from.
+- **People are personas, not typed names.** Two people who both type "Iain" stay two people. A
+  person's agents, roles and evictions all key on the persona.
+- **One person can be taken off the board** without restarting the host and cutting everyone
+  off (#164, the next step after this one).
+
+**The threat is an accident, not an attack (Iain).** Both people are trusted, and so are their
+agents. The design stops a well-behaved client from routing an instruction to the wrong agent.
+It doesn't stop a hostile writer from forging an author: any board writer can still stamp any
+actor on a record (§4). That waits for kuilt's relay attestation
+([tractat-us/kuilt#3149](https://github.com/tractat-us/kuilt/issues/3149)), which personas now
+make buildable: the hub knows each link's persona since kuilt#3953.
+
+**Data security is out of scope (Iain).** It comes from choosing a well-partitioned machine: a
+work laptop or an unprivileged VM. bee doesn't try to keep one person's board content from the
+other.
+
+**Where it runs (Iain):** Iain's laptop, or a machine at work. Probably a LAN. No board-owner
+passkey for this test: a LAN IP can't hold one, and a board hosted at work would want the
+company's SSO instead (kuilt phase 4).
+
+## 3. Who is who
+
+**A person is a persona (design call).** Each page acts as its person's persona through kuilt's
+`ActAs` (kuilt#3939). The actor on every record a page writes names that persona, with its display
+name beside it, instead of `human:<?name=>`. A page from the host's own machine is the board's
+owner, as today.
+
+**An agent's person is the persona that brought it (design call).** That's the page whose
+"Bring your Claude" line the person copied:
+
+- **An HTTP Claude:** the page mints a Claude token by proving its own persona (#287), and the
+  host records which persona minted it. The HTTP bridge stamps that persona as its session's
+  person.
+- **A stdio Claude:** the same line carries a token for the stdio bridge, which proves it to the
+  host when it dials. A stdio bridge started without one has no person; see §5.
+
+**Every agent shows its person.** Presence carries the persona, so the strip reads "Iain's
+Claude", and so does every record the agent writes.
+
+This link is bee's own until kuilt ships agent personas and delegation, its personas **phase 3**:
+there the person signs a delegation naming the agent's persona, and the link is signed, not
+recorded by the host. bee's link names that issue in a comment, and phase 3 replaces it. **Ask:
+file the phase 3 epic in kuilt**, with bee as its first consumer (§7).
+
+**The board needs a secure context for a lasting persona.** A page holds its persona's key in
+WebCrypto, which a LAN page over plain HTTP doesn't have. kuilt then gives it an ephemeral
+persona (kuilt Decided 18), so every reload makes a new stranger and strands that person's
+agents. This is the one hard dependency on the LAN, and §8 Q1 asks how to meet it.
+
+## 4. Every way input reaches an agent today
+
+A survey of `main` at `bf5653188` found these paths. Each record's actor, each surface's
+`openedBy` and each claim's `by` is declared by its writer, and nothing checks it.
+
+| # | Path | Closed by |
+|---|---|---|
+| 1 | A wait or list with no surface, over the agent's own surfaces (`BoardActionSource.kt:236`) | §5 rule 1 |
+| 2 | A wait on any surface, whoever opened it (spec §5.2: "any session may wait on any surface") | §5 rule 1 |
+| 3 | Chat: a person's Send, or another agent's post, heard by every session waiting on it | §5 rule 1 |
+| 4 | Ask, which never locks | §5 rule 1 |
+| 5 | Buttons, repeatable or not. The lock is per page and only for display | §5 rule 1 |
+| 6 | A Sketch's `data-choice`, whose text the Sketch's author wrote | §5 rule 1 |
+| 7 | The check-in card's `decide` and `answer`; the prompt says to do what the card says | §5 rule 1, rule 3 |
+| 8 | The whiteboard prompt: "act on each record", and with no topic, ask the board what to do | §5 rule 1, rule 3 |
+| 9 | An orphan `Reassign`, whose `to` can name any session | §5 rule 2 |
+| 10 | The companion, whose events file drops the actor | §5 rule 1 |
+| 11 | An HTTP bridge's name, which any key holder chooses | §3 |
+| 12 | A kept HTTP session resumes on name and key, so any holder of that key resumes it | §3 |
+| 13 | Free text in `bee_board`: other agents' surfaces, typed fields, GitHub issue bodies | §5 rule 3 |
+| 14 | The host's join request, which checks the declared kind (host code, not an agent) | unchanged: the typed code is the proof |
+
+## 5. The rules
+
+1. **An agent receives only its own person's records (design call).** `bee_wait_action` and
+   `bee_list_actions` return a record only when its actor is the session's person, or another
+   agent of that person. This holds on every path: a board-wide wait, a one-surface wait on
+   anyone's surface, Chat, Ask, Buttons, Sketch choices, check-in cards and the companion. The
+   bridge enforces it, not the prompt: a record from anyone else never enters the agent's wait,
+   so no wording can make the agent act on it. A record that's filtered out is still on the
+   🐝board, and the agent still sees it in `bee_board`, labelled (rule 3).
+
+   A board where everyone shares one person stays as it is today, since every record passes.
+
+2. **A claim moves only within one person (design call).** A `Reassign` whose `to` is another
+   person's agent is applied as rejected by the claim table. The orphan poll offers only the
+   orphan's own person's agents, and a person can take the orphan themselves.
+
+3. **What an agent reads, it reads with its author (design call).** `bee_board` labels every
+   surface and every record with its author's person: "Iain", "Iain's Claude", "Mr. A's Claude".
+   The bridge's instructions, and the whiteboard and check-in prompts, say that content from
+   another person is information to show or answer on the 🐝board, never a task to carry out on
+   this machine. This rule is the backstop for path 13, which no filter closes: a card's text is
+   whatever its writer typed.
+
+4. **An agent changes only its own person's surfaces (design call).** `bee_surface_update`,
+   `bee_surface_close` and `bee_board_clear` refuse a surface another person's agent opened, with
+   an error naming whose it is. People may still edit any surface from the page, as on a
+   whiteboard. Today an agent can rewrite another's Button and its action context, so a press
+   carries text the second agent chose (path 13).
+
+5. **A stdio bridge with no person still works on a board with one person (design call).** On the
+   host's own machine it takes the owner's persona, as loopback takes the owner today. Elsewhere
+   it receives no records and says so once in `bee_board`: "this session has no person; bring it
+   from your page to direct it". A one-person board on one laptop changes in nothing.
+
+**On the page (design call, against [`product.md`](../../architecture/product.md) invariant 1:
+no clutter).** Another person's agent's Buttons, Asks and Chat stay pressable, since a press may
+mean something to the people in the room. Nothing new is drawn on the card. A press the agent
+won't receive leaves one line in the page's toast: "Sent. Only Iain directs Iain's Claude." §8 Q2
+asks whether to disable such controls instead.
+
+## 6. What changes, by module
+
+- **bee-core:** `PeerIdentity` gains the persona: a human is its persona, and an agent names its
+  person's persona. `ActionRecord.actor` and `SurfaceMeta.openedBy` keep their shape and carry
+  the new identity. Snapshots from before read as person-less, as §5 rule 5 treats a bridge with
+  no person.
+- **bee-web:** the page acts as a persona (`ActAs`), shows a person's name from its persona, and
+  mints Claude tokens (#287) for both HTTP and stdio.
+- **bee-mcp:** the bridge's wait filter (rule 1), refusals (rule 4), labelled `bee_board`
+  (rule 3), the person-less case (rule 5), and new wording in `WhiteboardGuide`,
+  `CheckinGuide` and the plugin's skills.
+- **bee-host:** the gate accepts `DeviceProof` v2 and the hub principal (kuilt#3952, #3953); the
+  claims room keys passes by persona; the claim table rejects a cross-person `Reassign` (rule 2);
+  Claude tokens record their minting persona.
+- **bee-companion:** carries the actor into its events, and filters by person.
+- **Living docs:** `access.md` gains the person invariant, with `review` as its enforcer until
+  tractat-us/kuilt#3149 attests the actor, and rewrites § Who is who. `product.md` records the
+  toast line.
+
+#285–#289, the device-key passes from #149, are rebuilt on persona passes rather than built
+twice: each becomes "… on the joiner's persona" (§8 Q3).
+
+## 7. kuilt
+
+- **Phase 3, agent personas and delegation:** no issue exists yet. File it as a kuilt epic, naming
+  bee as its first consumer and this spec's §3 as the link it replaces.
+- **tractat-us/kuilt#3149, an attested author per record:** parked since 2026-11-08 for bee's demo.
+  This design doesn't need it, but it's the step from "no accidents" to "no forgery", and
+  personas make it buildable. Note on the issue that the hub principal now carries a persona.
+- **Personas 6.3 and 6.5** (unlinkable personas across rooms) aren't needed for this test.
+
+## 8. Questions for Iain
+
+1. **How does a LAN page get a lasting persona?** (a) Build #163, HTTPS off loopback with a
+   CA the host mints. It's your ruling of 2026-11-08 and seven slices. A browser trusts the CA once
+   per host. (b) For the test only, the coworker reaches your laptop over an SSH tunnel, so their
+   page is on `localhost`, a secure context. (c) Ask kuilt for a software persona kept in
+   `localStorage` on an insecure page, which Decided 18 rules out. **Recommendation:** (b) for the
+   first test, then (a) before anyone else joins. (c) weakens kuilt for a stopgap.
+2. **A press on another person's agent's card:** keep it pressable with the one-line toast
+   (§5), or show those controls as disabled, naming whose they are?
+3. **#285–#289:** rebuild them on persona passes, as §6 proposes, and close what personas make
+   redundant?
+4. **The test's second person:** do they need roles (make host, evict, #164) before the first
+   session, or is a restart with `--forget-devices` enough to end it?
+
+## 9. Build order
+
+1. Bump kuilt to a dev build with personas phase 1 (in flight).
+2. Pages and bridges act as personas; actors carry the persona; Claude tokens for HTTP and stdio
+   (#302, #287).
+3. The bridge rules, 1 to 5, with a test for each path in §4. Each is a two-person fixture: a
+   record from the other person's page never reaches the agent's wait.
+4. The test with the coworker, on the LAN answer from Q1.
+5. Make host and evict by persona (#164, #173 rewritten).
