@@ -86,3 +86,122 @@ Checked against kuilt `main` on 2026-12-06.
 - **Claims.** bee already commits claims through `kuilt-raft` with the host as the only voter, and
   a held claim carries a fencing token, the `(term, index)` that granted it
   ([spec §6.3](../superpowers/specs/2026-11-06-bee-design.md#63-claims-exactly-one)).
+
+<!-- SECTIONS A-D -->
+
+## E. Tiers refining one card
+
+**What a source says.**
+
+- **Cascades replace.** FrugalGPT asks a list of models in turn. A scoring function
+  `g(q, a)` rates each answer's reliability from 0 to 1; "it returns the generation if the score
+  is higher than a threshold τ, and queries the next service otherwise" **[source]**
+  ([Chen, Zaharia and Zou, FrugalGPT, §3](https://arxiv.org/abs/2305.05176)). The scorer is a
+  small trained model (DistilBERT) **[source]**, same paper.
+- **Routers choose once.** RouteLLM trains a router on human preference data to pick a strong or
+  a weak model per query, before either runs **[source]**
+  ([Ong et al., RouteLLM](https://arxiv.org/abs/2406.18665)).
+- **Streaming finalizes one value.** Claude's Messages API streams each content block as a start,
+  any number of deltas and a stop. Tool input arrives as `input_json_delta` fragments of a JSON
+  string, and the docs say to parse it once `content_block_stop` arrives **[source]**
+  ([Streaming messages](https://platform.claude.com/docs/en/build-with-claude/streaming)).
+  The Vercel AI SDK's `partialOutputStream` yields deep-partial objects that "cannot be validated
+  against your provided schema"; only the complete output is validated, and `Output.array()`'s
+  `elementStream` emits only complete, validated elements **[source]**
+  ([Generating structured data](https://ai-sdk.dev/docs/ai-sdk-core/generating-structured-data)).
+  `streamObject` is deprecated in AI SDK 6 in favour of `streamText` with an `output`
+  ([migration guide](https://ai-sdk.dev/docs/migration-guides/migration-guide-6-0))
+  **[source, via search; the page itself wasn't read]**. OpenAI's streaming of structured output
+  wasn't read **[unverified]**.
+
+**What it means for bee [inference].**
+
+- None of these extends an entry. A cascade discards a weak answer and a router never makes one;
+  a stream builds one value, then seals it. #357 asks for something none of them do: each tier
+  keeps its own section on the card, and a later tier adds to it.
+- The streaming APIs agree on one useful rule: **a partial is a preview, the sealed value is the
+  record.** That maps onto the split. Streamed text is a commuting append (a CRDT text or `Rga`
+  under the tier's own key), and "tier done" or "tier stopped" is one ordered transition that
+  seals it.
+- FrugalGPT's threshold is the shape of the escalation choice ("is the fast answer good
+  enough?"), but bee's ruling escalates by default and lets a person stop it, so the scorer is
+  optional, not the core.
+- The elementStream rule suits an auto-categorizer: show a category only when a whole one has
+  arrived.
+
+## F. Agent protocols: task lifecycles and state deltas
+
+**What a source says.**
+
+- **A2A** names nine task states: `SUBMITTED`, `WORKING`, `INPUT_REQUIRED`, `AUTH_REQUIRED`,
+  `COMPLETED`, `FAILED`, `CANCELED`, `REJECTED` and `UNSPECIFIED`. The terminal ones are
+  completed, failed, canceled and rejected; input-required and auth-required are interrupted
+  states **[source]** ([A2A specification §4.1.3](https://a2a-protocol.org/latest/specification/)).
+  A `TaskArtifactUpdateEvent` carries an `artifact`, `append` ("the content of this artifact
+  should be appended to a previously sent artifact with the same ID") and `lastChunk` ("the final
+  chunk of the artifact") **[source]** (same spec, §4.2.2). Older drafts spelled the states in
+  lowercase (`input-required`) **[inference]**.
+- **MCP tasks**, experimental since the 2025-11-25 revision, have five statuses: `working`,
+  `input_required`, `completed`, `failed` and `cancelled`. A task starts in `working`, terminal
+  states must not change, and a cancelled task "MUST remain in cancelled" even if work goes on. A
+  task carries a `ttl` and `pollInterval`; after the TTL a receiver may delete it. Polling with
+  `tasks/get` is the baseline, and the status notification is optional **[source]**
+  ([MCP tasks](https://modelcontextprotocol.io/specification/2025-11-25/basic/utilities/tasks)).
+- **AG-UI** streams a run as `RUN_STARTED` then `RUN_FINISHED` (outcome `success`, or `interrupt`
+  for human input) or `RUN_ERROR`. Text streams as `TEXT_MESSAGE_START`, `_CONTENT` deltas and
+  `_END`. Shared state is a `STATE_SNAPSHOT` the client replaces its model with, then
+  `STATE_DELTA` events of RFC 6902 JSON Patch operations; a client that falls out of step asks
+  for a fresh snapshot **[source]** ([AG-UI events](https://docs.ag-ui.com/concepts/events)).
+
+**What it means for bee [inference].**
+
+- The three agree on a core: one working state, one "waiting on a person" state, and terminal
+  completed, failed and cancelled that never change again. #357's per-tier badge (queued,
+  writing, done, stopped) is that vocabulary: submitted, working, completed, and canceled or
+  failed. bee can borrow A2A's names for a tier's state and get a vocabulary agents already know.
+- A2A's artifact with `append` and `lastChunk` is the closest thing found to "tiers write into
+  one card": the card is the task, each tier is an artifact by its own id, chunks append, and
+  `lastChunk` seals it. It is the same preview-then-seal rule as section E.
+- "Terminal is final" is an ordered rule. A late chunk after `cancelled` must lose on every
+  replica, so cancel goes through the log and a sealed tier ignores later appends. MCP's "remains
+  cancelled even if execution continues" is exactly the delete-beats-late-answer case in #356.
+- AG-UI's snapshot-plus-JSON-Patch is how bee already ships a surface (A2UI data model updates);
+  it adds nothing new for bee but confirms the shape.
+- MCP's `ttl` is the nearest thing to a lease in these protocols, and it is about results, not
+  claims. None of the three has a claim.
+
+## G. Views as projections of one model
+
+**What a source says.**
+
+- **Notion.** Each view of a database keeps its own layout, filter and sort. In a shared
+  database a filter or sort change applies to everyone only after "Save for everyone"; otherwise
+  it stays yours **[source]**
+  ([Views, filters and sorts](https://www.notion.com/help/views-filters-and-sorts)).
+- **Airtable.** Collaborative views are the default and every collaborator sees them; personal
+  views are editable only by their creator; locked views only by their creator and owners
+  ([collaborative views](https://support.airtable.com/docs/collaborative-views),
+  [locked views](https://support.airtable.com/docs/locked-views)) **[source, via search
+  snippets; pages not read in full]**.
+- **Linear.** Any filtered list or board can be saved as a custom view, at workspace level or
+  scoped to a team or project **[source]** ([Custom views](https://linear.app/docs/custom-views)).
+  Personal views weren't confirmed **[unverified]**.
+- **A2UI v0.9.1** sends `createSurface`, `updateComponents`, `updateDataModel` and
+  `deleteSurface`. A component property binds to a literal, a `path` into the data model, or a
+  function call; absolute paths are JSON Pointers from the root, and a template over a collection
+  resolves relative paths per item. Data may be missing while it streams, and renderers must
+  tolerate that **[source]**
+  ([A2UI v0.9.1](https://a2ui.org/specification/v0.9.1-a2ui/)).
+
+**What it means for bee [inference].**
+
+- In every tool surveyed a view is a saved tuple over one dataset: layout, filter, sort, group-by
+  and visible fields, plus who can see it. Views are shared per board by default, with a personal
+  overlay (Notion's unsaved filter, Airtable's personal view).
+- A2UI already separates the two layers Iain asked for. The flow's state is the data model; a
+  view is a component tree bound to its paths. A Q&A list, a kanban and retro columns are three
+  trees over the same `/cards`. A per-person view is then a tree the page renders locally while
+  only the data model replicates. A2UI itself says nothing about per-user views.
+- bee's board is shared by design, so the default view should be the board's, and a per-person
+  view is a later question that product invariant 1 would have to justify
+  ([product](../architecture/product.md#invariants)).
