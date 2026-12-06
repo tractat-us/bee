@@ -25,6 +25,7 @@ import us.tractat.kuilt.core.Pattern
 import us.tractat.bee.mcp.Admitted
 import us.tractat.kuilt.identity.DeviceProofVerdict
 import us.tractat.kuilt.identity.GrantVerdict
+import us.tractat.kuilt.identity.PersonaCache
 import us.tractat.kuilt.identity.RevocationList
 import us.tractat.kuilt.session.ActAs
 import us.tractat.kuilt.session.admit.HostAdmission
@@ -144,9 +145,10 @@ class HostEndpoints(val board: KtorConnectionSource, val claims: KtorRoomHost)
  * has already decided, before the upgrade, so kuilt's room admits each newcomer's key with no say of
  * its own. A newcomer's pass names its own connection's room, so it brings nobody back over another
  * connection. The room checks a pass shown to it against [revocations], the host's own
- * ([HostIdentity.revocations]).
+ * ([HostIdentity.revocations]), and reads what it knows of a joiner's persona from [personas]
+ * ([HostIdentity.personas]).
  */
-internal fun claimsAdmission(revocations: RevocationList): HostAdmission = HostAdmission(BeePolicy(), revocations)
+internal fun claimsAdmission(revocations: RevocationList, personas: PersonaCache): HostAdmission = HostAdmission(BeePolicy(), revocations, personas)
 
 /**
  * Mounts every route the host serves (spec §5.4, §5.7):
@@ -198,7 +200,7 @@ fun Application.mountEndpoints(
     val relay = KtorConnectionSource(this, BoardRelay.PATH)
     val identity = proofs.identity
     // The host has no personas: each claims room speaks as the host's own device key, as before kuilt#4054 (bee#302).
-    val claims = KtorRoomHost(this, BeeHost.CLAIMS_PATH, BeeHost.CLAIMS_SERVER, Pattern(BeeHost.CLAIMS_SESSION), identity.keys, { ActAs.Device }, claimsAdmission(identity.revocations))
+    val claims = KtorRoomHost(this, BeeHost.CLAIMS_PATH, BeeHost.CLAIMS_SERVER, Pattern(BeeHost.CLAIMS_SESSION), identity.keys, { ActAs.Device }, claimsAdmission(identity.revocations, identity.personas))
     val admit: suspend (ApplicationCall) -> GateAnswer = { call -> admission(call, peers.of(call), pairing, proofs) }
     val onBoard: suspend (ApplicationCall) -> GateAnswer = { call ->
         if (call.request.queryParameters[BoardId.PARAM] != board.value) GateAnswer.Refuse("This socket names another board, or none: reload the page.") else admit(call)

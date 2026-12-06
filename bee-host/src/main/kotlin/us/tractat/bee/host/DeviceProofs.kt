@@ -64,7 +64,7 @@ class DeviceProofs(val identity: HostIdentity, private val nonces: ProofNonces, 
         }
     }
 
-    private fun gateAt(origin: String): DeviceProofGate = DeviceProofGate(identity.keys, identity.revocations, setOf(origin), nonces, GATE_ROOM)
+    private fun gateAt(origin: String): DeviceProofGate = DeviceProofGate(identity.keys, identity.revocations, identity.personas, setOf(origin), nonces, GATE_ROOM)
 
     companion object {
         /** The room a pass must cover at the gate. No room is named this, so only an `AnyRoomOfIssuer` pass covers it. */

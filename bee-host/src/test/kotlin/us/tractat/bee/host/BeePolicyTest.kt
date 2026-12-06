@@ -11,6 +11,7 @@ import us.tractat.kuilt.identity.DidKey
 import us.tractat.kuilt.identity.GrantScope
 import us.tractat.kuilt.identity.GrantSubject
 import us.tractat.kuilt.identity.InMemoryDeviceKeyStore
+import us.tractat.kuilt.identity.PersonaCache
 import us.tractat.kuilt.identity.RevocationList
 import us.tractat.kuilt.raft.NodeId
 import us.tractat.kuilt.session.admit.AdmissionPolicy
@@ -41,7 +42,7 @@ class BeePolicyTest {
         val asked = mutableListOf<DidKey>()
         val policy = BeePolicy()
         val watched = AdmissionPolicy { request -> policy.decide(request).also { asked += request.key } }
-        val rig = ClaimsRig(this, admission = HostAdmission(watched, RevocationList.inMemory()))
+        val rig = ClaimsRig(this, admission = HostAdmission(watched, RevocationList.inMemory(), PersonaCache.inMemory(HostIdentity.PERSONA_BOUND)))
         val voter = rig.startVoter()
         val device = InMemoryDeviceKeyStore()
         val key = device.deviceKey().id
@@ -62,7 +63,7 @@ class BeePolicyTest {
     /** The host's claims room answers through [BeePolicy], not kuilt's own open policy. */
     @Test
     fun theClaimsRoomAsksBeePolicy() {
-        assertIs<BeePolicy>(claimsAdmission(RevocationList.inMemory()).policy)
+        assertIs<BeePolicy>(claimsAdmission(RevocationList.inMemory(), PersonaCache.inMemory(HostIdentity.PERSONA_BOUND)).policy)
     }
 
     /** A learner proving [device]'s key under [node]: dialled, admitted and caught up, then dropped. */
