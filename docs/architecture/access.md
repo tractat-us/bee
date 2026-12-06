@@ -142,7 +142,7 @@ loopback with the host's own `bridgeKey`. It keeps each resumable session's iden
 which makes each accepted connection a two-peer room of its own, under a `serverCluster`
 ([`ClaimsVoter.kt`](../../bee-host/src/main/kotlin/us/tractat/bee/host/ClaimsVoter.kt)). The board
 is a `KtorConnectionSource` feeding a `hostedOverlay` hub ([`BoardRelay.kt`](../../bee-host/src/main/kotlin/us/tractat/bee/host/BoardRelay.kt)),
-which runs no admission of its own. Both sit behind the same key gate. On kuilt `0.7.0-dev.2145`, with
+which runs no admission of its own. Both sit behind the same key gate. On kuilt `0.7.0-dev.2207`, with
 key-bound admission since [#280](https://github.com/tractat-us/bee/pull/280), each claims link
 proves its device's own key and names its node as its device id, both ends act as
 `ActAs.Device`, since bee has no personas yet ([#302](https://github.com/tractat-us/bee/issues/302)), and the room's policy is
