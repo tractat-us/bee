@@ -104,7 +104,8 @@ pass `Valid` ([`DeviceProofs.kt`](../../bee-host/src/main/kotlin/us/tractat/bee/
 Only an `AnyRoomOfIssuer` pass covers the gate: a claims room's `ThisRoom` pass doesn't. Each call
 gets its own kuilt `DeviceProofGate`, made out to the origin the site gate found for it, since the
 host learns its port and LAN address only per call; bee serves the nonce route itself for the same
-reason (tractat-us/kuilt#3915). Nothing issues such a pass yet: pages redeem
+reason (tractat-us/kuilt#3915). Since protocol 17 a device proof is version 2, naming no persona
+when a device proves itself; the gate reads a version 1 proof as `Malformed`. Nothing issues such a pass yet: pages redeem
 and trade for one in [#285](https://github.com/tractat-us/bee/issues/285) and
 [#286](https://github.com/tractat-us/bee/issues/286).
 
@@ -142,7 +143,7 @@ loopback with the host's own `bridgeKey`. It keeps each resumable session's iden
 which makes each accepted connection a two-peer room of its own, under a `serverCluster`
 ([`ClaimsVoter.kt`](../../bee-host/src/main/kotlin/us/tractat/bee/host/ClaimsVoter.kt)). The board
 is a `KtorConnectionSource` feeding a `hostedOverlay` hub ([`BoardRelay.kt`](../../bee-host/src/main/kotlin/us/tractat/bee/host/BoardRelay.kt)),
-which runs no admission of its own. Both sit behind the same key gate. On kuilt `0.7.0-dev.2225`, with
+which runs no admission of its own. Both sit behind the same key gate. On kuilt `0.7.0-dev.2232`, with
 key-bound admission since [#280](https://github.com/tractat-us/bee/pull/280), each claims link
 proves its device's own key and names its node as its device id, both ends act as
 `ActAs.Device`, since bee has no personas yet ([#302](https://github.com/tractat-us/bee/issues/302)), and the room's policy is

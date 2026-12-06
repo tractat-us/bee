@@ -241,7 +241,8 @@ twice: each becomes "… on the joiner's persona", and any that personas make re
 ## 10. Build order
 
 1. Bump kuilt to a dev build with personas phase 1 (done: #362, `0.7.0-dev.2207`; then #364,
-   `0.7.0-dev.2225`, with per-persona peer ids).
+   `0.7.0-dev.2225`, with per-persona peer ids; then `0.7.0-dev.2232`, protocol 17, which drops
+   version 1 of the challenge and the proofs and so admits no older joiner).
 2. Pages act as personas, and actors carry the persona (#302). Bridges stay on their device.
 3. Claude tokens for HTTP and stdio, minted by a page proving its persona, which the host records
    as the agent's person (#287).
