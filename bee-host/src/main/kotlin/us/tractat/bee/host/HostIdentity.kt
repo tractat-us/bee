@@ -38,8 +38,8 @@ class HostIdentity internal constructor(
     val keys: DeviceKeyStore,
     /** Every device revoked on this host, kept across restarts. */
     val revocations: RevocationList,
-    /** The persona graphs the gate and the claims room share, in [keys]' scheme; in memory, see above. */
-    val personas: PersonaCache = PersonaCache.inMemory(PERSONA_BOUND, keys.keyScheme),
+    /** The persona graphs the gate and the claims room share, checked in P-256 as [keys] signs; in memory, see above. */
+    val personas: PersonaCache = PersonaCache.inMemory(PERSONA_BOUND),
 ) {
     companion object {
         /** How many personas [personas] keeps beyond the ones it never evicts: kuilt's own example's bound. */
