@@ -39,10 +39,12 @@ for a reducer over a replicated log**. Its ranking:
 1. The **Decider** pattern ([Chassaing, "Functional Event Sourcing
    Decider"](https://thinkbeforecoding.com/post/2021/12/17/functional-event-sourcing-decider):
    `decide`, `evolve`, `initialState`, `isTerminal`) as the runtime contract, with a subset of
-   **XState v6's JSON** as the flow spec. XState v6 serializes a machine with `machineToJSON` and
-   `machineFromJSON`, and names guards and actions as `{type, params}`; its schema package,
-   `@statelyai/schema`, is alpha ([XState repository](https://github.com/statelyai/xstate))
-   **[unverified this pass]**.
+   **XState v6's JSON** as the flow spec. XState v6, still in beta, round-trips a machine through
+   plain JSON with `machineToJSON` and `machineFromJSON`; the second takes the implementations of
+   named actions, guards and actors, which the JSON names as `{ type, params }`, and throws with the JSON path of an illegal definition
+   **[source]** ([XState v6 serialization](https://stately.ai/docs/xstate/v6/serialization),
+   [v5 to v6](https://stately.ai/docs/xstate/v6/xstate-v5-to-v6)). The `@statelyai/schema`
+   package was found only on mirrors this pass **[unverified]**.
 2. The Decider with bee's own Kotlin-serializable flow spec.
 3. [KStateMachine](https://github.com/KStateMachine/kstatemachine): Kotlin Multiplatform,
    BSL-1.0, but its machines are a DSL, not data.
