@@ -129,6 +129,7 @@ plugins:
           - deploy.md: Running hosted bee at bee.tractat.us, from getting on the board to deploying its one Fly.io machine
           - dogfood.md: bee's own development board on your Mac, drawn from the plan, the morning report and the open decisions
           - superpowers/specs/2026-11-06-bee-design.md: The design spec, with its goals, architecture and the board's state
+          - superpowers/specs/2026-12-06-card-flows-design.md: Card flows, work that moves across the board by itself, from a live view of GitHub work to Q&A and retros
           - bee-and-kuilt.md: What bee builds and what it takes from kuilt
           - architecture/README.md: The living architecture docs, and how a design decision changes them
           - architecture/product.md: What a person meets in bee, and its first principle, a physical, infinite whiteboard with no clutter
@@ -171,6 +172,7 @@ nav:
       - Hosted bee: deploy.md
       - bee's own board: dogfood.md
       - Design: superpowers/specs/2026-11-06-bee-design.md
+      - Card flows design: superpowers/specs/2026-12-06-card-flows-design.md
       - bee and kuilt: bee-and-kuilt.md
       - Architecture:
           - architecture/README.md
