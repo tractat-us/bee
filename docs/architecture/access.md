@@ -145,9 +145,12 @@ which makes each accepted connection a two-peer room of its own, under a `server
 is a `KtorConnectionSource` feeding a `hostedOverlay` hub ([`BoardRelay.kt`](../../bee-host/src/main/kotlin/us/tractat/bee/host/BoardRelay.kt)),
 which runs no admission of its own. Both sit behind the same key gate. On kuilt `0.7.0-dev.2232`, with
 key-bound admission since [#280](https://github.com/tractat-us/bee/pull/280), each claims link
-proves its device's own key and names its node as its device id, both ends act as
-`ActAs.Device`, since bee has no personas yet ([#302](https://github.com/tractat-us/bee/issues/302)), and the room's policy is
-`BeePolicy`, so the gate alone decides. Since [#291](https://github.com/tractat-us/bee/issues/291)
+proves its device's own key and names its node as its device id, and the room's policy is
+`BeePolicy`, so the gate alone decides. A claims link acts as what its opener passes
+(`ClaimsLink.open`'s `actAs`, [#302](https://github.com/tractat-us/bee/issues/302)): the page
+its person's persona, which proves that persona's key and is admitted as it, and every bridge and
+the companion `ActAs.Device` until agents have personas of their own
+(tractat-us/kuilt#4195). The host's end acts as its device. Since [#291](https://github.com/tractat-us/bee/issues/291)
 that key is the page's `DeviceKeyStore.platform("bee")`
 ([`PageDevice.kt`](../../bee-web/src/wasmJsMain/kotlin/us/tractat/bee/web/PageDevice.kt)), and this
 machine's `DeviceKeyStore.platform("bee", ~/.bee/device)` for a stdio bridge or the companion
