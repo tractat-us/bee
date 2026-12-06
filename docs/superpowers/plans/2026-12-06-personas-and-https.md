@@ -8,7 +8,7 @@
 
 **Tech Stack:** Kotlin Multiplatform (JVM + wasmJs), JDK 25, kuilt `0.7.0-dev.2225` (kuilt commit `7591144fe1`: `kuilt-identity` personas, `kuilt-session` `ActAs`, `kuilt-websocket` `HubPrincipal` and TLS helpers), Ktor 3.5.2 (Netty server, CIO client), BouncyCastle `bcpkix-jdk18on` for certificate minting until tractat-us/kuilt#3157, Playwright.
 
-**Spec:** [`docs/superpowers/specs/2026-12-06-two-people-one-board-design.md`](../specs/2026-12-06-two-people-one-board-design.md) (tractat-us/bee#361), for stack A. Stack B builds [`docs/architecture/transport.md`](../../architecture/transport.md) as PR #163 (branch `design/https-everywhere`) writes it; spec §8 ruling 1 makes it a prerequisite of the test.
+**Spec:** [`docs/superpowers/specs/2026-12-06-two-people-one-board-design.md`](../specs/2026-12-06-two-people-one-board-design.md) (tractat-us/bee#361), for stack A. Stack B builds `docs/architecture/transport.md` as PR #163 (branch `design/https-everywhere`) writes it; spec §8 ruling 1 makes it a prerequisite of the test.
 
 ## Global Constraints
 
