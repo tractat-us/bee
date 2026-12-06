@@ -1,3 +1,4 @@
 {
-  "disableClaudeAiConnectors": true
+  "disableClaudeAiConnectors": true,
+  "enabledMcpjsonServers": ["kuilt-docs"]
 }
