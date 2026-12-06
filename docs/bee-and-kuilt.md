@@ -1,6 +1,6 @@
 # bee and kuilt
 
-bee is a board that many people and agents share at once. Each of them holds their own copy, and
+bee is a 🐝board that many people and agents share at once. Each of them holds their own copy, and
 every copy has to stay in step: through flaky Wi-Fi, a laptop lid closing, a Claude session that
 crashes halfway through a task. That's a hard problem, and boards aren't special in having it. A
 multiplayer game has it, and so does a shared to-do list.

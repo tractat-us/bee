@@ -1,6 +1,6 @@
 # Presenting with bee
 
-You're giving a talk or running a demo, and a bee board is what the room watches. You prepared it
+You're giving a talk or running a demo, and a 🐝board is what the room watches. You prepared it
 ahead of time: a few cards you move as you go. You want the board, and only the board, on the
 shared screen, your phone in your hand to move cards from, and a Claude doing the busywork each
 time you move one. This page sets that up.
@@ -14,7 +14,7 @@ In short:
 
 Each step stands alone: a board on a shared screen needs only the first two.
 
-## Prepare the board
+## Prepare the 🐝board
 
 A board you present from is drawn like any other. Ask a Claude session for it, the day before:
 "put my talk on the board: one tab per section, each with columns Next, Now and Done, and a card
@@ -29,7 +29,7 @@ the surface in place**. That keeps the surface's id, the name a session uses to 
 let it close the surface and open a new one: a Claude following the old id stops hearing you.
 [Tools and prompts](tools.md) says how `bee_surface_update` redraws a surface whole.
 
-## Show only the board
+## Show only the 🐝board
 
 On the screen you share, press `f`, or open the board with `?view=board` on the end of its
 address. This is the **board-only view**:

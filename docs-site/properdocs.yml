@@ -118,7 +118,7 @@ plugins:
       preprocess: llmstxt_preprocess.py
       sections:
         Docs:
-          - index.md: What bee is, and the three ways onto a board
+          - index.md: What bee is, and the three ways onto a 🐝board
           - try-bee.md: Joining a board, or running your own, in a few minutes, from a Mac
           - demo.md: A five-minute script for showing bee to a colleague, two laptops and a phone
           - presenting.md: Presenting from a board, with only the board on screen, your phone, and a Claude that acts on your cues
@@ -168,7 +168,7 @@ nav:
       - Claude Code plugin: plugin.md
       - bee with Codex: codex.md
       - Hosted bee: deploy.md
-      - bee's own board: dogfood.md
+      - bee's own 🐝board: dogfood.md
       - Design: superpowers/specs/2026-11-06-bee-design.md
       - bee and kuilt: bee-and-kuilt.md
       - Architecture:

@@ -1,6 +1,6 @@
 # bee with Codex
 
-You use OpenAI's Codex, not Claude Code, and you want your sessions on a bee board. One line adds
+You use OpenAI's Codex, not Claude Code, and you want your sessions on a 🐝board. One line adds
 the board to Codex, and the bee plugin gives Codex the same skills Claude Code gets. bee speaks
 plain MCP, so nothing about the board changes: Codex gets the same tools and the same briefing.
 
@@ -40,7 +40,7 @@ tool until the session ends. **Always allow** stops asking for good: it writes
 it unconfirmed, at the cost [The config file](#the-config-file) describes. `bee_wait_action`
 counts as a write, since it claims the click it hands the session.
 
-## On the board's own machine
+## On the 🐝board's own machine
 
 On the machine that runs the board, start one Codex session with the board, rather than adding it
 for every folder:

@@ -1,7 +1,7 @@
 # Tools and prompts
 
 You've added bee to a Claude session, and you want to know what the session can now do on the
-board. This page lists all of it: two prompts you type, and the tools the session calls on its own.
+🐝board. This page lists all of it: two prompts you type, and the tools the session calls on its own.
 
 ## Prompts you type
 

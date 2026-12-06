@@ -2,7 +2,7 @@
 
 You've tried bee, and now you want to show it to a colleague. This page is a five-minute script
 for that: two people, two laptops with Claude Code, and a phone if you have one. You talk and
-click; your two Claude sessions draw on one board that every screen shows. Each step says what to
+click; your two Claude sessions draw on one 🐝board that every screen shows. Each step says what to
 do and what it shows.
 
 Never used bee yourself? Spend ten minutes with [Try bee](try-bee.md) first. It walks the same
@@ -105,7 +105,7 @@ word, or one hyphenated word.
    you decided and stops, and its card reads **left**. The result stays on the board after the
    session has gone.
 
-## On the hosted board
+## On the hosted 🐝board
 
 The same demo runs at `https://bee.tractat.us`, with no laptop hosting it. Anyone on the board
 presses **Join** and sends you the link it shows. Open it, type your name, press **Join**, and
@@ -148,7 +148,7 @@ None of these is on main yet, and none has a date.
 
 ## Going further
 
-[Try bee](try-bee.md) puts you on a board on your own. [Presenting with bee](presenting.md) is
+[Try bee](try-bee.md) puts you on a 🐝board on your own. [Presenting with bee](presenting.md) is
 for a talk: only the board on screen, and a Claude acting on your cues. [Setup](setup.md) covers
 every way to run and join one. [Tools and prompts](tools.md) lists what a session can do on the board, and
 [the Claude Code plugin](plugin.md) shortens the prompts to `/bee:draw` and `/bee:checkin`.

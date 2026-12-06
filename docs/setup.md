@@ -1,6 +1,6 @@
 # Setting up bee in Claude Code
 
-This page puts your Claude Code sessions on a bee board: one you run yourself, or one a coworker
+This page puts your Claude Code sessions on a 🐝board: one you run yourself, or one a coworker
 runs and sent you a link to. `bee-up` starts a board. Joining one takes a line pasted from the
 board, or `bee-join`.
 
@@ -10,7 +10,7 @@ gives the session its board tools. [Tools and prompts](tools.md) lists them.
 New to bee? [Try bee](try-bee.md) walks through the same paths in a few minutes, from a Mac.
 Using Codex? [bee with Codex](codex.md) puts a Codex session on the same board.
 
-## Run a board
+## Run a 🐝board
 
 With [Homebrew](https://brew.sh), on a Mac or on Linux, install bee and start a board:
 
@@ -89,7 +89,7 @@ What else to know:
 - **`--local`** keeps the board on this machine: no join link, and nothing on your network can
   reach it. `--port <n>` moves it off the default port, 8233. `--no-open` skips the browser.
 
-## Join someone else's board
+## Join someone else's 🐝board
 
 The board's owner sends you a join link, such as `http://192.168.1.5:8233/?k=…`. Add
 `&name=<you>` to it and open it in your browser: you're on the board.
@@ -139,7 +139,7 @@ same.
 
 ## Whiteboard with a session
 
-To use the board as a whiteboard with the people in the room, type this in the session:
+To use the 🐝board as a whiteboard with the people in the room, type this in the session:
 
 ```text
 /mcp__bee__whiteboard login-flow
@@ -165,7 +165,7 @@ answers wait for another session. A click there still lands, and another session
 
 ## A status card for every session
 
-With bee in several sessions at once, the board becomes a dashboard. In each session, type:
+With bee in several sessions at once, the 🐝board becomes a dashboard. In each session, type:
 
 ```text
 /mcp__bee__checkin
@@ -335,7 +335,7 @@ EOF
 claude --mcp-config /tmp/bee-mcp.json --strict-mcp-config --allowedTools "mcp__bee__*"
 ```
 
-## Showing the board on another screen
+## Showing the 🐝board on another screen
 
 A phone, a tablet or a meeting-room screen can show the board with nothing installed. `bee-up`
 starts the host reachable from your network; run by hand, the host needs `--lan`. It logs the
@@ -415,7 +415,7 @@ What to expect:
 
 ## An agent with nothing installed
 
-A Claude session can join the board by URL alone, with no bridge to build and no Java. The host
+A Claude session can join the 🐝board by URL alone, with no bridge to build and no Java. The host
 serves MCP over HTTP at `/mcp` and runs a bridge for each session there, so the session gets the
 same tools, prompt and instructions as the stdio bridge.
 
@@ -471,7 +471,7 @@ What to expect:
 
 ## An agent on another machine
 
-A teammate's Claude session, on their own laptop, can join your board. `bee-join` sets this up
+A teammate's Claude session, on their own laptop, can join your 🐝board. `bee-join` sets this up
 for them. By hand, the bridge takes the host's join link as its `BEE_HOST`.
 
 1. Start the host reachable from your network (`bee-up`, or `bee-host --lan`), and copy the join

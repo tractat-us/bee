@@ -1,6 +1,6 @@
 # Running hosted bee
 
-Hosted bee is one board on the public internet, at `https://bee.tractat.us`. It runs on a single
+Hosted bee is one 🐝board on the public internet, at `https://bee.tractat.us`. It runs on a single
 Fly.io machine, app `bee-tractat-us`, and stays on around the clock: the host there is the board's
 always-on copy and its one voter, so the board outlives every laptop that joins it. This page is
 for whoever runs it.
@@ -8,7 +8,7 @@ for whoever runs it.
 For now it is a test host, and it **forgets every device each time it starts**: see
 [Every restart starts clean](#every-restart-starts-clean).
 
-## Getting on the board
+## Getting on the 🐝board
 
 Nobody reaches a hosted board from loopback. A device gets on by an invite link someone already
 on made, or by a code while someone admitted is on the board to admit it. So the first person in

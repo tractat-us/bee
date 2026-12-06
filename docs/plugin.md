@@ -1,6 +1,6 @@
 # The Claude Code plugin
 
-Install the bee plugin, and your Claude sessions join a bee board with nothing else to set up. You
+Install the bee plugin, and your Claude sessions join a 🐝board with nothing else to set up. You
 write no MCP config, build no bridge, and need no Java. You give the plugin one thing: the board's
 address.
 
@@ -41,7 +41,7 @@ the board and the same skills there.
 - **A skill, `bee`.** It tells the session how to wait for an answer, what each card's state
   means, and what never goes on the board. It loads by itself when you mention the board.
 
-## Pick the board
+## Pick the 🐝board
 
 The plugin has one setting, `board_url`: the host's address, then `/mcp`, then who you are.
 

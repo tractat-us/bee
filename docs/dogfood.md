@@ -1,7 +1,7 @@
-# bee's own board
+# bee's own 🐝board
 
 You work on bee, and you want its plan, last night's report and the questions waiting on Iain on
-one board, live, instead of in three files and a GitHub search. This page sets that board up on
+one 🐝board, live, instead of in three files and a GitHub search. This page sets that board up on
 your Mac from a bee checkout. It runs apart from any board you use day to day, on port 8240 with
 its own folder, so the two never mix.
 
