@@ -87,7 +87,219 @@ Checked against kuilt `main` on 2026-12-06.
   a held claim carries a fencing token, the `(term, index)` that granted it
   ([spec §6.3](../superpowers/specs/2026-11-06-bee-design.md#63-claims-exactly-one)).
 
-<!-- SECTIONS A-D -->
+## A. Which intents need coordination
+
+The working split puts commuting intents (add a card, upvote, append streamed text, a category
+vote) on `JsonCrdt` and ordered ones (claim, guarded transitions, a delete that must beat a late
+answer) through a `kuilt-game` log. This section asks whether a flow spec can mark each intent
+one way or the other by a rule rather than by taste.
+
+**What a source says.**
+
+- **CALM.** "A program has a consistent, coordination-free distributed implementation if and
+  only if it is monotonic." A non-monotonic program "must be concerned that truth of a property
+  could change in the face of new information" **[source]**
+  ([Hellerstein and Alvaro, Keeping CALM, Theorem 1](https://arxiv.org/abs/1901.01930)).
+- **Invariant confluence.** A set of transactions is I-confluent for an invariant if merging any
+  two valid states reached from a common ancestor is still valid; that is "necessary and
+  sufficient" for coordination-free execution that keeps the invariant **[source]**
+  ([Bailis et al., Coordination Avoidance in Database Systems, Definition 6 and Theorem 1](https://www.vldb.org/pvldb/vol8/p185-bailis.pdf)).
+  Its Table 2 gives verdicts per invariant and operation **[source]**, among them:
+
+  | Invariant | Operation | Coordination-free? |
+  |---|---|---|
+  | Uniqueness | Choose a specific value | No |
+  | Uniqueness | Choose some value | Yes |
+  | Foreign key | Insert | Yes |
+  | Foreign key | Delete | No |
+  | Foreign key | Cascading delete | Yes |
+  | Greater than | Decrement | No |
+  | Greater than | Increment | Yes |
+
+  The paper has no row for state-machine guards, and works each pair by hand **[source]**.
+- **Explicit consistency (Indigo).** The developer states invariants; static analysis of each
+  operation's postconditions finds sets of concurrent operations that could break one. Those
+  operations take **reservations** first: multi-level locks (shared, exclusive, forbid) or escrow
+  for numeric limits. Rights can be cached at a replica, so most operations still run locally
+  **[source]**
+  ([Balegas et al., Putting Consistency Back into Eventual Consistency, EuroSys 2015](https://www.dpss.inesc-id.pt/~rodrigo/indigo_eurosys15.pdf)).
+- **IPA** goes further: its analysis proposes changes to the conflicting operations so that the
+  invariant holds without coordination, which is the fallback
+  ([Balegas et al., IPA](https://arxiv.org/abs/1802.08474)) **[source, abstract only]**.
+- **Hamsaz** computes the answer from a sequential spec. Each method has a guard and the object
+  has an invariant. Two calls S-commute if either order gives the same state; a call
+  P-R-commutes with another if it stays permissible after the other runs. Two calls that don't
+  both S-commute and P-concur "conflict and need synchronization"; the conflicts form a graph,
+  and only conflicting calls are ordered against each other. A third relation, dependency, says
+  which calls need causal delivery. The tool checks each pair with off-the-shelf SMT solvers
+  **[source]**
+  ([Houshmand and Lesani, Hamsaz, POPL 2019](https://mohsenlesani.github.io/companion/popl19/POPL19.pdf)).
+- **CISE** checks the other direction: given which operations the author marked strong, an
+  SMT-backed proof rule checks the invariants still hold
+  ([Gotsman et al., POPL 2016](https://www.cs.cornell.edu/projects/tpls/papers/20160129.shtml))
+  **[source, summary only]**. ECRO and later work (Hamband and others) weren't read
+  **[unverified]**.
+
+**What it means for bee [inference].**
+
+- **Yes, there is a checkable rule, and Hamsaz is it.** A flow spec already holds what Hamsaz
+  needs: intents are methods, a transition's from-state is a guard, and the invariants are "a card
+  is in one state" and "a card has at most one claimant". Checking every pair of intents on a
+  small bounded model (or with an SMT solver) yields the conflict graph. Intents with no conflict
+  edge are CRDT deltas; conflicting ones go through the log. This is a check bee writes, not a
+  library it takes; nothing found ships it for a JSON flow spec.
+- **CALM is the cheap lint in front of it.** Any guard that reads "not yet", "still in state S"
+  or "nobody has" is non-monotonic, so the intent is ordered. Add, upvote, append and vote read
+  nothing of the kind. The lint over-approximates; Hamsaz refines it.
+- **The table already settles the working split's hard cases.** Claim is uniqueness with a
+  specific value: ordered. "Delete beats a late answer" is foreign-key delete: ordered as stated,
+  but a *cascading* delete is coordination-free. Make delete a tombstone that hides every answer
+  under it on merge, and it can leave the log. bee's removed-id marker already does this for
+  surfaces ([product, Settled](../architecture/product.md#settled--dont-reopen)).
+- **Indigo's exclusive reservation is the claim lease**, and its escrow is kuilt's
+  `BoundedCounter`. Both are worth naming in the flow spec as kinds of ordered intent, not as one
+  undifferentiated "goes through raft".
+- The split survives the check: the brief's guess matches what these rules give, with one change
+  (delete can become a commuting tombstone).
+
+## B. Local-first and evolving a flow
+
+**What a source says.**
+
+- The Ink & Switch local-first essay says "conflicts arise only if users concurrently modify the
+  same property of the same object", and that its authors "found the default merge semantics to be
+  sufficient"; it doesn't discuss invariants **[source]**
+  ([Local-first software](https://www.inkandswitch.com/essay/local-first/)).
+- Automerge picks a deterministic winner by operation id and keeps the losers readable through a
+  conflicts API; concurrent list inserts are all kept **[source]**
+  ([Conflicts](https://automerge.org/docs/reference/documents/conflicts/),
+  [Merge rules](https://automerge.org/docs/reference/under-the-hood/merge-rules/)). Nothing read
+  says it enforces an invariant. Yjs wasn't researched **[unverified]**.
+- Cambria translates a document between schema versions with bidirectional lenses, so peers on
+  different versions keep editing together; its authors call it immature
+  ([Cambria](https://www.inkandswitch.com/project/cambria/)) **[source, project page only]**.
+  Keyhive (local-first access control) has a [lab notebook](https://www.inkandswitch.com/keyhive/notebook/);
+  how it handles concurrent revocation wasn't checked **[unverified]**.
+- Kleppmann's highly available tree move keeps a log of moves by timestamp. A late operation
+  undoes every later one, applies, then redoes them; a move that would make a cycle is skipped
+  the same way on every replica **[source]**
+  ([Kleppmann et al., A highly-available move operation for replicated trees](https://martin.kleppmann.com/papers/move-op.pdf)).
+- Greg Young's book on versioning event-sourced systems covers type-based versioning, weak schema,
+  upcasting and negotiation ([Versioning in an Event Sourced System](https://leanpub.com/esversioning/read))
+  **[source, contents only; chapters not read]**.
+- Temporal derives workflow state by replaying code, so adding, removing or reordering steps
+  breaks executions in flight unless the change is versioned: Worker Versioning (old executions
+  stay on old workers) or patching with `Patched` / `GetVersion` **[source]**
+  ([Workflow definition](https://docs.temporal.io/workflow-definition)). When a Jira project
+  moves to a new workflow, a wizard asks only about issues whose status is gone, and maps each to
+  a new one ([Managing workflows](https://confluence.atlassian.com/adminjiracloud/managing-your-workflows-776636587.html))
+  **[source, via search; not read in full]**.
+
+**What it means for bee [inference].**
+
+- Local-first CRDT libraries leave invariants to the app. That's why bee has a log at all.
+- The tree move is the same rollback-and-replay `SpeculativeSequencer` does, with a timestamp in
+  place of a consensus order. It gives every replica the same answer without a voter, but it can't
+  un-run an agent, so a claim that starts real work still needs the log.
+- **Keep a card's state as data, not as replayed history.** Then changing a flow is Jira's
+  problem, not Temporal's: a new flow version needs a map only for states it removes, applied to
+  the cards still in them. Upcasting old intents is Young's answer for the log itself. A Cambria
+  lens is the heavy version of the same map, and more than bee needs now.
+
+## C. Workflow models: claim, lease and soundness
+
+**What a source says.**
+
+- **WS-HumanTask** is where "claim" comes from. Its states are Created, Ready, Reserved,
+  InProgress, Suspended, Completed, Failed, Error, Exited and Obsolete. A task with one potential
+  owner goes straight to Reserved; one with several goes to Ready. `claim` moves Ready to Reserved
+  and makes the claimant its owner; `start` moves to InProgress; `release` goes back to Ready and
+  keeps the data; `delegate`, `forward`, `suspend`, `resume` and `skip` round it out. Deadlines
+  and escalations are separate from the states **[source]**
+  ([OASIS WS-HumanTask 1.1](https://docs.oasis-open.org/bpel4people/ws-humantask-1.1-spec-cs-01.html)).
+- **BPMN 2.0.2** defines activity states (Ready, Active, Withdrawn, Completing, Completed,
+  Failing, Failed, Terminating, Terminated, Compensating, Compensated) and token semantics, but no
+  claim: a user task's owner lifecycle is left to WS-HumanTask. A boundary timer with
+  `cancelActivity=false` fires without stopping the activity **[source]**
+  ([BPMN 2.0.2](https://www.omg.org/spec/BPMN/2.0.2/PDF)).
+- **Workflow nets** define soundness: from every reachable state the end can be reached, the end
+  is reached cleanly, and no transition is dead. A net is sound exactly when the net closed back
+  on itself is live and bounded, and free-choice nets check in polynomial time **[source]**
+  ([van der Aalst 1998](https://users.cs.northwestern.edu/~robby/courses/395-495-2017-winter/Van%20Der%20Aalst%201998%20The%20Application%20of%20Petri%20Nets%20to%20Workflow%20Management.pdf)).
+- **Temporal** bounds one attempt with Start-To-Close, and a Heartbeat Timeout fails the attempt
+  when heartbeats stop, so a retry can run elsewhere. A heartbeat can carry progress that the next
+  attempt resumes from. A timed-out attempt isn't stopped and may overlap its retry, so activities
+  must be idempotent **[source]**
+  ([Detecting activity failures](https://docs.temporal.io/encyclopedia/detecting-activity-failures)).
+- **Jira** models statuses as steps and transitions as one-way edges; editing a live workflow
+  changes it for every project using it **[source]**
+  ([Work with issue workflows](https://support.atlassian.com/jira-cloud-administration/docs/work-with-issue-workflows/)).
+  Its status categories, conditions, validators and post-functions weren't confirmed from a page
+  read this pass **[unverified]**.
+- **GitHub Projects** has built-in workflows: an added item gets a status, a closed item or merged
+  PR becomes Done, and items auto-archive **[source]**
+  ([Built-in automations](https://docs.github.com/en/issues/planning-and-tracking-with-projects/automating-your-project/using-the-built-in-automations)).
+  Linear's fixed state types (triage, backlog, unstarted, started, completed, canceled) under
+  team-named states come from search results only **[unverified]**.
+
+**What it means for bee [inference].**
+
+- **Borrow WS-HumanTask's verbs for the claim.** claim, start, release, complete and skip are a
+  vocabulary agents and people already know, and they map onto bee's existing claim table
+  ([spec §6.3](../superpowers/specs/2026-11-06-bee-design.md#63-claims-exactly-one)).
+- **The lease is Temporal's, fenced by bee's token.** A claim is (owner, deadline, fencing token).
+  A missed heartbeat or deadline is the host releasing it; a write that arrives after is accepted
+  only with the current token. Temporal's overlap warning is why the fencing token matters: the
+  agent that lost the lease may still be writing. A heartbeat's progress belongs on the card, so
+  the next claimant resumes.
+- **Soundness is a cheap check on a flow spec.** A per-card flow is a state machine with one
+  token, so "every reachable state can reach a terminal one, and no transition is dead" is graph
+  search. Run it on the spec without its guards.
+- **Name each state's kind, not just its label.** Linear and Jira both key automation on a small
+  fixed set of kinds under free names. bee's kinds could be A2A's (section F); a notion then
+  names its states ("Asked", "Entered") over them.
+
+## D. Facilitation tools: the representation layer
+
+**What a source says.**
+
+- **Parabol** runs a retro as meeting-wide phases: reflect, group, vote, discuss, then summary
+  **[source]**
+  ([NewMeetingPhaseTypeEnum.graphql](https://github.com/ParabolInc/parabol/blob/master/packages/server/graphql/public/typeDefs/NewMeetingPhaseTypeEnum.graphql)).
+  Grouping is now a *suggestion*: `computeAISuggestedGroups.ts` asks an LLM, per column when
+  `sameColumnOnly` is set, checks every card lands exactly once, and keeps nothing on failure;
+  `computeSimilaritySuggestedGroups.ts` clusters by embedding similarity with no LLM; and
+  `computeSuggestedGroups.ts` caches a result under a hash of the sorted reflection ids. A person
+  accepts the suggestion, and a reset moves merged cards back **[source]**
+  ([mutation helpers](https://github.com/ParabolInc/parabol/tree/master/packages/server/graphql/mutations/helpers)).
+  This code changed days before this note (a 2026-12-04 migration drops the old autogroup
+  storage), so it may move.
+- **Slido** Q&A has In review, then Live once approved, or Archived when dismissed. An edited
+  question goes back to review, and archived ones can be restored **[source]**
+  ([Moderate and manage audience questions](https://community.slido.com/audience-q-a-42/moderate-and-manage-audience-questions-477)).
+  Highlighted (pinned on top) and Answered come from older help pages **[unverified]**.
+- **Miro** clusters stickies by keyword or sentiment straight into titled groups
+  ([Cluster by keyword](https://community.miro.com/product-news-31/cluster-by-keyword-an-easy-intelligent-way-to-analyze-input-11735))
+  **[source, via search]**. FigJam's AI sort copies the stickies into a new section
+  **[unverified]**. Mentimeter, Pigeonhole Live, EasyRetro and Retrium weren't researched.
+
+**What it means for bee [inference].**
+
+- The Q&A tools and the retro tools share one card shape: an intake state, a live one, an
+  optional focus (highlighted, being discussed), and a terminal pair (answered or discussed,
+  dismissed), with restore allowed. That's one flow under two representations, which is Iain's
+  ruling.
+- They differ in what moves a card. A Q&A moderator moves one card; a retro facilitator moves the
+  whole board on a phase. So a flow needs a **board-level phase** that guards per-card intents
+  (no grouping until the group phase), as well as each card's own state.
+- **Auto-categorizing is a proposal, not a move.** Parabol's design is the pattern to copy:
+  compute a suggestion, check it covers every card once, cache it by the input set, let a person
+  accept it, and keep an undo. FigJam's copy-to-a-new-section is the same idea. On bee, an agent's
+  proposed categories are a commuting suggestion on the card, and accepting them is the ordered
+  intent. Miro's apply-at-once suits a board nobody watches; bee's boards are watched.
+- Embedding similarity with no LLM call is an "instant" tier for categorizing, in the spirit of
+  Iain's "on the level of autocomplete".
+
 
 ## E. Tiers refining one card
 
