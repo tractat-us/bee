@@ -15,7 +15,8 @@ our reading of it. Anything not checked is marked **[unverified]**.
 - The commuting-versus-ordered split has a principled test. Hamsaz computes, from each intent's
   guard and the flow's invariants, which pairs of intents conflict; only those need one order
   (section A). CALM gives a cheap lint in front of it. Applied to the working split, the test
-  agrees with it, and moves one intent: a delete can be a commuting tombstone, not a log entry.
+  agrees with it, with one refinement: a delete, and the seal that ends a tier, can be commuting
+  tombstones that carry what they saw, not log entries.
 - kuilt already ships both halves. `SpeculativeSequencer` is a Decider with rollback for ordered
   intents, and `JsonCrdt` carries the commuting ones (see [what kuilt gives](#what-kuilt-already-gives-a-card-flow)).
 - A claim is WS-HumanTask's claim, held as Temporal's heartbeat lease, fenced by bee's existing
@@ -39,7 +40,7 @@ our reading of it. Anything not checked is marked **[unverified]**.
 
 ## Iain's rulings, 2026-12-06
 
-Quoted as he gave them.
+His own words are in quotation marks; the rest summarizes what he said.
 
 - A notion keeps its own cards. A card appears when someone adds it, in a state saying nothing has
   happened yet ("Asked", "Entered"). Agents must not move and track cards themselves. Q&A,
@@ -66,8 +67,8 @@ for a reducer over a replicated log**. Its ranking:
    `decide`, `evolve`, `initialState`, `isTerminal`) as the runtime contract, with a subset of
    **XState v6's JSON** as the flow spec. XState v6, still in beta, round-trips a machine through
    plain JSON with `machineToJSON` and `machineFromJSON`; the second takes the implementations of
-   named actions, guards and actors, which the JSON names as `{ type, params }`, and throws with the JSON path of an illegal definition
-   **[source]** ([XState v6 serialization](https://stately.ai/docs/xstate/v6/serialization),
+   named actions, guards and actors, which the JSON names as `{ type, params }`, and throws with
+   the JSON path of an illegal definition **[source]** ([XState v6 serialization](https://stately.ai/docs/xstate/v6/serialization),
    [v5 to v6](https://stately.ai/docs/xstate/v6/xstate-v5-to-v6)). The `@statelyai/schema`
    package was found only on mirrors this pass **[unverified]**.
 2. The Decider with bee's own Kotlin-serializable flow spec.
@@ -78,7 +79,8 @@ Rejected: SCXML, Amazon States Language and Serverless Workflow. All three descr
 run-to-completion orchestration of one process, not many small items moved by many hands.
 Replicache and Zero are precedent for intents applied optimistically on the client, then re-run
 authoritatively on a server. LangGraph's per-key reducers are precedent for merging streamed
-updates into one state. The first survey found nothing for claim leases, idempotency keys, role
+updates into one state. These two points come from the first survey and weren't re-checked
+here. The first survey found nothing for claim leases, idempotency keys, role
 guards, or changing a flow while items are in flight.
 
 ## What kuilt already gives a card flow
@@ -280,7 +282,7 @@ one way or the other by a rule rather than by taste.
 - **Soundness is a cheap check on a flow spec.** A per-card flow is a state machine with one
   token, so "every reachable state can reach a terminal one, and no transition is dead" is graph
   search. Run it on the spec without its guards.
-- **Name each state's kind, not just its label.** Linear and Jira both key automation on a small
+- **Name each state's kind as well as its label.** Linear and Jira both key automation on a small
   fixed set of kinds under free names. bee's kinds could be A2A's (section F); a notion then
   names its states ("Asked", "Entered") over them.
 
@@ -399,9 +401,12 @@ one way or the other by a rule rather than by taste.
 - A2A's artifact with `append` and `lastChunk` is the closest thing found to "tiers write into
   one card": the card is the task, each tier is an artifact by its own id, chunks append, and
   `lastChunk` seals it. It is the same preview-then-seal rule as section E.
-- "Terminal is final" is an ordered rule. A late chunk after `cancelled` must lose on every
-  replica, so cancel goes through the log and a sealed tier ignores later appends. MCP's "remains
-  cancelled even if execution continues" is exactly the delete-beats-late-answer case in #356.
+- "Terminal is final" needs every replica to agree on which chunks made it in before the seal.
+  MCP's "remains cancelled even if execution continues" is the delete-beats-late-answer case in
+  #356. Two ways to get it: put the seal through the log, or make the seal carry what it saw (a
+  basis, as action records already do, [spec §6.2](../superpowers/specs/2026-11-06-bee-design.md#62-action-records))
+  so a merge drops any chunk outside it. The second is section A's cascading delete, and
+  commutes.
 - AG-UI's snapshot-plus-JSON-Patch is how bee already ships a surface (A2UI data model updates);
   it adds nothing new for bee but confirms the shape.
 - MCP's `ttl` is the nearest thing to a lease in these protocols, and it is about results, not
@@ -460,15 +465,16 @@ All of this is **[inference]**, for the design of #356 and #357 to test.
    - soundness: every reachable state reaches a terminal one, and no transition is dead
      (graph search; section C);
    - conflict: a Hamsaz-style pairwise check over a small bounded model that confirms every pair
-     of intents marked `commutes` really does, and fails the spec otherwise (section A).
+     of intents marked `commutes` does commute, and fails the spec otherwise (section A).
 4. **A claim is a fenced lease.** Owner, deadline and fencing token; WS-HumanTask's verbs
    (`claim`, `release`, `complete`, `skip`); a heartbeat extends it and may carry progress for the
    next claimant; the host releases it when the deadline passes.
 5. **Delete is a tombstone that hides everything under it**, so it commutes, as bee's removed-id
    marker already does for surfaces.
 6. **Each tier writes its own section of the card**, A2A-style: an artifact per tier, chunks
-   appended as commuting deltas, a tier state from the shared vocabulary, and `lastChunk` (done)
-   or cancel as an ordered intent that seals the section. A sealed section ignores later chunks.
+   appended as commuting deltas, and a tier state from the shared vocabulary. Done (`lastChunk`)
+   or cancel seals the section; a seal that names the chunks it saw commutes, like delete, and
+   the log is the fallback if that proves too subtle. A sealed section hides later chunks.
 7. **Auto-categorizing is a suggestion on the card that a person accepts**, with undo. An
    embedding match is the instant tier; a model proposes the categories.
 8. **The representation is an A2UI component tree bound to the flow's data model.** A Q&A list, a
