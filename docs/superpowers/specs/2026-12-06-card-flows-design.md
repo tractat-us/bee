@@ -114,7 +114,23 @@ A flow is a JSON document, small enough for an agent to write **(design call)**:
 
 Whether to adopt XState v6's JSON shape or define bee's own is open (§8).
 
-### 4.3 Checks on every flow spec
+### 4.3 What the reducer enforces
+
+The reducer is an enforced boundary, not a convention peers follow **(design call)**, because
+the anti-goal is agents moving cards. A card's stop and its guarded fields exist only as state
+folded from the ordered log, and one writer, the host, mirrors them onto the board, as bee's claims
+mirror works today. A commuting delta that a guard covers (a chunk of answer from a peer that
+doesn't hold the claim) is kept but ignored on read, checked against the fencing token. So the
+model is a function of both the ordered fold and the `JsonCrdt`, and the model check (§2) checks
+that function.
+
+**Commands and observed facts are separate kinds of intent (design call).** A command ("I claim
+this", "I answer this") can be refused. An observed fact from outside ("GitHub says the PR
+merged", "the issue was reopened") is always applied, because the outside world is the source of
+truth for it; the flow maps it to a stop and records that it skipped stops if it did. The
+soundness check covers commands; facts get a check that every fact maps to a stop from any stop.
+
+### 4.4 Checks on every flow spec
 
 Run in a test, on every flow bee ships and every flow an agent writes **(design call)**:
 
@@ -122,14 +138,17 @@ Run in a test, on every flow bee ships and every flow an agent writes **(design 
 - **Conflicts:** a pairwise check, after Hamsaz, that every pair of intents marked `commutes`
   commutes against the guards. A wrong mark fails the spec.
 
-### 4.4 Claims are leases
+### 4.5 Claims are leases
 
 A claim holds an owner, a deadline and a fencing token. Verbs from WS-HumanTask: claim, release,
 complete, skip, delegate. A heartbeat extends it and may carry progress for the next claimant.
-The host releases it when the deadline passes, as an intent, because the fold can't read a clock
-**(design call)**. bee's fencing token keeps a late write from an old owner out.
+What happens at the deadline is open (§8, question 1): bee's v1 claims rule that a gone peer's
+claims stay "still held, flagged, and never auto-reassigned" and that "the host proposes nothing
+but `Depart`" ([v1 §6.4](2026-11-06-bee-design.md)) **(Iain)**. A lapsed lease could follow
+that rule, flagged and waiting for a person, or be released by the host as an intent, since the
+fold can't read a clock. bee's fencing token keeps a late write from an old owner out either way.
 
-### 4.5 Tiers write sections of one card
+### 4.6 Tiers write sections of one card
 
 For #357: each tier writes its own section of the card, as an A2A-style artifact. Chunks append
 as commuting deltas; done or cancel seals the section. **"Partial is a preview; the sealed value
@@ -142,9 +161,12 @@ is the record" (design call, from the research).** The tiers **(Iain)**:
 3. **A frontier model with tool access** at the top **(Iain)**.
 
 Streamed text is held as a sequence CRDT (kuilt's Fugue or RGA), since A2UI has no "append to
-this string" **(design call)**.
+this string" **(design call)**. bee's claims run through kuilt-cluster's `ClusterClient`, which
+doesn't expose the `RaftNode` that kuilt-game's `TurnSequencer` needs, and bee doesn't depend on
+kuilt-game yet; how flow claims meet v1 claims (§8, question 1) decides which kuilt issue that
+becomes.
 
-### 4.6 Where it lives
+### 4.7 Where it lives
 
 A generic piece is proven in bee first, then moves to kuilt
 ([AGENTS.md](https://github.com/tractat-us/bee/blob/main/AGENTS.md#bee-and-kuilt)). The flow
@@ -163,6 +185,14 @@ The first consumer of the foundation, and the first thing Iain sees.
 - **Views over one model:** an overview of all work, a Gantt chart, a dependency network.
   Switching never pauses or redraws from scratch.
 - **Read-only:** the slice ingests and draws. Nothing on the board writes back to GitHub yet.
+- **A card is an issue (design call).** Its PRs are sections on it, like tiers: each PR shows
+  its own stop, CI and queue progress. A PR with no issue gets a card of its own. Auto-close is
+  off across tractat-us, so a merged PR doesn't finish its issue; the issue's card finishes when
+  the issue closes.
+- **Each card keeps when it reached each stop (design call),** so the Gantt chart can draw bars
+  from claimed to merged, against milestone windows from their due dates.
+- **Open work, plus what finished in the last two weeks (design call).** Older finished cards
+  leave the model with a tombstone, as closed surfaces do under #274, so the snapshot stays small.
 
 It exercises ingest, stops, projection and live update, but not claims or tiers. Those are
 model-checked with the foundation regardless, so the later slices don't rework it.
@@ -203,20 +233,32 @@ Parabol does **(design call)**.
 - **kuilt split:** generic pieces are proven here and move to kuilt; a kuilt gap is a kuilt
   issue, never a local patch.
 - **A2UI** draws the views. It streams by message (`updateDataModel` per path), which covers many
-  writers updating one card; it has no string append, handled under it (§4.5).
+  writers updating one card; it has no string append, handled under it (§4.6).
 - Changes go through PRs; Kotlin Multiplatform, JDK 25; `timeout 600 ./gradlew check`.
 
 ## 8. Open, and left to the builder
 
 **For Iain:**
 
-1. **Who picks the view.** "Different users will have very different taste" and "switch to a
+1. **How flow claims relate to bee's v1 claims.** v1 claims have their own fencing, `Depart`,
+   orphans and orphan decisions, and Iain ruled that a gone peer's claims are never
+   auto-reassigned and that the host proposes only `Depart`. A flow claim could share that one
+   claims log, run on a second Raft group, or replace v1 claims. And a lapsed lease could be
+   flagged and wait for a person, as v1 does, or be released by the host, which would supersede
+   that ruling for flows.
+2. **Which board shows the GitHub work, and who can see it.** "All GitHub work" includes private
+   repos. On a hosted board an invite link admits anyone for a day (product invariant 3), and
+   each hosted deploy needs Iain's OK. A local board on the laptop avoids both; a hosted one
+   needs an access rule for private cards.
+
+3. **Who picks the view.** "Different users will have very different taste" and "switch to a
    Gantt chart or a dependency network" read as *each viewer chooses their own view of one
    shared model*. The research found tools share a view per board with personal overlays.
    Unconfirmed which Iain means.
-2. **The flow spec's shape:** XState v6's JSON subset (Stately's editor and visualizer, but an
-   alpha format) or bee's own Kotlin-serializable spec.
-3. **The model checker:** TLA+ (interleavings of claims, leases and tombstones) or Alloy (small
+4. **The flow spec's shape:** XState v6's JSON subset (Stately's editor and visualizer, but an
+   alpha format with no Kotlin runtime, so bee writes the interpreter either way) or bee's own
+   Kotlin-serializable spec.
+5. **The model checker:** TLA+ (interleavings of claims, leases and tombstones) or Alloy (small
    structural models of a flow spec), or both. The `formal-models` skill decides with him.
 
 **Left to the builder:** the GitHub watcher's mechanics (webhooks, polling, the GraphQL shape);
