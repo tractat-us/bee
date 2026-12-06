@@ -129,6 +129,7 @@ plugins:
           - deploy.md: Running hosted bee at bee.tractat.us, from getting on the board to deploying its one Fly.io machine
           - dogfood.md: bee's own development board on your Mac, drawn from the plan, the morning report and the open decisions
           - superpowers/specs/2026-11-06-bee-design.md: The design spec, with its goals, architecture and the board's state
+          - superpowers/specs/2026-12-06-two-people-one-board-design.md: Two people on one 🐝board, each agent taking instructions only from its own person
           - bee-and-kuilt.md: What bee builds and what it takes from kuilt
           - architecture/README.md: The living architecture docs, and how a design decision changes them
           - architecture/product.md: What a person meets in bee, and its first principle, a physical, infinite whiteboard with no clutter
@@ -144,6 +145,7 @@ plugins:
           - project/decisions.md: Questions for Iain and his rulings
           - project/kuilt.md: kuilt work bee depends on
           - superpowers/plans/2026-11-06-bee-v1.md: The v1 plan
+          - superpowers/plans/2026-12-06-personas-and-https.md: The plan for personas and HTTPS on the LAN
           - project/schema.md: The plan's data format
 
 validation:
@@ -170,6 +172,7 @@ nav:
       - Hosted bee: deploy.md
       - bee's own 🐝board: dogfood.md
       - Design: superpowers/specs/2026-11-06-bee-design.md
+      - "Design: two people, one 🐝board": superpowers/specs/2026-12-06-two-people-one-board-design.md
       - bee and kuilt: bee-and-kuilt.md
       - Architecture:
           - architecture/README.md
@@ -188,4 +191,5 @@ nav:
       - Decisions: project/decisions.md
       - kuilt work: project/kuilt.md
       - The v1 plan: superpowers/plans/2026-11-06-bee-v1.md
+      - "Plan: personas and HTTPS": superpowers/plans/2026-12-06-personas-and-https.md
       - Data format: project/schema.md
