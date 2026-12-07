@@ -17,7 +17,7 @@ import kotlin.random.Random
 internal const val PERSONA_DATABASE: String = "bee-personas"
 
 /** The Web Lock every tab of the origin takes to find, or mint, the page's persona. */
-private const val PERSONA_LOCK: String = "bee-persona"
+internal const val PERSONA_LOCK: String = "bee-persona"
 
 /**
  * The persona this page acts as (bee#302): its person, the same in every tab and every reload of
@@ -59,7 +59,7 @@ internal suspend fun pagePersona(secureContext: Boolean, database: String = PERS
 
 /** TODO(kuilt#4164): kuilt opens a persona store only on a `KeyScheme`, which is behind its internal opt-in. */
 @OptIn(IdentityInternalApi::class)
-private suspend fun openPersonaStore(keys: DeviceKeyStore, database: String): PersonaStore =
+internal suspend fun openPersonaStore(keys: DeviceKeyStore, database: String): PersonaStore =
     PersonaStore.open(IndexedDbDurableStore.open(database), keys, KeyScheme.P256)
 
 /** Whether this page runs in a secure context (`https:` or loopback), where WebCrypto exists. */
@@ -71,7 +71,7 @@ internal fun isSecureContext(): Boolean = js("window.isSecureContext === true")
  * @throws IllegalStateException when the page has no Web Locks, which a secure context always has,
  *   or the request fails.
  */
-private suspend fun <T> withWebLock(name: String, block: suspend () -> T): T {
+internal suspend fun <T> withWebLock(name: String, block: suspend () -> T): T {
     val held = CompletableDeferred<JsAny>()
     requestWebLock(
         name,
