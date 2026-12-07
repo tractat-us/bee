@@ -1,10 +1,13 @@
 package us.tractat.bee.core
 
+import us.tractat.kuilt.identity.PersonaId
 import us.tractat.kuilt.test.assertAll
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class PeerIdentityTest {
@@ -49,5 +52,68 @@ class PeerIdentityTest {
             { assertFailsWith<IllegalArgumentException> { PeerIdentity.parse("human:") } },
             { assertFailsWith<IllegalArgumentException> { PeerIdentity.parse("host:") } },
         )
+    }
+
+    @Test
+    fun aHumanWithAPersonRoundTrips() {
+        val iain = PeerIdentity.human("Iain", P1)
+        assertAll(
+            { assertEquals("human:Iain@${P1.value}", iain.toString()) },
+            { assertEquals(iain, PeerIdentity.parse(iain.toString())) },
+        )
+    }
+
+    @Test
+    fun anAgentWithAPersonRoundTrips() {
+        val claude = PeerIdentity(PeerKind.Agent, "Claude", "1a2b3c4d", P1)
+        assertAll(
+            { assertEquals("agent:Claude#1a2b3c4d@${P1.value}", claude.toString()) },
+            { assertEquals(claude, PeerIdentity.parse(claude.toString())) },
+        )
+    }
+
+    /** Records, surfaces and orphan options written before personas read back person-less (Review Focus 1). */
+    @Test
+    fun anIdentityFromBeforePersonasReadsPersonLess() {
+        assertAll(
+            { assertNull(PeerIdentity.parse("human:Iain").person) },
+            { assertNull(PeerIdentity.parse("agent:Claude#1a2b3c4d").person) },
+            { assertEquals(PeerIdentity.human("Iain"), PeerIdentity.parse("human:Iain")) },
+        )
+    }
+
+    @Test
+    fun aNameWithAnAtSignKeepsIt() {
+        val withPerson = PeerIdentity.parse(PeerIdentity.human("a@b", P1).toString())
+        assertAll(
+            { assertEquals("a@b", withPerson.name) },
+            { assertEquals(P1, withPerson.person) },
+            { assertEquals(PeerIdentity.human("a@b"), PeerIdentity.parse("human:a@b"), "a name's own @ is no person") },
+            { assertEquals(PeerIdentity.human("a@persona", P1), PeerIdentity.parse("human:a@persona@${P1.value}")) },
+        )
+    }
+
+    @Test
+    fun twoIainsAreTwoPeople() {
+        assertNotEquals(PeerIdentity.human("Iain", P1), PeerIdentity.human("Iain", P2))
+    }
+
+    @Test
+    fun aHostHasNoPerson() {
+        assertAll(
+            { assertFailsWith<IllegalArgumentException> { PeerIdentity(PeerKind.Host, "bee-host", "", P1) } },
+            { assertFailsWith<IllegalArgumentException> { PeerIdentity.parse("host:bee-host@${P1.value}") } },
+        )
+    }
+
+    @Test
+    fun anUnparseablePersonIsRefused() {
+        assertFailsWith<IllegalArgumentException> { PeerIdentity.parse("human:Iain@persona:nonsense") }
+    }
+
+    private companion object {
+        /** Two well-formed persona names: `persona:z` and the base58btc of 32 bytes of 0x01, and of 0x02. */
+        val P1: PersonaId = PersonaId.parse("persona:z4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi")!!
+        val P2: PersonaId = PersonaId.parse("persona:z8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR")!!
     }
 }
