@@ -215,9 +215,10 @@ twice: each becomes "… on the joiner's persona", and any that personas make re
    the prompts keep an agent from taking an answer as an instruction (rule 3).
 6. **A shared card takes edits from everyone's agents** (rule 4), since shared flows are the point.
 7. **A stdio Claude carrying a token is acceptable.**
-8. **The agent-to-person link doesn't wait for kuilt's phase 3:** the host records it until phase 3
-   signs it (§3, §7). This replaces the earlier ruling the same day ("We should wait until kuilt
-   phase 3 is done").
+8. **Whether the agent-to-person link waits for kuilt's phase 3 is decided once phase 3 is
+   planned** (Iain, 2026-12-07). Until then, the link (§3, #287) and the bridge rules (§5) are on
+   hold; HTTPS (#163) goes ahead. This replaces two earlier rulings: "wait for phase 3", then
+   "the host records it until phase 3 signs it" (both 2026-12-06).
 9. **Until phase 3, a bridge acts as its device,** and its token names its person. Pages act as
    personas (#302).
 10. **The board relay attesting each link's persona follows the test.** It needs
