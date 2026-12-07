@@ -37,9 +37,10 @@ class PageDeviceTest {
         val one = async { pagePersona(secureContext = true, fresh) }
         val other = async { pagePersona(secureContext = true, fresh) }
         val ids = listOf(one.await(), other.await()).map { assertNotNull(it).persona.id }
+        val kept = assertNotNull(pagePersona(secureContext = true, fresh)).store.personas()
         assertAll(
             { assertEquals(ids.first(), ids.last(), "both opens act as one persona") },
-            { assertEquals(1, assertNotNull(pagePersona(secureContext = true, fresh)).store.personas().size, "the store holds one persona") },
+            { assertEquals(1, kept.size, "the store holds one persona: $kept") },
         )
     }
 
