@@ -1,0 +1,128 @@
+package us.tractat.bee.host
+
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.cio.CIO
+import io.ktor.client.request.get
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import us.tractat.bee.core.BoardId
+import us.tractat.kuilt.test.assertAll
+import us.tractat.kuilt.websocket.tls.HostCertificateAuthority
+import us.tractat.kuilt.websocket.tls.HostNames
+import us.tractat.kuilt.websocket.tls.HostTlsIdentity
+import us.tractat.kuilt.websocket.tls.LeafLifetime
+import us.tractat.kuilt.websocket.tls.PermittedNames
+import us.tractat.kuilt.websocket.tls.caPinningTrustManager
+import java.net.InetAddress
+import java.nio.file.Files
+import java.nio.file.Path
+import kotlin.io.path.readBytes
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * The host's listeners on real sockets (`docs/architecture/transport.md` invariant 3): a `--lan`
+ * host serves plain HTTP on loopback and TLS on its LAN address, on one port. A test that binds a
+ * LAN address takes this machine's first site-local IPv4 ([lanAddress]); one with none fails,
+ * saying so, and never skips. These stand in for a kuilt test over a real LAN address
+ * (tractat-us/kuilt#4229).
+ */
+class ListenerTest {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val dataDir: Path = Files.createTempDirectory("w4-listener-")
+    private val started = mutableListOf<BeeHost>()
+
+    @AfterTest
+    fun stop() {
+        started.forEach(BeeHost::close)
+        scope.cancel()
+        dataDir.toFile().deleteRecursively()
+    }
+
+    @Test
+    fun loopbackPlainAndLanTlsShareOnePort() = runBlocking {
+        val host = start("--lan")
+        val identity = HostTlsIdentity.decode(dataDir.resolve(HostTls.DIR).resolve(HostTls.FILE).readBytes())
+        val plain = plainClient().use { it.get("http://127.0.0.1:${host.port}${BoardId.PATH}").bodyAsText() }
+        val pinned = HttpClient(CIO) { engine { https { trustManager = caPinningTrustManager(identity.caPin, Clock.System) } } }.use {
+            withTimeout(FENCE) { it.get("https://${lanAddress()}:${host.port}${BoardId.PATH}").bodyAsText() }
+        }
+        assertAll(
+            { assertEquals(host.boardId.value, plain) },
+            { assertEquals(host.boardId.value, pinned) },
+        )
+    }
+
+    @Test
+    fun aPlainCallFromTheLanGetsNoBoard() = runBlocking {
+        val host = start("--lan")
+        val answer = plainClient().use { client ->
+            runCatching { withTimeout(FENCE) { client.get("http://${lanAddress()}:${host.port}${BoardId.PATH}") } }
+        }
+        // A TLS socket answers plain HTTP with no response at all, or, at most, an error status.
+        answer.onSuccess { assertNotEquals(HttpStatusCode.OK, it.status) }
+    }
+
+    @Test
+    fun anUnencryptedHostServesPlainOnTheLan() = runBlocking {
+        val host = start("--lan", "--unencrypted")
+        val body = plainClient().use { withTimeout(FENCE) { it.get("http://${lanAddress()}:${host.port}${BoardId.PATH}").bodyAsText() } }
+        assertEquals(host.boardId.value, body)
+    }
+
+    @Test
+    fun eachReachHasItsListeners() {
+        val identity = mintIdentity(HostNames(listOf("localhost", "alice.local"), listOf(ip("127.0.0.1"), ip("::1"), ip("192.168.1.20"), ip("fd12::1"))))
+        val consent = assertIs<UnencryptedConsent>(UnencryptedConsent.fromFlags(listOf("--unencrypted")))
+        val public = HostConfig.fromArgs(listOf("--public-url", "https://bee.tractat.us/"), Path.of("/nonexistent")) { name -> FAKE_OWNER_KEY.takeIf { name == OwnerKey.ENV } }.reach
+        val tls = listenersFor(Reach.Lan, null, identity)
+        assertAll(
+            { assertEquals(listOf<Listener>(Listener.Loopback), listenersFor(Reach.Loopback, null, null)) },
+            { assertIs<Listener.Unencrypted>(listenersFor(Reach.Lan, consent, null).single()) },
+            { assertEquals(Listener.Loopback, tls.first()) },
+            { assertEquals(listOf("192.168.1.20", "fd12:0:0:0:0:0:0:1"), tls.drop(1).map { assertIs<Listener.Network>(it).bind }) },
+            { assertEquals(setOf(Listener.HTTPS), tls.drop(1).map { it.scheme }.toSet()) },
+            { assertIs<Listener.BehindProxy>(listenersFor(public, null, null).single()) },
+            { assertFailsWith<IllegalArgumentException>("a LAN host with neither") { listenersFor(Reach.Lan, null, null) } },
+            { assertFailsWith<IllegalArgumentException>("a network listener on loopback") { Listener.Network(ip("127.0.0.1"), identity) } },
+        )
+    }
+
+    private suspend fun start(vararg flags: String): BeeHost {
+        val config = HostConfig.fromArgs(listOf(*flags, "--port", "0", "--data-dir", dataDir.toString()), Path.of("/nonexistent")) { null }
+        return BeeHost.start(scope, config).also(started::add)
+    }
+
+    private fun plainClient(): HttpClient = HttpClient(CIO) { expectSuccess = false }
+
+    private fun mintIdentity(names: HostNames): HostTlsIdentity =
+        HostCertificateAuthority.mint("bee host test", PermittedNames.LocalNetwork, 30.days, Clock.System).issue(names, LeafLifetime.Maximum, Clock.System)
+
+    private fun ip(literal: String): InetAddress = InetAddress.getByName(literal)
+
+    private companion object {
+        /** A fence for a hang, not a verdict. */
+        val FENCE = 10.seconds
+    }
+}
+
+/**
+ * This machine's first site-local IPv4 address, the one the host's leaf names and binds TLS on.
+ * A machine with none can't run a LAN test: it fails, saying so, never skips.
+ */
+internal fun lanAddress(): String = checkNotNull(lanAddresses().firstOrNull { InetAddress.getByName(it).isSiteLocalAddress }) {
+    "This test needs a LAN address (a site-local IPv4) on this machine, and found none in ${lanAddresses()}."
+}
