@@ -19,6 +19,7 @@ import us.tractat.bee.core.pinnedTo
 import us.tractat.kuilt.crdt.ReplicaId
 import us.tractat.kuilt.identity.DeviceKeyStore
 import us.tractat.kuilt.raft.NodeId
+import us.tractat.kuilt.session.ActAs
 import java.nio.file.Path
 import kotlin.random.Random
 import kotlin.time.Instant
@@ -129,7 +130,8 @@ fun hostClaims(
 ): ClaimsConnection = ClaimsConnection(
     scope = scope,
     nextNode = { NodeId("$nodePrefix-${Uuid.random()}") },
-    open = { node, linkScope -> ClaimsLink.overWebSocket(node, http, host, pin, linkScope, deviceKeys, clock, random) },
+    // Every bridge acts as its device until agents have personas of their own (tractat-us/kuilt#4195, bee#302).
+    open = { node, linkScope -> ClaimsLink.overWebSocket(node, http, host, pin, linkScope, deviceKeys, ActAs.Device, clock, random) },
     // A dial's failure can name the URL it dialled, key and all: log it as the host describes it.
     onFailure = { failure -> logger.warn { "The claims link failed; rebuilding it. ${host.describe(failure)}" } },
     retryDelay = ClaimsConnection.jitteredBackoff(random),

@@ -79,6 +79,10 @@ class ClaimsLink private constructor(val node: NodeId, private val cluster: Clus
          *   so each is a newcomer `BeePolicy` admits (bee-host), and leaves the store one more pass
          *   that nothing removes (TODO(kuilt#4044)). The link names its device as [node], since
          *   kuilt reads the id beside the key on each join.
+         * @param actAs who the link speaks as in the claims room (bee#302): the page acts as its
+         *   person's persona, and every bridge and the companion as `ActAs.Device` until agents have
+         *   personas of their own (tractat-us/kuilt#4195). A persona link proves the persona's key on
+         *   this device, not [deviceKeys]' own, and sends the persona's device id, not [node].
          * @param random draws the [ClaimsClient]'s incarnation; never seed it from [node].
          */
         @Suppress("LongParameterList")
@@ -89,6 +93,7 @@ class ClaimsLink private constructor(val node: NodeId, private val cluster: Clus
             scope: CoroutineScope,
             raftConfig: RaftConfig,
             deviceKeys: DeviceKeyStore,
+            actAs: ActAs,
             clock: () -> Instant,
             random: Random,
         ): ClaimsLink {
@@ -100,8 +105,7 @@ class ClaimsLink private constructor(val node: NodeId, private val cluster: Clus
                 raftConfig = raftConfig,
                 deviceKeyStore = deviceKeys,
                 deviceId = { node.value },
-                // bee has no personas yet: the link proves the device key, as before kuilt#4054 (bee#302).
-                actAs = ActAs.Device,
+                actAs = actAs,
                 clock = clock,
             )
             return ClaimsLink(node, cluster, ClaimsClient(cluster, node, clock, scope, random))
@@ -119,6 +123,7 @@ class ClaimsLink private constructor(val node: NodeId, private val cluster: Clus
             board: BoardPin,
             scope: CoroutineScope,
             deviceKeys: DeviceKeyStore,
+            actAs: ActAs,
             clock: () -> Instant,
             random: Random,
         ): ClaimsLink = open(
@@ -128,6 +133,7 @@ class ClaimsLink private constructor(val node: NodeId, private val cluster: Clus
             scope = scope,
             raftConfig = RaftConfig(),
             deviceKeys = deviceKeys,
+            actAs = actAs,
             clock = clock,
             random = random,
         )

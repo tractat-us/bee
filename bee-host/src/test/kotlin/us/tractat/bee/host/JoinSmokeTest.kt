@@ -36,6 +36,7 @@ import us.tractat.kuilt.core.Rendezvous
 import us.tractat.kuilt.crdt.ReplicaId
 import us.tractat.kuilt.identity.InMemoryDeviceKeyStore
 import us.tractat.kuilt.raft.NodeId
+import us.tractat.kuilt.session.ActAs
 import us.tractat.kuilt.test.assertAll
 import us.tractat.kuilt.websocket.WebSocketAdvertisement
 import java.nio.file.Files
@@ -85,7 +86,7 @@ class JoinSmokeTest {
                 val claims = ClaimsConnection(
                     scope = bridgeScope,
                     nextNode = { NodeId("mcp-ada-${Random.Default.nextLong().toULong()}") },
-                    open = { node, linkScope -> ClaimsLink.overWebSocket(node, http, HostAddress.parse("ws://127.0.0.1:${host.port}"), BoardPin.to(host.boardId), linkScope, InMemoryDeviceKeyStore(), clock, Random.Default) },
+                    open = { node, linkScope -> ClaimsLink.overWebSocket(node, http, HostAddress.parse("ws://127.0.0.1:${host.port}"), BoardPin.to(host.boardId), linkScope, InMemoryDeviceKeyStore(), ActAs.Device, clock, Random.Default) },
                     onFailure = { },
                     retryDelay = ClaimsConnection.jitteredBackoff(Random.Default),
                 )

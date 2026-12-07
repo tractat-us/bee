@@ -26,6 +26,7 @@ import us.tractat.kuilt.cluster.ClusterEndpoints
 import us.tractat.kuilt.identity.InMemoryDeviceKeyStore
 import us.tractat.kuilt.raft.NodeId
 import us.tractat.kuilt.raft.RaftConfig
+import us.tractat.kuilt.session.ActAs
 import us.tractat.kuilt.test.assertAll
 import us.tractat.kuilt.websocket.KtorClientLoom
 import us.tractat.kuilt.websocket.WebSocketAdvertisement
@@ -120,6 +121,7 @@ class ClaimsSmokeTest {
             scope = scope,
             raftConfig = RaftConfig(),
             deviceKeys = InMemoryDeviceKeyStore(),
+            actAs = ActAs.Device,
             clock = { Clock.System.now() },
             random = Random.Default,
         ).client

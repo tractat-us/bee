@@ -52,6 +52,7 @@ import us.tractat.kuilt.crdt.VersionVector
 import us.tractat.kuilt.identity.DeviceKeyStore
 import us.tractat.kuilt.raft.NodeId
 import us.tractat.kuilt.raft.RaftConfig
+import us.tractat.kuilt.session.ActAs
 import us.tractat.kuilt.websocket.KtorClientLoom
 import us.tractat.kuilt.websocket.WebSocketAdvertisement
 import kotlin.random.Random
@@ -370,7 +371,7 @@ private fun startBoard(http: HttpClient, actor: PeerIdentity, viewer: Viewer, sc
         val answering = if (screen) {
             OrphanAnswering.Refused
         } else {
-            val claims = pageClaims(isSecureContext()) { keys -> claimsConnection(http, pin, socketUrl(ClaimsLink.PATH, query), keys, scope, clock) }
+            val claims = pageClaims(isSecureContext()) { keys -> claimsConnection(http, pin, socketUrl(ClaimsLink.PATH, query), keys, ActAs.Device, scope, clock) }
             OrphanAnswering.ByPerson(OrphanAnswers({ claims?.link?.value?.client }, actor))
         }
         BoardDriver(client, A2uiRenderer(root, chrome::place), root, author, actor, inputs, answering, clock, onProblem).start(scope)
@@ -404,8 +405,8 @@ private fun startBoard(http: HttpClient, actor: PeerIdentity, viewer: Viewer, sc
 /**
  * This page's claims, through the host's voter at [url], its [ClaimsLink.PATH] with the same key
  * as its board socket, naming the board [pin] names. Each link dials under a fresh Raft node, as
- * kuilt requires, and proves [deviceKeys]' key, the page's own ([pageClaims]); the claimant is the
- * person, the same across tabs.
+ * kuilt requires, and acts as [actAs] with [deviceKeys], the page's own ([pageClaims]); the
+ * claimant is the person, the same across tabs.
  */
 @OptIn(ExperimentalUuidApi::class)
 @Suppress("LongParameterList")
@@ -414,6 +415,7 @@ internal fun claimsConnection(
     pin: BoardPin,
     url: String,
     deviceKeys: DeviceKeyStore,
+    actAs: ActAs,
     scope: CoroutineScope,
     clock: () -> Instant,
 ): ClaimsConnection =
@@ -428,6 +430,7 @@ internal fun claimsConnection(
                 scope = linkScope,
                 raftConfig = RaftConfig(),
                 deviceKeys = deviceKeys,
+                actAs = actAs,
                 clock = clock,
                 random = Random.Default,
             )

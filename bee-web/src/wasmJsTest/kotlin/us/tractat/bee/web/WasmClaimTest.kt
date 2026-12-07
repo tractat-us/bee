@@ -112,7 +112,7 @@ class WasmClaimTest {
                 val http = HttpClient(Js) { install(WebSockets) }
                 val claims = assertNotNull(
                     pageClaims(secureContext = true) { keys ->
-                        claimsConnection(http, BoardPin.to(BoardId.mint()), "ws://127.0.0.1:$port/ws/claims", keys, scope) { Clock.System.now() }
+                        claimsConnection(http, BoardPin.to(BoardId.mint()), "ws://127.0.0.1:$port/ws/claims", keys, ActAs.Device, scope) { Clock.System.now() }
                     },
                 )
                 withTimeout(30.seconds) { claims.link.filterNotNull().first() }

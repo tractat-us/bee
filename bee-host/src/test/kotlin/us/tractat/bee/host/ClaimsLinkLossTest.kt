@@ -33,6 +33,7 @@ import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
@@ -230,6 +231,30 @@ class ClaimsLinkLossTest {
             { assertEquals(setOf(ada), board.value.departures().map { it.identity }.toSet(), "rig: the board lists ada departed") },
             { assertEquals(listOf(ada), board.value.latestPresence().map { it.identity }, "rig: ada's presence is still there") },
             { assertEquals(retired.appliedIndex, voter.table.value.appliedIndex, "nothing was proposed") },
+        )
+        voter.close()
+    }
+
+    /**
+     * A persona link presents a peer id derived from its persona's key (bee#302), but the voter
+     * knows it by its Raft node: once it is gone past the grace, its loss is reported under that
+     * node, which is what [Departures] matches presence against.
+     */
+    @Test
+    fun aLostPersonaLinkIsReportedUnderItsNode() = runTest(timeout = 120.seconds) {
+        val rig = ClaimsRig(this)
+        val voter = rig.startVoter()
+        val node = NodeId("web-persona-1")
+        val job = Job(backgroundScope.coroutineContext[Job])
+        val client = rig.client(node, PersonaJoiner.mint(Random(302)), CoroutineScope(backgroundScope.coroutineContext + job))
+        val proved = withTimeoutOrNull(10.seconds) { client.table.first { it.appliedIndex > 0 } }
+        val losses = async { withTimeoutOrNull(ClaimsVoter.LEARNER_GRACE * 2) { claimsLinkLoss(voter.membership, rig.clock).first() } }
+
+        job.cancelAndJoin()
+        val lost = losses.await()
+        assertAll(
+            { assertNotNull(proved, "rig: the persona link folded a committed entry") },
+            { assertEquals(PeerId(node.value), (lost as? PartitionEvent.PeerLost)?.peerId, "the loss names the link's node, was $lost") },
         )
         voter.close()
     }
