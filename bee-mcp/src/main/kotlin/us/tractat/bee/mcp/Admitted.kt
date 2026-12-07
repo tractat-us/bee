@@ -3,6 +3,7 @@ package us.tractat.bee.mcp
 import io.ktor.server.application.ApplicationCall
 import io.ktor.util.AttributeKey
 import us.tractat.kuilt.identity.DidKey
+import us.tractat.kuilt.identity.PersonaId
 
 /**
  * How the host's gate let a call through: exactly one of four ways on (`docs/architecture/access.md`
@@ -33,13 +34,18 @@ sealed interface Admitted {
         override fun toString(): String = "Token"
     }
 
-    /** It proved it holds [key], and showed a pass on that key the host finds `Valid`. */
-    class Keyed(val key: DidKey) : Admitted {
-        override fun equals(other: Any?): Boolean = other is Keyed && key == other.key
+    /**
+     * It proved it holds [key], and showed a pass the host finds `Valid`: on that key, or, when the
+     * proof names [persona], on that persona's key. [persona] is set only for a persona the host
+     * already holds a graph of, in which [key] is the persona's now (bee#302); a proof that names
+     * none comes on as its device, with none.
+     */
+    class Keyed(val key: DidKey, val persona: PersonaId?) : Admitted {
+        override fun equals(other: Any?): Boolean = other is Keyed && key == other.key && persona == other.persona
 
-        override fun hashCode(): Int = key.hashCode()
+        override fun hashCode(): Int = 31 * key.hashCode() + persona.hashCode()
 
-        override fun toString(): String = "Keyed(${key.value})"
+        override fun toString(): String = if (persona == null) "Keyed(${key.value})" else "Keyed(${key.value}, ${persona.value})"
     }
 
     companion object {

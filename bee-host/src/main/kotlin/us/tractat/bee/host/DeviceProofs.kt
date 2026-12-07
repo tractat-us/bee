@@ -10,6 +10,7 @@ import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 import us.tractat.kuilt.identity.DeviceProofGate
 import us.tractat.kuilt.identity.DeviceProofVerdict
+import us.tractat.kuilt.identity.PersonaVerdict
 import us.tractat.kuilt.identity.ProofNonces
 import us.tractat.kuilt.websocket.KtorDeviceProof
 import us.tractat.kuilt.websocket.deviceProof
@@ -44,6 +45,16 @@ class DeviceProofs(val identity: HostIdentity, private val nonces: ProofNonces, 
      * carries none. A [DeviceProofVerdict.Proven] verdict has spent its nonce.
      */
     internal suspend fun verdict(call: ApplicationCall, origin: String): DeviceProofVerdict? = call.deviceProof(gateAt(origin), clock)
+
+    /**
+     * What the host makes of the persona [proven]'s proof claims, checked as made out to [origin]:
+     * null when it claims none. The persona's graph only comes after the upgrade, on a link that
+     * sends one, and the gate decides before it, so the claim is judged against what
+     * [HostIdentity.personas] already holds, with nothing presented: a persona the host has never
+     * heard of is `Unproven` here.
+     */
+    internal suspend fun judge(proven: DeviceProofVerdict.Proven, origin: String): PersonaVerdict? =
+        proven.claimed?.let { gateAt(origin).judgePersona(proven, presented = emptyList(), now = clock.now().toEpochMilliseconds()) }
 
     /**
      * How long a device turned away as [DeviceProofVerdict.Overloaded] waits before it dials again:

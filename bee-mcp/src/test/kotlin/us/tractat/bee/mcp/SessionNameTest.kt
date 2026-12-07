@@ -39,7 +39,7 @@ class SessionNameTest {
     /** No name, or the page's placeholder, is nobody's, whichever tool presents it. */
     @Test
     fun onlyAChosenNameOnATokenOrOnLoopbackResumes() = runTest {
-        val keyed = Admitted.Keyed(DeviceKey.generate().id)
+        val keyed = Admitted.Keyed(DeviceKey.generate().id, persona = null)
         assertAll(
             { assertTrue(HttpBridges.resumable("sam", Admitted.Token())) },
             { assertTrue(HttpBridges.resumable("sam", Admitted.Local())) },
