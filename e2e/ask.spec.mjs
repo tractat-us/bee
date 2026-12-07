@@ -73,7 +73,8 @@ test('Enter sends, a blank field sends nothing, and the waiting session hears th
   expect(record?.name, 'the wait heard the question').toBe('ask');
   expect(record.context.text).toBe('Where do the docs live?');
   expect(record.context.id).toMatch(/^[0-9a-f]{32}$/);
-  expect(record.actor).toBe('human:alex');
+  // A loopback page acts as its person's persona (bee#302).
+  expect(record.actor).toMatch(/^human:alex@persona:z\w+$/);
   await expect(field(page, 'questions')).toHaveValue('');
   await expect(field(page, 'questions')).toBeFocused();
 
