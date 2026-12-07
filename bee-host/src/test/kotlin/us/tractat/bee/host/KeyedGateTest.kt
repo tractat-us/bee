@@ -139,7 +139,7 @@ class KeyedGateTest {
             val peer = requireNotNull(call.request.headers[TEST_PEER]) { "rig: no $TEST_PEER header" }
             if (board == Board.Hosted) Caller.forwarded(peer) else Caller.byPeer(peer)
         }
-        val arrivals = ArrivalAddress { call -> Arrival(if (isLoopback(call.request.headers[TEST_PEER].orEmpty())) "127.0.0.1" else LAPTOP, PORT) }
+        val arrivals = ArrivalAddress { call -> Arrival(if (isLoopback(call.request.headers[TEST_PEER].orEmpty())) "127.0.0.1" else LAPTOP, PORT, "http") }
         application {
             val desk = PairingDesk(pairing, CompletableDeferred(), Pairing.DWELL, { Clock.System.now() }, Admitters.WHOEVER_COMES)
             mountEndpoints(BOARD_ID, pairing, site, peers, arrivals, desk, Invitation.Closed, proofs)

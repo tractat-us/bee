@@ -32,6 +32,9 @@ import us.tractat.bee.mcp.HttpBridges
 import us.tractat.bee.mcp.KeptIdentities
 import us.tractat.bee.mcp.KeptSessionFile
 import us.tractat.kuilt.raft.RaftConfig
+import us.tractat.kuilt.websocket.tls.HostTlsIdentity
+import java.net.InetAddress
+import java.net.NetworkInterface
 import java.security.SecureRandom
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.random.Random
@@ -60,6 +63,8 @@ import kotlin.time.TimeSource
 class BeeHost private constructor(
     /** The bound port: pass `port = 0` for an ephemeral one. */
     val port: Int,
+    /** Every socket the host listens on, each on [port] ([listenersFor]). */
+    val listeners: List<Listener>,
     private val core: HostCore,
     /** LAN pairing (§5.7): it mints the keys the board and claims endpoints accept off loopback. */
     val pairing: Pairing,
@@ -157,6 +162,22 @@ class BeeHost private constructor(
             }
         }
 
+        /**
+         * The TLS identity a `--lan` host serves off loopback, its leaf naming this machine's
+         * `.local` name and LAN addresses now ([HostTls]); none on loopback, under
+         * `--unencrypted` or on a hosted board.
+         */
+        private suspend fun tlsIdentity(config: HostConfig): HostTlsIdentity? =
+            if (config.reach == Reach.Lan && config.unencrypted == null) {
+                HostTls.open(config.dataDir, HostTls.leafNames(lanName(), config.hostNames, interfaceAddresses()), Clock.System)
+            } else {
+                null
+            }
+
+        /** Every address of every up interface but loopback. */
+        private fun interfaceAddresses(): List<InetAddress> =
+            NetworkInterface.networkInterfaces().toList().filter { it.isUp && !it.isLoopback }.flatMap { it.inetAddresses().toList() }
+
         /** [start], on the data dir [lock] holds: nothing opens [HostConfig.dataDir] without one. */
         private suspend fun start(scope: CoroutineScope, config: HostConfig, peers: PeerAddress, lock: DataDirLock): BeeHost {
             val clock = { Clock.System.now() }
@@ -203,7 +224,9 @@ class BeeHost private constructor(
             // A hosted board's invites (#215) sit beside its keys, and only a hosted board keeps any.
             val invitation = config.reach.invitation { Invites.boot(InviteFile(config.dataDir.resolve(InviteFile.NAME), clock), config.keyReset, clock, secrets, keys) }
             lateinit var endpoints: HostEndpoints
-            val server = embeddedServer(Netty, port = config.port, host = config.bind) {
+            val listeners = listenersFor(config.reach, config.unencrypted, tlsIdentity(config))
+            val port = sharedPort(config.port, listeners)
+            val server = embeddedServer(Netty, configure = { listeners.forEach { it.connect(this, port) } }) {
                 endpoints = mountEndpoints(stores.boardId, pairing, config.siteRule(), peers, ArrivalAddress.DIRECT, desk, invitation, proofs)
                 bridges.mount(this)
             }
@@ -232,7 +255,7 @@ class BeeHost private constructor(
                 roster.complete(LivePresence(core.board.relay.state, clock, scope) { failure -> rosterLog.warn(failure) { "admitters: the roster missed a board change" } })
                 val decisions = hostOrphanDecisions(scope, core.board.relay, clock).start(scope)
                 val unclaimed = retireUnclaimed(scope, kept, core.voter, config.mcpUnclaimedAfter, clock)
-                return BeeHost(bound, core, pairing, pairingJob, decisions, bridges, unclaimed, lock, bridgeKey, identity)
+                return BeeHost(bound, listeners, core, pairing, pairingJob, decisions, bridges, unclaimed, lock, bridgeKey, identity)
             } catch (failure: Throwable) {
                 bridges.close()
                 server.stop(gracePeriodMillis = 0, timeoutMillis = 1_000)
