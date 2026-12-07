@@ -109,7 +109,7 @@ class PersonaJoiner private constructor(val keys: DeviceKeyStore, val actAs: Act
     companion object {
         /**
          * A fresh device that mints one persona, with no recovery method, from [random]. kuilt opens
-         * a persona store only on a `KeyScheme`, which is behind its internal opt-in.
+         * a persona store only on a `KeyScheme`, which is behind its internal opt-in (TODO(kuilt#4164)).
          */
         @OptIn(IdentityInternalApi::class)
         suspend fun mint(random: Random): PersonaJoiner {
