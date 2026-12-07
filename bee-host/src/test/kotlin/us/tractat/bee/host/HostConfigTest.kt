@@ -21,8 +21,8 @@ class HostConfigTest {
         val parsed = HostConfig.fromArgs(listOf("--port", "9000"), home, NO_ENV)
         assertAll(
             { assertEquals(Reach.Loopback, parsed.reach) },
-            { assertEquals("127.0.0.1", parsed.bind) },
-            { assertEquals("127.0.0.1", HostConfig(dataDir = home).bind, "the constructor's default too") },
+            { assertEquals(listOf<Listener>(Listener.Loopback), listenersFor(parsed.reach, parsed.unencrypted, null)) },
+            { assertEquals(Reach.Loopback, HostConfig(dataDir = home).reach, "the constructor's default too") },
         )
     }
 
@@ -31,7 +31,7 @@ class HostConfigTest {
         val parsed = HostConfig.fromArgs(listOf("--port", "9000", "--lan", "--data-dir", "/tmp/bee"), home, NO_ENV)
         assertAll(
             { assertEquals(Reach.Lan, parsed.reach) },
-            { assertEquals("0.0.0.0", parsed.bind) },
+            { assertEquals(null, parsed.unencrypted, "TLS, not --unencrypted") },
             { assertEquals(9000, parsed.port) },
             { assertEquals(Path.of("/tmp/bee"), parsed.dataDir) },
         )
@@ -48,10 +48,10 @@ class HostConfigTest {
     @Test
     fun publicUrlBindsAllInterfacesBehindItsProxy() {
         val parsed = HostConfig.fromArgs(listOf("--public-url", "https://bee.tractat.us/", "--port", "8233"), home, OWNER_ENV)
-        val behindTheProxy = Arrival("172.19.0.2", 8233)
+        val behindTheProxy = Arrival("172.19.0.2", 8233, "http")
         assertAll(
             { assertEquals(Reach.Public(PublicUrl.parse("https://bee.tractat.us/"), ForwardedPeer.AppendedForwardedFor, OwnerKey.parse(FAKE_OWNER_KEY)), parsed.reach) },
-            { assertEquals("0.0.0.0", parsed.bind) },
+            { assertIs<Listener.BehindProxy>(listenersFor(parsed.reach, parsed.unencrypted, null).single()) },
             { assertEquals(ForwardedPeer.AppendedForwardedFor, parsed.reach.peers(), "a proxy that appends its client, without --client-ip-header") },
             { assertEquals(PeerAddress.DIRECT, Reach.Lan.peers(), "no proxy on the LAN") },
             {
@@ -105,7 +105,7 @@ class HostConfigTest {
     @Test
     fun hostNameAddsANameTheHostAnswersTo() {
         val named = HostConfig.fromArgs(listOf("--host-name", "bee-lan.test"), home, NO_ENV)
-        val local = Arrival("127.0.0.1", HostConfig.DEFAULT_PORT)
+        val local = Arrival("127.0.0.1", HostConfig.DEFAULT_PORT, "http")
         assertAll(
             { assertEquals(setOf("bee-lan.test"), named.hostNames) },
             { assertEquals(emptySet(), HostConfig.fromArgs(emptyList(), home, NO_ENV).hostNames, "none by default") },
@@ -135,6 +135,38 @@ class HostConfigTest {
             { assertEquals(PairingBudget(30), HostConfig.fromArgs(emptyList(), home, NO_ENV).pairingBudget, "30 by default") },
             { assertFailsWith<IllegalArgumentException> { HostConfig.fromArgs(listOf("--join-requests-per-hour", "0"), home, NO_ENV) } },
             { assertFailsWith<IllegalArgumentException> { HostConfig.fromArgs(listOf("--join-requests-per-hour", "many"), home, NO_ENV) } },
+        )
+    }
+
+    @Test
+    fun unencryptedNeedsLan() {
+        val refused = assertFailsWith<IllegalArgumentException> { HostConfig.fromArgs(listOf("--unencrypted"), home, NO_ENV) }
+        assertAll(
+            { assertContains(refused.message.orEmpty(), "--unencrypted") },
+            { assertContains(refused.message.orEmpty(), "--lan") },
+        )
+    }
+
+    @Test
+    fun unencryptedIsRefusedOnAHostedBoard() {
+        val refused = assertFailsWith<IllegalArgumentException> {
+            HostConfig.fromArgs(listOf("--public-url", "https://bee.tractat.us/", "--unencrypted"), home, OWNER_ENV)
+        }
+        assertContains(refused.message.orEmpty(), "hosted board")
+    }
+
+    @Test
+    fun lanAloneIsTls() {
+        assertNull(HostConfig.fromArgs(listOf("--lan"), home, NO_ENV).unencrypted)
+    }
+
+    @Test
+    fun lanUnencryptedParses() {
+        val parsed = HostConfig.fromArgs(listOf("--lan", "--unencrypted"), home, NO_ENV)
+        assertAll(
+            { assertEquals(Reach.Lan, parsed.reach) },
+            { assertIs<Listener.Unencrypted>(listenersFor(parsed.reach, parsed.unencrypted, null).single()) },
+            { assertFailsWith<IllegalArgumentException>("the flag appears once") { HostConfig.fromArgs(listOf("--lan", "--unencrypted", "--unencrypted"), home, NO_ENV) } },
         )
     }
 

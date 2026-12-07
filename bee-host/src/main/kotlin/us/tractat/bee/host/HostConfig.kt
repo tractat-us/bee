@@ -10,9 +10,6 @@ import kotlin.time.Duration
  * through one trusted proxy (bee#145).
  */
 sealed interface Reach {
-    /** The address the host binds. */
-    val bind: String
-
     /** The names a host with this reach answers to, beyond `localhost` and its addresses ([SiteRule]). */
     fun names(): Set<String>
 
@@ -33,8 +30,6 @@ sealed interface Reach {
 
     /** The default: only this machine's own browsers and sessions. */
     data object Loopback : Reach {
-        override val bind: String = "127.0.0.1"
-
         override fun names(): Set<String> = emptySet()
 
         override fun publicUrls(): Set<PublicUrl> = emptySet()
@@ -48,10 +43,8 @@ sealed interface Reach {
         override fun joinLink(): JoinLink = JoinLink.Admits
     }
 
-    /** `--lan`: every interface. A device off this machine needs a key, from pairing or a join link. */
+    /** `--lan`: plain HTTP on loopback and TLS on each LAN address, or `--unencrypted` plain on every interface ([listenersFor]). A device off this machine needs a key, from pairing or a join link. */
     data object Lan : Reach {
-        override val bind: String = ALL_INTERFACES
-
         override fun names(): Set<String> = setOf(lanName())
 
         override fun publicUrls(): Set<PublicUrl> = emptySet()
@@ -82,8 +75,6 @@ sealed interface Reach {
      * someone already on minted, which admits whoever opens it for a day (#215, [Invites]).
      */
     data class Public(val url: PublicUrl, val client: ForwardedPeer, val owner: OwnerKey) : Reach {
-        override val bind: String = ALL_INTERFACES
-
         override fun names(): Set<String> = emptySet()
 
         override fun publicUrls(): Set<PublicUrl> = setOf(url)
@@ -98,14 +89,28 @@ sealed interface Reach {
     }
 }
 
-private const val ALL_INTERFACES = "0.0.0.0"
+/**
+ * The owner's say-so for `--unencrypted`: a `--lan` host serving plain `http://` and `ws://` on the
+ * network, with no CA, pin or trust step (`docs/architecture/transport.md` § The escape hatch).
+ * Discouraged, never suggested. Only [fromFlags] makes one, and only [HostConfig.fromArgs] calls it,
+ * so no plain listener off loopback ([Listener.Unencrypted]) exists but by the flag.
+ */
+class UnencryptedConsent private constructor() {
+    companion object {
+        const val FLAG: String = "--unencrypted"
+
+        /** A consent when [args] carry [FLAG], else null. Only [HostConfig.fromArgs] calls it. */
+        fun fromFlags(args: List<String>): UnencryptedConsent? = if (FLAG in args) UnencryptedConsent() else null
+    }
+}
 
 /** This machine's name on the local network: its host name, as mDNS serves it (`<name>.local`). */
 fun lanName(): String = InetAddress.getLocalHost().hostName.let { if ('.' in it) it else "$it.local" }
 
 /**
  * Where the host listens and keeps its data (plan, "Decisions": port 8233, "BEE" on a keypad,
- * data in `~/.bee/host/`). It binds loopback only unless [reach] is [Reach.Lan] or [Reach.Public].
+ * data in `~/.bee/host/`). It binds loopback only unless [reach] is [Reach.Lan] or [Reach.Public]
+ * ([listenersFor]).
  *
  * @param pairingBudget how many devices off this machine may ask to join in an hour, all together
  * @param hostNames names the host answers to beyond those [reach] gives it ([SiteRule]): one the
@@ -119,6 +124,7 @@ fun lanName(): String = InetAddress.getLocalHost().hostName.let { if ('.' in it)
  *   before the host departs it `Quiet` ([Departures.QUIET_AFTER], bee#126); not a flag, a test's
  * @param closedKeptFor how long a closed surface stays on the board before the host removes it
  *   ([ClosedSurfaces.KEPT_FOR], bee#274); not a flag yet
+ * @param unencrypted `--unencrypted`: a [Reach.Lan] host serves plain HTTP on the network, not TLS
  */
 data class HostConfig(
     val port: Int = DEFAULT_PORT,
@@ -131,10 +137,8 @@ data class HostConfig(
     val mcpMaxSessions: Int = HttpBridges.MAX_SESSIONS,
     val mcpUnclaimedAfter: Duration = Departures.QUIET_AFTER,
     val closedKeptFor: Duration = ClosedSurfaces.KEPT_FOR,
+    val unencrypted: UnencryptedConsent? = null,
 ) {
-    /** The address the host binds, from [reach]. */
-    val bind: String get() = reach.bind
-
     /** Which calls come from the host's own site: by [reach]'s names and public URLs, and [hostNames]. */
     fun siteRule(): SiteRule = SiteRule(reach.names() + hostNames, reach.publicUrls())
 
@@ -144,7 +148,7 @@ data class HostConfig(
         private const val LAN_FLAG = "--lan"
         private const val NEW_LINK_FLAG = "--new-link"
         private const val FORGET_FLAG = "--forget-devices"
-        private val SWITCHES = setOf(LAN_FLAG, NEW_LINK_FLAG, FORGET_FLAG)
+        private val SWITCHES = setOf(LAN_FLAG, NEW_LINK_FLAG, FORGET_FLAG, UnencryptedConsent.FLAG)
         private const val BUDGET_FLAG = "--join-requests-per-hour"
         private const val NAME_FLAG = "--host-name"
         private const val PUBLIC_FLAG = "--public-url"
@@ -159,7 +163,7 @@ data class HostConfig(
          * `--data-dir` the data lives in `<home>/.bee/host`; without `--join-requests-per-hour`, it
          * is [PairingBudget.DEFAULT_PER_HOUR]. `--new-link` is [KeyReset.NewLink] and
          * `--forget-devices` is [KeyReset.ForgetDevices], which mints a new link too, so the two
-         * together are `--forget-devices`.
+         * together are `--forget-devices`. `--unencrypted` ([UnencryptedConsent]) needs `--lan`.
          *
          * `--public-url` reads its owner's key from [environment]'s [OwnerKey.ENV], never from a
          * flag, so it stays out of the process list ([OwnerKey.parse]).
@@ -181,7 +185,7 @@ data class HostConfig(
             val unknown = flags.keys - setOf("--port", "--data-dir", BUDGET_FLAG, NAME_FLAG, PUBLIC_FLAG, CLIENT_IP_FLAG)
             require(unknown.isEmpty()) {
                 "Unknown flags: ${unknown.joinToString()}. bee-host takes --port <n>, --data-dir <dir>, $BUDGET_FLAG <n>, $NAME_FLAG <name>, $PUBLIC_FLAG <url>, " +
-                    "$CLIENT_IP_FLAG <name>, $LAN_FLAG, $NEW_LINK_FLAG and $FORGET_FLAG."
+                    "$CLIENT_IP_FLAG <name>, $LAN_FLAG, ${UnencryptedConsent.FLAG}, $NEW_LINK_FLAG and $FORGET_FLAG."
             }
             val budget = flags[BUDGET_FLAG]?.let { PairingBudget(requireNotNull(it.toIntOrNull()) { "Not a number: $it" }) }
             val port = flags["--port"]?.let { requireNotNull(it.toIntOrNull()?.takeIf { p -> p in 0..65535 }) { "Not a port: $it" } }
@@ -191,6 +195,11 @@ data class HostConfig(
             val client = flags[CLIENT_IP_FLAG]?.let(ForwardedPeer::ClientHeader) ?: ForwardedPeer.AppendedForwardedFor
             // Refused rather than ignored: a flag that silently does nothing reads as one that worked.
             require(public == null || NEW_LINK_FLAG !in args) { "$NEW_LINK_FLAG means nothing with $PUBLIC_FLAG: a hosted board's join link admits no one." }
+            val unencrypted = UnencryptedConsent.fromFlags(args)
+            require(unencrypted == null || public == null) { "${UnencryptedConsent.FLAG} is refused on a hosted board: it sits behind its platform's TLS." }
+            require(unencrypted == null || LAN_FLAG in args) {
+                "${UnencryptedConsent.FLAG} needs $LAN_FLAG: a host on loopback alone is plain HTTP already, and off loopback bee speaks TLS."
+            }
             return HostConfig(
                 port = port ?: DEFAULT_PORT,
                 reach = when {
@@ -206,6 +215,7 @@ data class HostConfig(
                     NEW_LINK_FLAG in args -> KeyReset.NewLink
                     else -> KeyReset.Keep
                 },
+                unencrypted = unencrypted,
             )
         }
     }
