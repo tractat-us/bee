@@ -25,6 +25,7 @@ import us.tractat.kuilt.core.Pattern
 import us.tractat.bee.mcp.Admitted
 import us.tractat.kuilt.identity.DeviceProofVerdict
 import us.tractat.kuilt.identity.GrantVerdict
+import us.tractat.kuilt.identity.PersonaVerdict
 import us.tractat.kuilt.identity.PersonaCache
 import us.tractat.kuilt.identity.RevocationList
 import us.tractat.kuilt.session.ActAs
@@ -271,7 +272,11 @@ internal sealed interface GateAnswer {
  * ([ownOriginOf]); a call that gate didn't let through throws here rather than skip the proof.
  */
 private suspend fun admission(call: ApplicationCall, caller: Caller, pairing: Pairing, proofs: DeviceProofs): GateAnswer {
-    val byProof = proofs.verdict(call, ownOriginOf(call))?.let { answerTo(it, proofs.backOff) }
+    val origin = ownOriginOf(call)
+    val byProof = proofs.verdict(call, origin)?.let { proof ->
+        val persona = (proof as? DeviceProofVerdict.Proven)?.let { proofs.judge(it, origin) }
+        if (persona == null) answerTo(proof, proofs.backOff) else answerTo(persona)
+    }
     if (byProof is GateAnswer.Let) return byProof
     return when (pairing.bearerOf(call.request.queryParameters[PairingWire.KEY_PARAM])) {
         Bearer.JoinLink -> GateAnswer.Let(Admitted.JoinLink())
@@ -295,17 +300,7 @@ private const val NO_KEY = "This device needs a key: open the page to pair it."
  * Both `when`s are exhaustive, so a verdict kuilt adds fails to compile here until it has words.
  */
 private fun answerTo(proof: DeviceProofVerdict, backOff: Duration): GateAnswer = when (proof) {
-    is DeviceProofVerdict.Proven -> when (proof.pass) {
-        GrantVerdict.Valid -> GateAnswer.Let(Admitted.Keyed(proof.key))
-        null -> GateAnswer.Refuse("This device's key has no pass here: open the page to pair it.")
-        GrantVerdict.UntrustedIssuer -> GateAnswer.Refuse("This device's pass is from another host, not this one: open the page to pair it again.")
-        GrantVerdict.BadSignature -> GateAnswer.Refuse("This device's pass isn't signed by this host: open the page to pair it again.")
-        GrantVerdict.WrongSubject -> GateAnswer.Refuse("This device's pass was made out to another device: open the page to pair it.")
-        GrantVerdict.WrongScope -> GateAnswer.Refuse("This device's pass is for one room, not the whole board: open the page to pair it again.")
-        GrantVerdict.Revoked -> GateAnswer.Refuse("This device's pass was revoked: ask someone on the board to pair it again.")
-        GrantVerdict.NotYetValid -> GateAnswer.Refuse("This device's pass is dated in the future, as this host's clock has gone back: open the page to pair it again.")
-        GrantVerdict.Expired -> GateAnswer.Refuse("This device's pass has expired: open the page to pair it again.")
-    }
+    is DeviceProofVerdict.Proven -> answerTo(proof.pass) { Admitted.Keyed(proof.key, persona = null) }
     DeviceProofVerdict.Malformed -> refusedProof(proof, "This device's proof or pass can't be read: reload the page.")
     DeviceProofVerdict.WrongAudience -> refusedProof(proof, "This device's proof was made out to another address or path, not this one.")
     DeviceProofVerdict.UnknownNonce -> refusedProof(proof, "This device's proof is over a nonce this host didn't issue, or issued before it restarted: fetch a fresh nonce and dial again.")
@@ -313,6 +308,34 @@ private fun answerTo(proof: DeviceProofVerdict, backOff: Duration): GateAnswer =
     DeviceProofVerdict.BadSignature -> refusedProof(proof, "This device's proof isn't signed by the key it names.")
     DeviceProofVerdict.Replayed -> refusedProof(proof, "This device's proof was already used: fetch a fresh nonce for every dial.")
     DeviceProofVerdict.Overloaded -> GateAnswer.BackOff("This host is checking too many devices' proofs to check another now: dial again later.", backOff)
+}
+
+/**
+ * What a proven key's claim to act as a persona comes to (bee#302): [Admitted.Keyed] as that
+ * persona for a key the host's graph of it holds valid with a `Valid` pass, or else what the call is
+ * told if it comes on no other way. A persona the host has never heard of, or whose graph no longer
+ * holds the key, is [PersonaVerdict.Unproven]: it falls through to a `?k=` or loopback. Nothing
+ * issues a persona pass yet (#285–#289), so no page comes on this way today.
+ */
+private fun answerTo(persona: PersonaVerdict): GateAnswer = when (persona) {
+    is PersonaVerdict.Proven -> answerTo(persona.pass) { Admitted.Keyed(persona.key, persona.persona) }
+    is PersonaVerdict.Unproven -> GateAnswer.Refuse(UNKNOWN_PERSONA)
+    PersonaVerdict.TooLarge -> GateAnswer.Refuse("This device's persona sent more than the host reads: reload the page.")
+}
+
+private const val UNKNOWN_PERSONA = "This device's persona isn't known here yet: open the page to pair it."
+
+/** What a proven key's [pass] comes to: [keyed] when it is `Valid`, or the refusal saying why not. */
+private fun answerTo(pass: GrantVerdict?, keyed: () -> Admitted.Keyed): GateAnswer = when (pass) {
+    GrantVerdict.Valid -> GateAnswer.Let(keyed())
+    null -> GateAnswer.Refuse("This device's key has no pass here: open the page to pair it.")
+    GrantVerdict.UntrustedIssuer -> GateAnswer.Refuse("This device's pass is from another host, not this one: open the page to pair it again.")
+    GrantVerdict.BadSignature -> GateAnswer.Refuse("This device's pass isn't signed by this host: open the page to pair it again.")
+    GrantVerdict.WrongSubject -> GateAnswer.Refuse("This device's pass was made out to another device: open the page to pair it.")
+    GrantVerdict.WrongScope -> GateAnswer.Refuse("This device's pass is for one room, not the whole board: open the page to pair it again.")
+    GrantVerdict.Revoked -> GateAnswer.Refuse("This device's pass was revoked: ask someone on the board to pair it again.")
+    GrantVerdict.NotYetValid -> GateAnswer.Refuse("This device's pass is dated in the future, as this host's clock has gone back: open the page to pair it again.")
+    GrantVerdict.Expired -> GateAnswer.Refuse("This device's pass has expired: open the page to pair it again.")
 }
 
 /** [proof]'s refusal, saying [reason], with kuilt's status for it, which every verdict but a proven key has. */
