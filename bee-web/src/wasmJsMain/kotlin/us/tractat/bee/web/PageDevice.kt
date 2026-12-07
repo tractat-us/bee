@@ -13,8 +13,19 @@ import us.tractat.kuilt.store.IndexedDbDurableStore
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.random.Random
 
-/** The IndexedDB database the page's personas are kept in, beside the origin's device key. */
-internal const val PERSONA_DATABASE: String = "bee-personas"
+/**
+ * Where a page keeps its persona: the device key store, `DeviceKeyStore.platform(keysAppId)`, which
+ * holds the persona's key, and the IndexedDB [database] its graph is kept in. The two go together:
+ * opening a persona store binds every persona whose inception a key in the key store signed.
+ */
+internal class PersonaHome(val keysAppId: String, val database: String) {
+    fun keys(): DeviceKeyStore = DeviceKeyStore.platform(keysAppId)
+
+    companion object {
+        /** The page's own: the origin's device key store, the one its claims link always proved, and `bee-personas`. */
+        val PAGE: PersonaHome = PersonaHome(DEVICE_APP_ID, "bee-personas")
+    }
+}
 
 /** The Web Lock every tab of the origin takes to find, or mint, the page's persona. */
 internal const val PERSONA_LOCK: String = "bee-persona"
@@ -22,8 +33,8 @@ internal const val PERSONA_LOCK: String = "bee-persona"
 /**
  * The persona this page acts as (bee#302): its person, the same in every tab and every reload of
  * the origin. [keys] is the origin's own `DeviceKeyStore.platform("bee")`, a WebCrypto store in
- * IndexedDB that holds the persona's key, and [store] keeps the persona's graph in
- * [PERSONA_DATABASE]. A claims link opened with [actAs] proves the persona's key and is admitted as
+ * IndexedDB that holds the persona's key, and [store] keeps the persona's graph
+ * ([PersonaHome.PAGE]). A claims link opened with [actAs] proves the persona's key and is admitted as
  * the persona.
  */
 internal class PagePersona(val keys: DeviceKeyStore, val store: PersonaStore, val persona: StoredPersona) {
@@ -44,14 +55,13 @@ internal class PagePersona(val keys: DeviceKeyStore, val store: PersonaStore, va
  * hold no key, acts as no persona and opens no claims link
  * ([#282](https://github.com/tractat-us/bee/issues/282)).
  *
- * @param database the IndexedDB database the persona is kept in: [PERSONA_DATABASE] but in a test
- *   that needs one no earlier test has written.
+ * @param home where the persona is kept: the page's own, but in a test that stands for a fresh browser.
  */
-internal suspend fun pagePersona(secureContext: Boolean, database: String = PERSONA_DATABASE): PagePersona? {
+internal suspend fun pagePersona(secureContext: Boolean, home: PersonaHome = PersonaHome.PAGE): PagePersona? {
     if (!secureContext) return null
-    val keys = DeviceKeyStore.platform(DEVICE_APP_ID)
+    val keys = home.keys()
     return withWebLock(PERSONA_LOCK) {
-        val store = openPersonaStore(keys, database)
+        val store = openPersonaStore(keys, home.database)
         val persona = store.personas().minByOrNull { it.id.value } ?: store.mint(BrowserCryptoRandom)
         PagePersona(keys, store, persona)
     }

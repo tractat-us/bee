@@ -7,9 +7,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
-import us.tractat.bee.core.DEVICE_APP_ID
-import us.tractat.kuilt.identity.DeviceKeyStore
-import us.tractat.kuilt.identity.platform
 import us.tractat.kuilt.test.assertAll
 import kotlin.random.Random
 import kotlin.test.Test
@@ -38,7 +35,8 @@ class PageDeviceTest {
 
     /**
      * Review Focus 2: two tabs opened at once on a fresh browser act as one persona, not two
-     * strangers. A database no other test has written stands for the fresh browser.
+     * strangers. A home no other test has written, its key store and its database, stands for the
+     * fresh browser: a store opened over keys that signed an earlier persona binds it.
      *
      * The interleaving is forced. This test is the first tab: it takes the lock, lets the page's own
      * open start as the second tab, waits a second of real time, and only then mints. The second
@@ -47,7 +45,8 @@ class PageDeviceTest {
      */
     @Test
     fun twoOpensAtOnceShareOnePersona() = runTest {
-        val fresh = "bee-personas-fresh-${Random.nextLong().toULong()}"
+        val tag = Random.nextLong().toULong()
+        val fresh = PersonaHome("bee-fresh-$tag", "bee-personas-fresh-$tag")
         val firstHolds = CompletableDeferred<Unit>()
         val secondStarted = CompletableDeferred<Deferred<PagePersona?>>()
         val firstTab = async {
@@ -56,7 +55,7 @@ class PageDeviceTest {
                 val second = secondStarted.await()
                 withContext(Dispatchers.Default) { delay(1.seconds) }
                 val secondWaited = !second.isCompleted
-                openPersonaStore(DeviceKeyStore.platform(DEVICE_APP_ID), fresh).mint(Random(302)).id to secondWaited
+                openPersonaStore(fresh.keys(), fresh.database).mint(Random(302)).id to secondWaited
             }
         }
         firstHolds.await()
