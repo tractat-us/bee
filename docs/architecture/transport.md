@@ -118,14 +118,17 @@ design keeps them as small as it can:
   trust-on-first-use moment, and the wire is encrypted even before it.
 - **Room screens trust once.** A screen joins one host for months.
 
-**Where it lives.** kuilt ships the pieces as a self-signed leaf pinned by its SHA-256
-(`generateDevTlsIdentity`, `fingerprintPinningTrustManager`, `pinnedTlsHttpClient` in
-`kuilt-websocket`, from tractat-us/kuilt#1073). bee needs three things it lacks, each a kuilt
-issue, and bee works around them only behind a comment naming that issue:
+**Where it lives.** kuilt ships every piece, in `kuilt-websocket`'s `tls` package, from dev
+build `0.7.0-dev.2234` (tractat-us/kuilt#3157: #3162 and #4226). bee takes them from kuilt and
+adds no certificate code of its own (Iain, 2026-12-06: no `bcpkix` stopgap):
 
-- an identity loaded from disk, since today it's minted in memory per run;
-- a CA and leaf pair, with the leaf re-signed under the same CA;
-- a pin on the CA's public key that checks the chain, instead of on the leaf's whole certificate.
+- `HostCertificateAuthority.mint(PermittedNames)`: a P-256 CA with critical NameConstraints;
+- `HostTlsIdentity`: `issue` a leaf, `reissue` it under the same CA, keeping the leaf's key,
+  `needsReissue` on a name change or near expiry, and `encode`/`decode` as PEM for the data dir;
+- `CaPin`, the `ca=` value, and `caPinningTrustManager`, which checks the chain under the
+  pinned CA;
+- `hostTlsConnector`, which serves `[leaf, CA]` from Netty. A reissued leaf takes a restart;
+  pins hold, since the CA is unchanged (a hot swap is tractat-us/kuilt#4228).
 
 kuilt-nw's TLS-PSK link isn't used: browsers can't speak TLS-PSK, the JDK has no external PSK, and
 Network.framework does PSK over TLS 1.2 alone (tractat-us/kuilt#1560).
@@ -138,8 +141,7 @@ peer that isn't loopback. Slice 2 proves which one works on macOS and Linux.
 **Slices, in order.** Each is one PR; the guard lands with the behaviour it guards.
 
 1.  **Mint and keep the host's identity.** The CA and leaf in the data dir; the leaf re-signed when
-    addresses change; the name constraint and the 825-day cap tested. File the three kuilt issues
-    first. Check name-constraint support on an iPhone, an Android phone, and a Mac.
+    addresses change; the name constraint and the 825-day cap tested, on kuilt's API. Check name-constraint support on an iPhone, an Android phone, and a Mac.
 2.  **Serve TLS off loopback.** A sealed `Listener`: `Loopback` takes no identity and binds only
     a loopback address; `Network` requires a `HostIdentity`. No other plain listener on a network
     address compiles, which is invariant 3's enforcer. The site gate takes the listener's own
@@ -202,8 +204,10 @@ URL's `https://` origin.
   validated. (this PR)
 - **No loopback exception: the owner's page at the host's `https://` name too.** One URL shape,
   but the owner's own board would then depend on the LAN address it's on, and plain HTTP on
-  loopback never crosses a network and is a secure context already. Recommended: keep the
-  exception. Iain rules on it in this PR. (this PR)
+  loopback never crosses a network and is a secure context already. Rejected: the exception
+  stays, as invariant 3 says. Iain ruled "HTTPS off loopback"
+  ([two-person design](../superpowers/specs/2026-12-06-two-people-one-board-design.md) §8 ruling 1,
+  2026-12-06).
 - **TLS with no way out, off loopback.** A fully local board would pay the per-device trust step
   for nothing. Iain's reasoning: in a space that's already secure, things should just connect.
   Rejected for the `--unencrypted` opt-out, which keeps TLS the default and labels the board.
