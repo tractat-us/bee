@@ -1,5 +1,5 @@
 [versions]
-# Kotlin, coroutines, serialization and atomicfu follow the kuilt pin below (0.7.0-dev.2232, f3d5fb6a93).
+# Kotlin, coroutines, serialization and atomicfu follow the kuilt pin below (0.7.0-dev.2234, 0a02f73aaf).
 kotlin = "2.4.21"
 # Ktor runs ahead of kuilt (3.5.2) until tractat-us/kuilt#3150: 3.6 sends a WebSocket's last
 # frame, such as the host's 1009, before the connection closes (KTOR-9987 Netty, KTOR-10035
@@ -10,14 +10,16 @@ kotlinx-serialization = "1.13.0"
 atomicfu = "0.33.0"
 kotlinLogging = "8.0.7"
 logback = "1.6.8"
-# kuilt dev build 0.7.0-dev.2232, kuilt commit f3d5fb6a93 (protocol 17): bee tracks kuilt's dev
+# kuilt dev build 0.7.0-dev.2234, kuilt commit 0a02f73aaf (protocol 17): bee tracks kuilt's dev
 # builds, not its releases. Each bee link proves its device's own key to get into a room (bee#280,
 # #291) and BeePolicy admits it on ThisRoom terms. Every room factory and clusterClient takes an
 # ActAs (kuilt#4054); bee passes ActAs.Device, the behaviour from before personas, until it
 # chooses personas (bee#302). Protocol 17 drops version 1 of the challenge and both proofs
 # (kuilt#3959): a claims room admits protocol 17 alone, and a v1 device proof is Malformed at the
 # gate. A host on this pin refuses a page or bridge from an older bee, so they ship together.
-kuilt = "0.7.0-dev.2232"
+# kuilt-websocket's us.tractat.kuilt.websocket.tls package (kuilt#3157: #3162, #4226) mints, keeps,
+# pins and serves the --lan host's certificate; bee has no certificate code of its own (bee#163).
+kuilt = "0.7.0-dev.2234"
 mcp = "0.16.0"
 kotlinx-browser = "0.6.1"
 # bee-dogfood reads docs/project/plan.yaml, plain JSON in YAML form (bee#21).
