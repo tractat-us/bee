@@ -121,6 +121,13 @@ that failed takes kuilt's `refusalStatus`: 400 for one that can't be read, 401 f
 503 for `Overloaded`, the host's spent nonces full, which means back off, not no, with a
 `Retry-After` of the nonces' lifetime. A proven key whose pass isn't good, like a call with no
 key, gets a 403 ([#305](https://github.com/tractat-us/bee/issues/305)).
+A version 2 proof may name a persona ([#302](https://github.com/tractat-us/bee/issues/302)): the
+gate judges it against the persona graphs the host already holds, since a link's graph only comes
+after the upgrade. A persona the host has heard of, whose graph holds the key, comes on as
+`Keyed` naming that persona; one it hasn't is refused there and falls through to the other ways
+(`KeyedGateTest`). Nothing issues a persona pass yet, so no page comes on this way until
+[#285](https://github.com/tractat-us/bee/issues/285)–[#289](https://github.com/tractat-us/bee/issues/289)
+are rebuilt on persona passes.
 `HttpBridges.resumable` matches the verdict exhaustively; a `Keyed` session doesn't resume, since
 it shows no `?k=` to keep it under.
 

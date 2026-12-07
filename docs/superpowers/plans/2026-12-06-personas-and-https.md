@@ -6,14 +6,14 @@
 
 **Architecture:** Two independent stacks. Stack A puts kuilt personas phase 1 into bee: the host keeps the persona graphs it hears, `PeerIdentity` carries a person, claims links act as a chosen `ActAs`, the page acts as one persona minted into IndexedDB, and the gate reads a version 2 proof's persona. Stack B builds `docs/architecture/transport.md`'s seven slices: a name-constrained CA and leaf in the data dir, a sealed `Listener` serving TLS off loopback, join links carrying the CA pin, a bridge that pins, a trust page for browsers, and docs and e2e on TLS.
 
-**Tech Stack:** Kotlin Multiplatform (JVM + wasmJs), JDK 25, kuilt `0.7.0-dev.2225` (kuilt commit `7591144fe1`: `kuilt-identity` personas, `kuilt-session` `ActAs`, `kuilt-websocket` `HubPrincipal` and TLS helpers), Ktor 3.5.2 (Netty server, CIO client), kuilt's certificate minting from tractat-us/kuilt#3157 (spec §8 ruling 11), Playwright.
+**Tech Stack:** Kotlin Multiplatform (JVM + wasmJs), JDK 25, kuilt `0.7.0-dev.2232` (kuilt commit `f3d5fb6a93`, protocol 17: `kuilt-identity` personas, `kuilt-session` `ActAs`, `kuilt-websocket` `HubPrincipal` and TLS helpers), Ktor 3.5.2 (Netty server, CIO client), kuilt's certificate minting from tractat-us/kuilt#3157 (spec §8 ruling 11), Playwright.
 
 **Spec:** [`docs/superpowers/specs/2026-12-06-two-people-one-board-design.md`](../specs/2026-12-06-two-people-one-board-design.md) (tractat-us/bee#361), for stack A. Stack B builds `docs/architecture/transport.md` as PR #163 (branch `design/https-everywhere`) writes it; spec §8 ruling 1 makes it a prerequisite of the test.
 
 ## Global Constraints
 
 - **Shell:** `source ~/.sdkman/bin/sdkman-init.sh && sdk use java 25.0.5.1+2-tem` first. Every `./gradlew` and `npx` command is fenced with `timeout 600`. The full gate is `timeout 600 ./gradlew check`.
-- **kuilt:** consume by coordinates, pinned at `0.7.0-dev.2225`. Never fork, vendor or monkey-patch kuilt. A gap is a tractat-us/kuilt issue; a bee workaround sits behind a `TODO(kuilt#N)` comment naming it. Load the `kuilt-primitives` skill before hand-rolling identity, transport or storage.
+- **kuilt:** consume by coordinates, pinned at `0.7.0-dev.2232`. Never fork, vendor or monkey-patch kuilt. A gap is a tractat-us/kuilt issue; a bee workaround sits behind a `TODO(kuilt#N)` comment naming it. Load the `kuilt-primitives` skill before hand-rolling identity, transport or storage.
 - **Not in this plan yet: stack C.** Iain ruled on 2026-12-06 not to wait for kuilt phase 3 (spec §8 ruling 8): the host records the agent-to-person link. Stack C therefore follows A: Claude tokens minted by a page proving its persona (#287), the bridge rules (spec §5, rules 1–5), the page's toast line (§5) and `SurfaceMeta`'s input switch (§6). It gets its own `writing-plans` pass. A bridge, the companion and the host keep `ActAs.Device` (ruling 9); a bridge's token names its person.
 - **Rulings not to reopen (spec §8):** HTTPS lands before the test (1); a press on another person's card is allowed (2); #285–#289 are rebuilt on persona passes, not built here (3); no roles before the test, #164 and #173 stay blocked (4); accidents only (5); shared cards take everyone's agents' edits (6); a stdio Claude carrying a token is accepted (7); the host records the link until phase 3 signs it (8); bridges act as their device (9); A6 follows the test (10); certificates come from kuilt (11); the owner's passkey and ephemeral guests follow the test (12).
 - **Threat model:** accidents only. An actor stays declared by its writer; nothing here attests it (tractat-us/kuilt#3149).
@@ -35,7 +35,7 @@
 
 ## Prerequisites (not worker tasks)
 
-- **G1. kuilt `0.7.0-dev.2225`.** The PR on `build/kuilt-dev-2225` merges first. It carries kuilt's per-persona peer ids (kuilt#4188, #4191, #4202). Both stacks branch from `main` after it.
+- **G1. kuilt `0.7.0-dev.2232`.** The PR on `build/kuilt-dev-2225` merged first, with kuilt's per-persona peer ids (kuilt#4188, #4191, #4202); [#369](https://github.com/tractat-us/bee/pull/369) then moved bee to protocol 17, which drops the version 1 device-proof wire (tractat-us/kuilt#4216). Both stacks branch from `main` after it.
 - **G2. #163's design merges.** Rebase `design/https-everywhere` (it conflicts), and settle the loopback exception in its Settled entry by citing spec §8 ruling 1 ("HTTPS off loopback"). Iain approved merging it once rebased (2026-12-06). Stack B starts after.
 - **G3. Quota.** Dispatch nothing before the weekly reset, Mon 2026-12-07 08:00 ET.
 - **G4. For A6 only, after the test (spec §8 ruling 10):** tractat-us/kuilt#4223, asking that `ApplicationCall.deviceProof` return the first verdict when read twice on one call, or that the session-aware `KtorDeviceProof.principal` take a verdict the app's gate already reached. Today a second read is `Replayed`, so bee's `SocketGate` and kuilt's hub accept can't both read one proof.
@@ -155,7 +155,8 @@ S is up to 20 worker-minutes, M up to 45, L up to 90. A1 and A2 don't depend on 
 - [ ] **Step 1: Write the failing tests** in `KeyedGateTest`, each dialling with kuilt's `DeviceProofDialer.hubDialContext(url, actAs, label)`:
   - `aPersonaTheHostKnowsComesOnKeyedAsItsPersona`: the host's cache holds the persona (merged as A3's claims room would) and the pass is `Valid` for it; the call is `Admitted.Keyed` with `persona` set.
   - `aPersonaTheHostHasNeverHeardOfFallsThrough`: an unknown persona with a join link's `?k=` comes on as `JoinLink`; with no key it is refused 403, saying "This device's persona isn't known here yet: open the page to pair it."
-  - `aDeviceProofV1StillComesOnKeyed`: a version 1 proof is `Keyed` with `persona == null`.
+  - `aProofNamingNoPersonaComesOnKeyedAsItsDevice`: a version 2 proof that names no persona is `Keyed` with `persona == null`.
+  - `aDeviceProofV1IsRefusedAsMalformed`: on protocol 17 a version 1 proof is `DeviceProofVerdict.Malformed`, refused 400.
 - [ ] **Step 2:** `timeout 600 ./gradlew :bee-host:test --tests 'us.tractat.bee.host.KeyedGateTest'`. Expected: FAIL.
 - [ ] **Step 3: Implement.** The graph comes only after the upgrade, and the gate decides before it, so the gate judges a claimed persona against the host's cache alone. `PersonaVerdict.Unproven` falls through to the other ways on. Every `when` stays exhaustive. `AdmittedBuildersTest` still finds only `SocketGate.kt` building an `Admitted`.
 - [ ] **Step 4:** `timeout 600 ./gradlew check`. Expected: PASS.
