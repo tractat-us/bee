@@ -68,9 +68,10 @@ class HostTlsTest {
             setOf("bee.example.com"),
             listOf(ip("203.0.113.5"), ip("100.64.0.7"), ip("169.254.10.1"), ip("192.168.1.20")),
         )
+        val identity = HostTls.open(dataDir, named, clock)
         assertAll(
             { assertEquals(HostNames(listOf("localhost"), listOf(ip("127.0.0.1"), ip("::1"), ip("192.168.1.20"))), named) },
-            { assertEquals(named, HostTls.open(dataDir, named, clock).names) },
+            { assertEquals(named, identity.names) },
         )
     }
 
