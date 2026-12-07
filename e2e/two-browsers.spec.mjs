@@ -185,6 +185,29 @@ test('a click becomes a record with a basis', async ({ browser }) => {
   }
 });
 
+// Each browser acts as its own persona (bee#302), so two people who type the same name are two
+// people: two bubbles in the strip, and records naming two personas.
+test('two people who both type Iain are two people', async ({ browser }) => {
+  const one = await openPeer(browser, 'Iain');
+  const other = await openPeer(browser, 'Iain');
+  peers = [one, other];
+  const iains = (page) => page.locator('#peers li.bee-peer[data-peer^="human:Iain@persona:z"]');
+  const records = (page) => page.locator('#records li[data-surface-id="records"] .record-actor');
+  const press = (peer) => surface(peer.page, 'records').getByRole('button', { name: 'Press' });
+  await expect(press(one)).toBeVisible();
+  const before = await records(one.page).count();
+
+  await press(one).click();
+  await expect(records(other.page)).toHaveCount(before + 1, { timeout: 5_000 });
+  await press(other).click();
+  await expect(records(one.page)).toHaveCount(before + 2, { timeout: 5_000 });
+
+  for (const peer of [one, other]) await expect(iains(peer.page)).toHaveCount(2, { timeout: 10_000 });
+  const actors = await records(one.page).evaluateAll((els) => els.slice(-2).map((e) => e.getAttribute('data-peer')));
+  for (const actor of actors) expect(actor).toMatch(/^human:Iain@persona:z\w+$/);
+  expect(actors[0], 'each page\'s record names its own persona').not.toBe(actors[1]);
+});
+
 test('a remote edit never overwrites the field being typed in', async ({ browser }) => {
   const alex = await openPeer(browser, 'alex');
   const sam = await openPeer(browser, 'sam');

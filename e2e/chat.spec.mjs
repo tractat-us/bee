@@ -150,7 +150,7 @@ test('two people chat, a simultaneous send keeps both, and an agent hears a mess
   const { record } = await waited;
   expect(record?.name, 'the wait returned sam\'s message').toBe('send');
   expect(record.context.text).toBe('scout, what next?');
-  expect(record.actor).toBe('human:sam');
+  expect(record.actor).toMatch(/^human:sam@persona:z\w+$/);
 
   // Its reply is only text; the bridge stamps it as the agent's. It shows on both pages marked 🤖,
   // which a person's name never carries, in the colour the strip shows the agent in.

@@ -60,7 +60,8 @@ async function open(page, name) {
   await expect(page.locator('#status')).toHaveText(/^online/, { timeout: 15_000 });
 }
 
-const peer = (page, who) => page.locator(`#peers li.bee-peer[data-peer="${who}"]`);
+// A person's identity ends with their persona on a loopback page (bee#302), so a person is found by the identity's start.
+const peer = (page, who) => page.locator(`#peers li.bee-peer[data-peer^="${who}"]`);
 const card = (page) => page.locator(`#board article.bee-card[data-surface-id="${SURFACE}"]`);
 /** Where card [id] shows on [page]: its CSS `order`, which the chrome sets instead of moving cards. */
 const position = (page, id) => page.locator(`#board article.bee-card[data-surface-id="${id}"]`).evaluate((e) => Number(e.style.order));

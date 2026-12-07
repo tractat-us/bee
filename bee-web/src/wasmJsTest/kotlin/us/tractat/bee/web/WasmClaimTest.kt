@@ -93,12 +93,13 @@ class WasmClaimTest {
     }
 
     /**
-     * The page's own claims, built as the page builds them, prove its origin's key (bee#291): the
-     * claims room's pass for the link lands in the origin's store, naming that key. Each link is a
-     * room of its own, so it is one pass more than the store held before. Skips without the fixture voter.
+     * The page's own claims, built as the page builds them, act as its persona (bee#302), whose key
+     * the origin's store holds (bee#291): the claims room's pass for the link lands in that store,
+     * naming the persona or its key, never the device's own. Each link is a room of its own, so it is
+     * one pass more than the store held before. Skips without the fixture voter.
      */
     @Test
-    fun aPagesClaimsLinkProvesItsOriginsKey() = runTest(timeout = 60.seconds) {
+    fun aPagesClaimsLinkActsAsItsPersona() = runTest(timeout = 60.seconds) {
         val port = fixtureVoterPort()
         if (port < 0) {
             println("WasmClaimTest skipped: no fixture voter (pass -Pbee.realsocket.tests=true)")
@@ -107,23 +108,22 @@ class WasmClaimTest {
         withContext(Dispatchers.Default) {
             val scope = CoroutineScope(coroutineContext + SupervisorJob())
             val origin = DeviceKeyStore.platform(DEVICE_APP_ID)
-            val before = origin.grants().size
+            val held = origin.grants().map { it.id.toList() }.toSet()
+            val before = held.size
             try {
                 val http = HttpClient(Js) { install(WebSockets) }
-                val claims = assertNotNull(
-                    pageClaims(secureContext = true) { keys ->
-                        claimsConnection(http, BoardPin.to(BoardId.mint()), "ws://127.0.0.1:$port/ws/claims", keys, ActAs.Device, scope) { Clock.System.now() }
-                    },
-                )
+                val page = assertNotNull(pagePersona(secureContext = true))
+                val claims = claimsConnection(http, BoardPin.to(BoardId.mint()), "ws://127.0.0.1:$port/ws/claims", page.keys, page.actAs, scope) { Clock.System.now() }
                 withTimeout(30.seconds) { claims.link.filterNotNull().first() }
                 val after = withTimeoutOrNull(10.seconds) {
                     while (origin.grants().size <= before) delay(50.milliseconds)
                     origin.grants()
                 }.orEmpty()
-                val key = origin.deviceKey().id
+                val persona = setOf(GrantSubject.Persona(page.persona.id), GrantSubject.Key(page.persona.key.id))
+                val fresh = after.filter { it.id.toList() !in held }
                 assertAll(
                     { assertEquals(before + 1, after.size, "the origin's store holds the link's pass: $after") },
-                    { assertTrue(after.all { it.subject == GrantSubject.Key(key) }, "every pass names the origin's key: $after") },
+                    { assertTrue(fresh.all { it.subject in persona }, "the new pass names the persona: $fresh") },
                 )
             } finally {
                 scope.cancel()

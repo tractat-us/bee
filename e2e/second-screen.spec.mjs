@@ -331,7 +331,7 @@ test.fixme("a person's page dials /ws/claims with its key and board", async ({ b
   const sockets = [];
   person.on('websocket', (ws) => sockets.push(new URL(ws.url())));
   await person.goto(`http://${LAN_NAME}:${host.port}/?name=ada&k=${key}`);
-  await expect(person.locator('#status')).toHaveText('online as human:ada', { timeout: 15_000 });
+  await expect(person.locator('#status')).toHaveText(/^online as human:ada(@persona:z\w+)?$/, { timeout: 15_000 });
   await expect.poll(() => sockets.filter((url) => url.pathname === '/ws/claims').length, { timeout: 10_000 }).toBeGreaterThan(0);
 
   const board = sockets.find((url) => url.pathname === '/ws/board');

@@ -16,7 +16,9 @@ export const AGENT_MARK = '🤖';
 // The light scheme's tokens, as fallbacks for a page that doesn't define them.
 const FALLBACK = ['#1d4ed8', '#c2410c', '#15803d', '#7e22ce', '#0e7490', '#be185d', '#854d0e', '#b91c1c'];
 
-const IDENTITY = /^(agent|human|host):([^:#]+)(?:#[0-9a-f]{8})?$/;
+// An identity may end with its person, `@persona:z…` (PeerIdentity.kt, bee#302). A name may hold
+// `@` itself, so the name is matched lazily and the person only as the whole suffix.
+const IDENTITY = /^(agent|human|host):([^:#]+?)(?:#[0-9a-f]{8})?(?:@persona:z[1-9A-HJ-NP-Za-km-z]+)?$/;
 
 /**
  * A peer as the page shows its name: `🤖 scout` for an agent, `sam` for a person. Anything that

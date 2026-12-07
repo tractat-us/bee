@@ -144,15 +144,16 @@ which makes each accepted connection a two-peer room of its own, under a `server
 ([`ClaimsVoter.kt`](../../bee-host/src/main/kotlin/us/tractat/bee/host/ClaimsVoter.kt)). The board
 is a `KtorConnectionSource` feeding a `hostedOverlay` hub ([`BoardRelay.kt`](../../bee-host/src/main/kotlin/us/tractat/bee/host/BoardRelay.kt)),
 which runs no admission of its own. Both sit behind the same key gate. On kuilt `0.7.0-dev.2232`, with
-key-bound admission since [#280](https://github.com/tractat-us/bee/pull/280), each claims link
-proves its device's own key and names its node as its device id, and the room's policy is
+key-bound admission since [#280](https://github.com/tractat-us/bee/pull/280), a claims link acting
+as its device proves its device's own key and names its node as its device id, and the room's policy is
 `BeePolicy`, so the gate alone decides. A claims link acts as what its opener passes
 (`ClaimsLink.open`'s `actAs`, [#302](https://github.com/tractat-us/bee/issues/302)). A persona
-link proves that persona's key and is admitted as it (`ClaimsPassTest`). Every opener passes
-`ActAs.Device` for now; every bridge and the companion keep it until agents have personas of
-their own (tractat-us/kuilt#4195). The host's end acts as its device. Since [#291](https://github.com/tractat-us/bee/issues/291)
-that key is the page's `DeviceKeyStore.platform("bee")`
-([`PageDevice.kt`](../../bee-web/src/wasmJsMain/kotlin/us/tractat/bee/web/PageDevice.kt)), and this
+link proves that persona's key and is admitted as it (`ClaimsPassTest`). The page acts as its
+person's persona, minted once per browser into `bee-personas` with its key in the origin's
+`DeviceKeyStore.platform("bee")` ([`PageDevice.kt`](../../bee-web/src/wasmJsMain/kotlin/us/tractat/bee/web/PageDevice.kt),
+`PageDeviceTest`). Every bridge and the companion pass `ActAs.Device` until agents have personas
+of their own (tractat-us/kuilt#4195), and the host's end acts as its device. Since
+[#291](https://github.com/tractat-us/bee/issues/291) a device's key is this
 machine's `DeviceKeyStore.platform("bee", ~/.bee/device)` for a stdio bridge or the companion
 ([`MachineDevice.kt`](../../bee-mcp/src/main/kotlin/us/tractat/bee/mcp/MachineDevice.kt),
 `MachineDeviceKeyTest`). An HTTP bridge proves a key of its session's own, held in memory, until
@@ -170,8 +171,11 @@ store there that doesn't read as one stops the boot rather than open empty
 ([#302](https://github.com/tractat-us/bee/issues/302), `HostIdentityTest`). Nothing revokes a key yet ([#164](https://github.com/tractat-us/bee/issues/164)). A page with no secure context, a LAN page over plain
 HTTP, has no WebCrypto, so it holds no key and opens no claims link ([#282](https://github.com/tractat-us/bee/issues/282)).
 
-**Who is who is declared, not known.** A person is `human:<name>` from the page's `?name=`, an
-agent's identity is minted by its bridge, and each peer posts its own presence to the board
+**Who is who is declared, not known.** A person is the page's persona with a display name beside
+it, `human:<name>@persona:z…`, the name from the page's `?name=` or the invite prompt, so two
+people who type the same name are two people and every tab of one browser is one. A screen, and a
+page with no secure context, names no persona. An agent's identity is still minted by its bridge
+and names no person until tractat-us/kuilt#4195. Each peer posts its own presence to the board
 ([`Presence.kt`](../../bee-core/src/commonMain/kotlin/us/tractat/bee/core/Presence.kt)). The host
 checks a key when a socket opens and never learns which identity a key carries. Nothing ties a
 record's actor to the connection that wrote it (tractat-us/kuilt#3149).

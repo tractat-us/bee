@@ -122,15 +122,15 @@ internal sealed interface Access {
  */
 fun main() {
     val params = URLSearchParams(window.location.search.toJsString())
-    val actor = actorOf(params)
+    val person = nameOf(params)
     val screen = params.get(PairingWire.SCREEN_PARAM)?.isNotBlank() == true
     val http = HttpClient { install(WebSockets) }
     when (val access = accessOf(params)) {
-        is Access.Admitted -> startBoard(http, actor, viewerOf(params), screen, access)
-        Access.NeedsPairing -> pair(params.get(PairingWire.SCREEN_PARAM)) { key -> startBoard(http, actor, viewerOf(params), screen, Access.Keyed(key)) }
+        is Access.Admitted -> startBoard(http, person, viewerOf(params), screen, access)
+        Access.NeedsPairing -> pair(params.get(PairingWire.SCREEN_PARAM)) { key -> startBoard(http, person, viewerOf(params), screen, Access.Keyed(key)) }
         // The person names themselves: the board, their line and their presence carry that name.
         is Access.Invited -> JoinByInvite(access.secret, params.get("name"), pairByCode = { admitted -> pair(null, admitted) }) { name, key ->
-            startBoard(http, PeerIdentity.human(name ?: GUEST), name?.let(Viewer::Named) ?: Viewer.Unnamed, screen = false, Access.Keyed(key))
+            startBoard(http, name ?: GUEST, name?.let(Viewer::Named) ?: Viewer.Unnamed, screen = false, Access.Keyed(key))
         }.ask()
     }
 }
@@ -142,10 +142,32 @@ private fun viewerOf(params: URLSearchParams): Viewer =
 /** Who a person who gave no name is. */
 private const val GUEST = "guest"
 
-private fun actorOf(params: URLSearchParams): PeerIdentity {
+/** The name this page's person goes by: a screen's code, else its `?name=`, else [GUEST]. */
+private fun nameOf(params: URLSearchParams): String {
     val screen = params.get(PairingWire.SCREEN_PARAM)?.takeIf { it.isNotBlank() }
-    val name = screen ?: params.get("name")?.takeIf { it.isNotBlank() } ?: GUEST
-    return PeerIdentity.human(name)
+    return screen ?: params.get("name")?.takeIf { it.isNotBlank() } ?: GUEST
+}
+
+/**
+ * The person this page acts as, named [name] (bee#302): its persona in a secure context, so two
+ * people who both type the same name are two people, and every tab of one browser is one. A screen
+ * stands for a room, not a person, and acts as no persona; nor does a page with no secure context,
+ * or one whose persona can't be read, which still shows the board and claims nothing.
+ */
+private suspend fun pageActor(name: String, screen: Boolean): Pair<PeerIdentity, PagePersona?> {
+    val persona = if (screen) {
+        null
+    } else {
+        try {
+            pagePersona(isSecureContext())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log.warn(e) { "This page's persona can't be read; it acts as no one and claims nothing." }
+            null
+        }
+    }
+    return PeerIdentity.human(name, persona?.persona?.id) to persona
 }
 
 /**
@@ -311,10 +333,8 @@ private fun endedText(reason: PairingEnd): String = when (reason) {
 }
 
 @OptIn(ExperimentalUuidApi::class)
-private fun startBoard(http: HttpClient, actor: PeerIdentity, viewer: Viewer, screen: Boolean, access: Access.Admitted) {
+private fun startBoard(http: HttpClient, person: String, viewer: Viewer, screen: Boolean, access: Access.Admitted) {
     val root = document.getElementById("board") ?: error("index.html has no #board element")
-    // Who views this page, for a Notion that marks the viewer's own choice (bee-notions' Poll).
-    root.setAttribute("data-viewer", actor.toString())
     val shell = PageShell.around(root)
     // The board as the whole tab, for a projector (bee#168): `?view=board`, or the `f` key.
     BoardOnlyView.start(root as HTMLElement, URLSearchParams(window.location.search.toJsString()))
@@ -342,6 +362,9 @@ private fun startBoard(http: HttpClient, actor: PeerIdentity, viewer: Viewer, sc
     }
     val rendezvous = pageHost(access).boardRendezvous()
     scope.launch {
+        val (actor, persona) = pageActor(person, screen)
+        // Who views this page, for a Notion that marks the viewer's own choice (bee-notions' Poll).
+        root.setAttribute("data-viewer", actor.toString())
         val answer = askBoardId()
         val (copy, initial) = restore(answer, author, store)
         // The board the replica starts from: its copy's, else the one the host named. A page with
@@ -371,7 +394,7 @@ private fun startBoard(http: HttpClient, actor: PeerIdentity, viewer: Viewer, sc
         val answering = if (screen) {
             OrphanAnswering.Refused
         } else {
-            val claims = pageClaims(isSecureContext()) { keys -> claimsConnection(http, pin, socketUrl(ClaimsLink.PATH, query), keys, ActAs.Device, scope, clock) }
+            val claims = persona?.let { claimsConnection(http, pin, socketUrl(ClaimsLink.PATH, query), it.keys, it.actAs, scope, clock) }
             OrphanAnswering.ByPerson(OrphanAnswers({ claims?.link?.value?.client }, actor))
         }
         BoardDriver(client, A2uiRenderer(root, chrome::place), root, author, actor, inputs, answering, clock, onProblem).start(scope)
@@ -405,7 +428,7 @@ private fun startBoard(http: HttpClient, actor: PeerIdentity, viewer: Viewer, sc
 /**
  * This page's claims, through the host's voter at [url], its [ClaimsLink.PATH] with the same key
  * as its board socket, naming the board [pin] names. Each link dials under a fresh Raft node, as
- * kuilt requires, and acts as [actAs] with [deviceKeys], the page's own ([pageClaims]); the
+ * kuilt requires, and acts as [actAs] with [deviceKeys]: the page's persona ([pagePersona]), so the
  * claimant is the person, the same across tabs.
  */
 @OptIn(ExperimentalUuidApi::class)

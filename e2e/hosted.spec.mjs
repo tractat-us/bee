@@ -128,7 +128,7 @@ test('the owner admits a teammate by code, and the teammate brings their Claude 
   const alex = await device(browser, '203.0.113.21');
   await alex.goto(`${origin}/?name=alex`);
   await admit(owner, alex);
-  await expect(alex.locator('#status')).toHaveText('online as human:alex');
+  await expect(alex.locator('#status')).toHaveText(/^online as human:alex(@persona:z\w+)?$/);
 
   const line = await lineOf(alex);
   expect(line.text).toContain('claude mcp add --scope user --transport http bee');
@@ -194,7 +194,7 @@ test('a name typed for the phone goes into the minted link, and the invite asks 
   await expect(jo.locator('#join-name')).toHaveValue('jo');
   await jo.locator('#join-submit').click();
   await boarded(jo);
-  await expect(jo.locator('#status')).toHaveText('online as human:jo');
+  await expect(jo.locator('#status')).toHaveText(/^online as human:jo(@persona:z\w+)?$/);
 });
 
 // bee#215: an invite admits whoever opens it, with nobody typing a code, and asks their name.
@@ -222,7 +222,7 @@ test('an invite link admits whoever opens it, under the name they give, and is r
   expect(sam.url(), 'the secret leaves the address bar at once').toBe(`${origin}/?name=sam`);
   await sam.locator('#join-submit').click();
   await boarded(sam);
-  await expect(sam.locator('#status')).toHaveText('online as human:sam');
+  await expect(sam.locator('#status')).toHaveText(/^online as human:sam(@persona:z\w+)?$/);
   await expect(owner.locator('#peers')).toContainText('sam');
 
   expect(requests.length, "rig: the page's requests were seen").toBeGreaterThan(0);
@@ -242,7 +242,7 @@ test('an invite link admits whoever opens it, under the name they give, and is r
   await robin.locator('#join-name').fill('robin');
   await robin.locator('#join-name').press('Enter');
   await boarded(robin);
-  await expect(robin.locator('#status')).toHaveText('online as human:robin');
+  await expect(robin.locator('#status')).toHaveText(/^online as human:robin(@persona:z\w+)?$/);
   expect((await lineOf(robin)).key).not.toBe(line.key);
 });
 
@@ -275,5 +275,5 @@ test('an invite the board never made says so, and offers pairing by code instead
   await expect(kim.locator('#join-problem')).toHaveText("This invite isn't one this board made.");
   await kim.locator('#join-pair').click();
   await admit(owner, kim);
-  await expect(kim.locator('#status')).toHaveText('online as human:kim');
+  await expect(kim.locator('#status')).toHaveText(/^online as human:kim(@persona:z\w+)?$/);
 });
