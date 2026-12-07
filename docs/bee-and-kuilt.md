@@ -180,11 +180,11 @@ rather than built from kuilt's source. They come from tractat-us's own private p
 build needs its credentials. A single version number, `kuilt` in `gradle/libs.versions.toml`, lines
 up every kuilt module bee uses, so moving to a new kuilt build is a one-line change.
 
-To work on both at once, put a kuilt checkout beside bee's, at `../kuilt`. Gradle then builds bee
-against that checkout instead of the published build, which is called a *composite build*. The
-switch is one line in `settings.gradle.kts`:
-`if (file("../kuilt").exists()) includeBuild("../kuilt")`. CI and agents working in their own
-worktrees have no checkout beside them, so they always build against the published build.
+Every build uses that published build, on every machine, so what you test is what ships. To
+work on both at once, put a kuilt checkout beside bee's, at `../kuilt`, and ask for it:
+`./gradlew -Pbee.kuilt.local=true …`. Gradle then builds bee against that checkout instead,
+which is called a *composite build*. It's never on by default: a checkout that merely sits
+beside bee's doesn't change what bee builds against.
 
 ## A paused kuilt project bee borrows from
 

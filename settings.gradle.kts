@@ -39,9 +39,13 @@ dependencyResolutionManagement {
     }
 }
 
-// Side-by-side kuilt work: active only where a kuilt clone sits beside this checkout
-// (the main checkout). Workers in .claude/worktrees/ and CI build against coordinates.
-if (file("../kuilt").exists()) includeBuild("../kuilt")
+// bee builds against the published kuilt build its catalog pins, everywhere by default. Building
+// against a kuilt clone beside this checkout is opt-in, for side-by-side work only:
+// `./gradlew -Pbee.kuilt.local=true …` (Iain, 2026-12-07: no silent composite build).
+if (providers.gradleProperty("bee.kuilt.local").orNull == "true") {
+    require(file("../kuilt").exists()) { "-Pbee.kuilt.local=true needs a kuilt clone at ../kuilt" }
+    includeBuild("../kuilt")
+}
 
 include(
     ":bee-a2ui",
