@@ -47,7 +47,8 @@ class HostTlsTest {
     @Test
     fun theLeafNamesWhatTheHostAnswersTo() = runTest {
         val named = HostTls.leafNames("alice.local", emptySet(), listOf(ip("192.168.1.20"), ip("fd12::1")))
-        val leaf = HostTls.open(dataDir, named, clock).leafCertificate
+        val identity = HostTls.open(dataDir, named, clock)
+        val leaf = identity.leafCertificate
         assertAll(
             {
                 assertEquals(
@@ -55,8 +56,8 @@ class HostTlsTest {
                     named,
                 )
             },
-            { assertEquals(named, HostTls.open(dataDir, named, clock).names) },
-            { assertTrue((leaf.notAfter.time - leaf.notBefore.time).let { it <= 825.days.inWholeMilliseconds }) },
+            { assertEquals(named, identity.names) },
+            { assertTrue(leaf.notAfter.time - leaf.notBefore.time <= 825.days.inWholeMilliseconds) },
         )
     }
 
