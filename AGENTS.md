@@ -26,8 +26,9 @@ bee is an application built on [kuilt](https://github.com/tractat-us/kuilt). The
 - **A kuilt need is a kuilt issue, not a local patch.** Never fork, vendor or monkey-patch kuilt
   here. File the gap in `tractat-us/kuilt` and hand it to the kuilt peer session, if one is
   running. Work around it in bee only behind a comment naming that issue.
-- **Consume kuilt by coordinates**, with a presence-gated composite build for side-by-side work:
-  `if (file("../kuilt").exists()) includeBuild("../kuilt")`.
+- **Consume kuilt by coordinates**: the published dev build pinned in `gradle/libs.versions.toml`,
+  in every checkout. Building against a clone at `../kuilt` is opt-in for side-by-side work,
+  `-Pbee.kuilt.local=true`, never the default (Iain, 2026-12-07).
 - Before hand-rolling networking, shared state, presence, reconnect, claims or storage, load the
   `kuilt-primitives` skill. kuilt probably ships it.
 
