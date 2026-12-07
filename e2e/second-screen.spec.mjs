@@ -103,7 +103,7 @@ async function admit(laptop, remote, screen) {
   const joining = request(laptop, screen);
   await joining.locator('a2ui-basic-textfield input').fill(shown);
   await joining.getByRole('button', { name: 'Admit' }).click();
-  await expect(remote.page.locator('#status')).toHaveText(`online as human:${screen}`, { timeout: 15_000 });
+  await expect(remote.page.locator('#status')).toHaveText(`online as ${screen}`, { timeout: 15_000 });
 }
 
 test('keyless remote page shows a code and no board', async ({ browser }) => {
@@ -188,7 +188,7 @@ test('one click selects the code, and a copy is its six digits alone', async ({ 
   await laptop.keyboard.press('ControlOrMeta+V');
   expect(await pasted).toBe(shown);
   await joining.getByRole('button', { name: 'Admit' }).click();
-  await expect(remote.page.locator('#status')).toHaveText('online as human:room-copy', { timeout: 15_000 });
+  await expect(remote.page.locator('#status')).toHaveText('online as room-copy', { timeout: 15_000 });
 });
 
 // A phone's WebKit sends no mouse events for a tap on an element nothing listens to, so
@@ -236,7 +236,7 @@ test('a code entered with spaces admits', async ({ browser }) => {
   const joining = request(laptop, 'room-spaced');
   await joining.locator('a2ui-basic-textfield input').fill(` ${shown.slice(0, 3)} ${shown.slice(3)} `);
   await joining.getByRole('button', { name: 'Admit' }).click();
-  await expect(remote.page.locator('#status')).toHaveText('online as human:room-spaced', { timeout: 15_000 });
+  await expect(remote.page.locator('#status')).toHaveText('online as room-spaced', { timeout: 15_000 });
 });
 
 test('typing the code on the laptop admits the remote page', async ({ browser }) => {
@@ -304,7 +304,7 @@ test('a code typed but not yet admitted stays on the page that typed it', async 
   // The control: Admit sends the code inside the record, from the typing page's own data model,
   // and the watcher's tap sees it arrive.
   await joining.getByRole('button', { name: 'Admit' }).click();
-  await expect(remote.page.locator('#status')).toHaveText('online as human:room-e', { timeout: 15_000 });
+  await expect(remote.page.locator('#status')).toHaveText('online as room-e', { timeout: 15_000 });
   await expect.poll(() => carrying(watcher.frames.down, shown), { timeout: 5_000 }).toBeGreaterThan(0);
 
   expect(upBeforeAdmit, 'frames the typing page sent with the code in them, before Admit').toBe(0);
@@ -331,7 +331,7 @@ test.fixme("a person's page dials /ws/claims with its key and board", async ({ b
   const sockets = [];
   person.on('websocket', (ws) => sockets.push(new URL(ws.url())));
   await person.goto(`http://${LAN_NAME}:${host.port}/?name=ada&k=${key}`);
-  await expect(person.locator('#status')).toHaveText(/^online as human:ada(@persona:z\w+)?$/, { timeout: 15_000 });
+  await expect(person.locator('#status')).toHaveText(/^online as ada$/, { timeout: 15_000 });
   await expect.poll(() => sockets.filter((url) => url.pathname === '/ws/claims').length, { timeout: 10_000 }).toBeGreaterThan(0);
 
   const board = sockets.find((url) => url.pathname === '/ws/board');
@@ -355,7 +355,7 @@ test("a join link's key leaves the address bar once the page holds it", async ({
   contexts.push(context);
   const linked = await context.newPage();
   await linked.goto(`http://${LAN_NAME}:${host.port}/?screen=room-g&k=${key}`);
-  await expect(linked.locator('#status')).toHaveText('online as human:room-g', { timeout: 15_000 });
+  await expect(linked.locator('#status')).toHaveText('online as room-g', { timeout: 15_000 });
   const search = await linked.evaluate(() => location.search);
   const kept = await linked.evaluate(() => sessionStorage.getItem('bee.lan.key'));
 

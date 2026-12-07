@@ -64,7 +64,7 @@ test("a screen's answer to an orphan decision is refused and records nothing", a
   try {
     const screen = await context.newPage();
     await screen.goto('/?screen=wall');
-    await expect(screen.locator('#status')).toHaveText('online as human:wall', { timeout: 15_000 });
+    await expect(screen.locator('#status')).toHaveText('online as wall', { timeout: 15_000 });
     const poll = screen.locator(`a2ui-surface[data-surface-id="${rig.decision}"] bee-poll`);
     await poll.getByRole('button', { name: 'Release it' }).click();
 

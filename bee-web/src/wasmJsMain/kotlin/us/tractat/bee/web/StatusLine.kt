@@ -14,7 +14,7 @@ internal data class StatusLine(val text: String, val detail: String) {
         private val KEY = Regex("([?&]${PairingWire.KEY_PARAM}=)[^&\\s\"'\\\\]*")
 
         fun of(online: Boolean, actor: PeerIdentity, failure: Throwable?): StatusLine = when {
-            online -> StatusLine("online as $actor", "")
+            online -> StatusLine("online as ${actor.name}", "")
             failure != null -> StatusLine("offline — reconnecting…", withoutKey(failure.message ?: failure::class.simpleName.orEmpty()))
             else -> StatusLine("offline", "")
         }

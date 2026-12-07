@@ -1,6 +1,7 @@
 package us.tractat.bee.web
 
 import us.tractat.bee.core.PeerIdentity
+import us.tractat.kuilt.identity.PersonaId
 import us.tractat.kuilt.test.assertAll
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -28,6 +29,12 @@ class StatusLineTest {
 
     @Test
     fun onlineNamesWhoAndKeepsNoDetail() {
-        assertEquals(StatusLine("online as human:alex", ""), StatusLine.of(online = true, actor = alex, failure = socketFailure))
+        assertEquals(StatusLine("online as alex", ""), StatusLine.of(online = true, actor = alex, failure = socketFailure))
+    }
+
+    @Test
+    fun onlineShowsAPersonsNameAloneNotTheirPersona() {
+        val person = alex.copy(person = PersonaId.parse("persona:z4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi")!!)
+        assertEquals("online as alex", StatusLine.of(online = true, actor = person, failure = null).text)
     }
 }
