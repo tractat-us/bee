@@ -53,7 +53,7 @@ class ListenerTest {
     }
 
     @Test
-    fun loopbackPlainAndLanTlsShareOnePort() = runBlocking {
+    fun loopbackPlainAndLanTlsShareOnePort() = runBlocking<Unit> {
         val host = start("--lan")
         val identity = HostTlsIdentity.decode(dataDir.resolve(HostTls.DIR).resolve(HostTls.FILE).readBytes())
         val plain = plainClient().use { it.get("http://127.0.0.1:${host.port}${BoardId.PATH}").bodyAsText() }
@@ -67,7 +67,7 @@ class ListenerTest {
     }
 
     @Test
-    fun aPlainCallFromTheLanGetsNoBoard() = runBlocking {
+    fun aPlainCallFromTheLanGetsNoBoard() = runBlocking<Unit> {
         val host = start("--lan")
         val answer = plainClient().use { client ->
             runCatching { withTimeout(FENCE) { client.get("http://${lanAddress()}:${host.port}${BoardId.PATH}") } }
@@ -77,7 +77,7 @@ class ListenerTest {
     }
 
     @Test
-    fun anUnencryptedHostServesPlainOnTheLan() = runBlocking {
+    fun anUnencryptedHostServesPlainOnTheLan() = runBlocking<Unit> {
         val host = start("--lan", "--unencrypted")
         val body = plainClient().use { withTimeout(FENCE) { it.get("http://${lanAddress()}:${host.port}${BoardId.PATH}").bodyAsText() } }
         assertEquals(host.boardId.value, body)
