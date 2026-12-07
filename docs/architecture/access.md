@@ -126,8 +126,8 @@ it shows no `?k=` to keep it under.
 
 **The way off is a restart.** `--forget-devices` cuts off every key at once, the join link's
 included, and forgets every invite. It also moves the host's own key, `identity/`, aside, so
-every pass that key signed is `UntrustedIssuer`, and then its revocations, `revocations/`, the
-same way: a forget is a clean slate, so a device revoked before it pairs again after it (Iain,
+every pass that key signed is `UntrustedIssuer`, and then its revocations, `revocations/`, and
+the persona graphs it heard, `personas/`, the same way: a forget is a clean slate, so a device revoked before it pairs again after it (Iain,
 2026-12-02, [#308](https://github.com/tractat-us/bee/issues/308)). `--new-link` cuts off the
 link alone, and keeps invites and the host's key. The owner key isn't in the file, so neither
 touches it, and a Claude kept on it comes back as itself after a forget, as a keyless one on the
@@ -161,7 +161,10 @@ connection ([`BeePolicy.kt`](../../bee-host/src/main/kotlin/us/tractat/bee/host/
 signs the room's passes, is `DeviceKeyStore.platform("identity", dataDir)`, and its
 `RevocationList` is kept in `revocations/` beside it, so both outlive a restart
 ([`HostIdentity.kt`](../../bee-host/src/main/kotlin/us/tractat/bee/host/HostIdentity.kt),
-[#290](https://github.com/tractat-us/bee/issues/290)). Nothing revokes a key yet ([#164](https://github.com/tractat-us/bee/issues/164)). A page with no secure context, a LAN page over plain
+[#290](https://github.com/tractat-us/bee/issues/290)). The persona graphs the gate and the room
+hear are kept in `personas/` beside them, since a graph carries its person's own revocations; a
+store there that doesn't read as one stops the boot rather than open empty
+([#302](https://github.com/tractat-us/bee/issues/302), `HostIdentityTest`). Nothing revokes a key yet ([#164](https://github.com/tractat-us/bee/issues/164)). A page with no secure context, a LAN page over plain
 HTTP, has no WebCrypto, so it holds no key and opens no claims link ([#282](https://github.com/tractat-us/bee/issues/282)).
 
 **Who is who is declared, not known.** A person is `human:<name>` from the page's `?name=`, an

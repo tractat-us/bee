@@ -34,7 +34,6 @@ import us.tractat.kuilt.identity.Grant
 import us.tractat.kuilt.identity.GrantScope
 import us.tractat.kuilt.identity.InMemoryDeviceKeyStore
 import us.tractat.kuilt.identity.ProofNonces
-import us.tractat.kuilt.identity.RevocationList
 import us.tractat.kuilt.test.assertAll
 import us.tractat.kuilt.websocket.DeviceProofDialer
 import us.tractat.kuilt.websocket.KtorDeviceProof
@@ -61,7 +60,7 @@ import kotlin.time.TestTimeSource
  */
 class KeyedGateTest {
     private val secrets = SecureSecrets(SecureRandom())
-    private val identity = HostIdentity(InMemoryDeviceKeyStore(), RevocationList.inMemory())
+    private val identity = memoryIdentity()
 
     /** A LAN board ([JoinLink.Admits]), or a hosted one: the join link admits no one and no call is local. */
     private enum class Board { Lan, Hosted }
