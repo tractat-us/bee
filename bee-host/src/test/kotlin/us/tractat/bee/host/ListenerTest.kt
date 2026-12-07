@@ -57,7 +57,16 @@ class ListenerTest {
         val host = start("--lan")
         val identity = HostTlsIdentity.decode(dataDir.resolve(HostTls.DIR).resolve(HostTls.FILE).readBytes())
         val plain = plainClient().use { it.get("http://127.0.0.1:${host.port}${BoardId.PATH}").bodyAsText() }
-        val pinned = HttpClient(CIO) { engine { https { trustManager = caPinningTrustManager(identity.caPin, Clock.System) } } }.use {
+        // CIO checks the leaf names the host it dialled, but takes that host from a reverse lookup of an
+        // address literal unless told: on a LAN address that is whatever the network calls the machine.
+        val pinned = HttpClient(CIO) {
+            engine {
+                https {
+                    trustManager = caPinningTrustManager(identity.caPin, Clock.System)
+                    serverName = lanAddress()
+                }
+            }
+        }.use {
             withTimeout(FENCE) { it.get("https://${lanAddress()}:${host.port}${BoardId.PATH}").bodyAsText() }
         }
         assertAll(
