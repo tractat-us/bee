@@ -154,7 +154,7 @@ test('a name typed for the phone goes into the code, and the page that opens it 
   const phonePage = await browser.newPage();
   try {
     await openBoard(phonePage, `http://${LAN_NAME}:${host.port}${scanned.pathname}${scanned.search}`);
-    await expect(phonePage.locator('#status')).toHaveText(/^online as human:Sam Lee(@persona:z\w+)?$/);
+    await expect(phonePage.locator('#status')).toHaveText(/^online as Sam Lee$/);
   } finally {
     await phonePage.close();
   }
