@@ -211,6 +211,23 @@ class KeyedGateTest {
         assertEquals(HttpStatusCode.OK to "Keyed(${device.deviceKey().id.value})", rig.probe(path, query(path, rig.proofQuery(device, "$path/$PROBE"))))
     }
 
+    /**
+     * Protocol 17 (tractat-us/kuilt#4216) dropped the version 1 proof, so a page from an older
+     * build is told to reload rather than let on or told its nonce is stale. [V1_PROOF] is a proof
+     * kuilt 0.7.0-dev.2225's `DeviceProof.sign` wrote, which that build read as well-formed and
+     * refused 401 for its nonce, one this host never issued; here it doesn't decode at all.
+     */
+    @Test
+    fun aDeviceProofV1IsRefusedAsMalformed() = gated { rig ->
+        val path = BoardRelay.PATH
+        val v1 = WIRE.decode(V1_PROOF)
+        val answer = rig.probe(path, query(path, "kuilt-proof=$V1_PROOF"))
+        assertAll(
+            { assertEquals(1, v1[V1_VERSION_OFFSET].toInt(), "the fixture: a version 1 layout") },
+            { assertEquals(HttpStatusCode.BadRequest to "This device's proof or pass can't be read: reload the page.", answer) },
+        )
+    }
+
     @Test
     fun aProvenKeyWithTheHostsPassIsKeyedOnEveryPath() = gated { rig ->
         val device = deviceWithPass()
@@ -552,6 +569,15 @@ class KeyedGateTest {
         val OWNER = DeviceKey("the-owner-key-from-BEE_OWNER_KEY")
         val GATED = listOf(BoardRelay.PATH, BeeHost.CLAIMS_PATH, BeeHost.MCP_PATH)
         val WIRE: Base64 = Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT)
+
+        /** A version 1 device proof, as kuilt 0.7.0-dev.2225 signed it, by a throwaway key over a nonce no host issued. */
+        const val V1_PROOF =
+            "ABJrdWlsdC9kZXZpY2UtcHJvb2YBACECOSmj7LTx3MRXTrnSmyZuVra0sxrkx810eWIUUpZ6EbQAF2h0dHA6Ly8xOTIuMTY4LjEuNTo4MjMzABQv" +
+                "d3MvYm9hcmQvZ2F0ZS1wcm9iZQAgAAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8AAEFF41jdQEbkGVqeCK20mhdAWGIMNcLn6zUVD2OF" +
+                "0-OvDeOZCpe8XLcTcaMJ1U1Cs7sEDyMnqjsRA1AEf_fPPu0"
+
+        /** Where a layout's version byte sits: after the two-byte length and the 18 bytes of `kuilt/device-proof`. */
+        const val V1_VERSION_OFFSET = 20
 
         /** [extra] after what [path] needs: the board and claims sockets name their board, and kuilt's looms read `peer`. */
         fun query(path: String, extra: String): String {
