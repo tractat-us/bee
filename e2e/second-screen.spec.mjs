@@ -15,8 +15,8 @@ import { Host, LAN, LAN_ADDRESS, freePort } from './host.mjs';
 //
 // Every remote page here comes from this machine's one LAN address, which the host limits as it
 // would a phone (Pairing): one pairing at a time, one per COOLDOWN, and a fifth of the hour's
-// budget. So the host allows 100 join requests an hour, 20 from one address, and each pairing
-// waits out the last one's cooldown ([pairingTurn]).
+// budget. So the host allows 100 join requests an hour, 20 from one address, each pairing waits
+// out the last one's cooldown ([pairingTurn]), and a page told to wait asks again ([codeShown]).
 const host = new Host(await freePort(), mkdtempSync(join(tmpdir(), 'bee-second-screen-')), ['--lan', '--join-requests-per-hour', '100']);
 test.use({ baseURL: host.url });
 
@@ -29,6 +29,21 @@ async function pairingTurn() {
   const wait = lastPairing + COOLDOWN_MS - Date.now();
   if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
   lastPairing = Date.now();
+}
+
+/**
+ * Waits for [page]'s pairing code. A pairing the last test left open still holds the address's
+ * one place until the host ends it, so a page told to wait asks again, as a person would.
+ */
+async function codeShown(page) {
+  await expect(async () => {
+    const again = page.locator('#pairing-again');
+    if (await again.isVisible()) {
+      lastPairing = Date.now();
+      await again.click();
+    }
+    await expect(page.locator('#pairing-code')).toHaveText(/^[0-9]{6}$/, { timeout: 3_000 });
+  }).toPass({ timeout: 45_000, intervals: [2_000] });
 }
 
 let contexts = [];
@@ -62,6 +77,7 @@ async function openRemote(browser, screen) {
   page.on('request', (r) => requests.push({ url: new URL(r.url()), method: r.method(), accept: r.headers()['accept'] }));
   await pairingTurn();
   await page.goto(host.lanUrl(`/?screen=${screen}`));
+  await codeShown(page);
   return { page, sockets, requests };
 }
 
@@ -154,6 +170,7 @@ test('a page whose event streams are held back still pairs', LAN, async ({ brows
   const page = await context.newPage();
   await pairingTurn();
   await page.goto(host.lanUrl('/?screen=room-held'));
+  await codeShown(page);
 
   await admit(laptop, { page }, 'room-held');
 });
@@ -175,6 +192,7 @@ test('a proxy page in place of the host answer is a failed request, not a frozen
   await expect(page.locator('#pairing-prompt')).toHaveText("Couldn't get a code from the host.", { timeout: 15_000 });
   await pairingTurn();
   await page.locator('#pairing-again').click();
+  await codeShown(page);
   await admit(laptop, { page }, 'room-proxy');
   expect(interstitials, 'rig: polls met the proxy page first').toBeLessThan(0);
 });
@@ -217,6 +235,7 @@ test('one tap on a phone selects the code', LAN, async ({ browser }) => {
     const page = await context.newPage();
     await pairingTurn();
     await page.goto(host.lanUrl('/?screen=room-tap'));
+    await codeShown(page);
     await expect(code(page)).toHaveText(/^[0-9]{6}$/, { timeout: 15_000 });
     const shown = await code(page).textContent();
 
