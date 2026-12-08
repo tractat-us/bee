@@ -229,7 +229,12 @@ class BeeHost private constructor(
             lateinit var endpoints: HostEndpoints
             val listeners = listenersFor(config.reach, config.unencrypted, tls)
             val port = sharedPort(config.port, listeners)
-            val server = embeddedServer(Netty, configure = { listeners.forEach { it.connect(this, port) } }) {
+            // HTTP/1.1 alone: a browser offers HTTP/2 over TLS, which carries no `Host` header,
+            // only `:authority`, and the site gate reads `Host` (docs/architecture/transport.md).
+            val server = embeddedServer(Netty, configure = {
+                enableHttp2 = false
+                listeners.forEach { it.connect(this, port) }
+            }) {
                 endpoints = mountEndpoints(stores.boardId, pairing, config.siteRule(), peers, ArrivalAddress.DIRECT, desk, invitation, proofs)
                 bridges.mount(this)
             }

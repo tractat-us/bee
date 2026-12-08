@@ -208,6 +208,11 @@ state (`TrustPageTest`):
 | `/ca.mobileconfig` | an Apple configuration profile whose one `com.apple.security.root` payload holds that DER, `application/x-apple-aspen-config`: what an iPhone installs. Its UUIDs derive from the pin, so a second install replaces the first |
 | `/trust` | a short page with the one download for the visitor's platform, by User-Agent, and its steps from the client table below, then "open your join link again" |
 
+**The host speaks HTTP/1.1 alone.** A browser offers HTTP/2 over TLS, which carries no `Host`
+header, only `:authority`, and the site gate reads `Host`, so every browser call was refused. Netty's
+HTTP/2 is off (`BeeHost.start`), so a browser gets HTTP/1.1 and its `Host`
+(`ListenerTest.aClientThatAsksForHttp2GetsHttp1AndTheBoard`).
+
 The profile puts kuilt's DER bytes in a template; bee reads and builds no certificate. Whether
 each platform honours the CA's name constraint, and the steps as written, wait on Iain's checks on
 an iPhone, an Android phone and a Mac (G5).
