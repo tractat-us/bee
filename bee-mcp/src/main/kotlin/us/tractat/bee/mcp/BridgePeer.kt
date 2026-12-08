@@ -133,6 +133,6 @@ fun hostClaims(
     // Every bridge acts as its device until agents have personas of their own (tractat-us/kuilt#4195, bee#302).
     open = { node, linkScope -> ClaimsLink.overWebSocket(node, http, host, pin, linkScope, deviceKeys, ActAs.Device, clock, random) },
     // A dial's failure can name the URL it dialled, key and all: log it as the host describes it.
-    onFailure = { failure -> logger.warn { "The claims link failed; rebuilding it. ${host.describe(failure)}" } },
+    onFailure = { failure -> logger.warn { "The claims link failed; rebuilding it. ${host.explain(failure)}" } },
     retryDelay = ClaimsConnection.jitteredBackoff(random),
 )
