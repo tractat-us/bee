@@ -62,6 +62,27 @@ one to the other
 The page dials its sockets at the scheme and host it was loaded from
 ([`Main.kt`](../../bee-web/src/wasmJsMain/kotlin/us/tractat/bee/web/Main.kt)).
 
+### The host's TLS identity
+
+`HostTls` ([`HostTls.kt`](../../bee-host/src/main/kotlin/us/tractat/bee/host/HostTls.kt)) mints
+and keeps the certificate a `--lan` host will serve off loopback, on kuilt's `tls` package. Nothing
+serves it yet; slice 2 does.
+
+- **The CA** is kuilt's `HostCertificateAuthority`, minted once with `PermittedNames.LocalNetwork`
+  and a 3650-day life. Its common name, what a phone shows when asked to trust it, is
+  `bee host <its .local name>`.
+- **The leaf** lives 825 days and names `localhost`, `127.0.0.1`, `::1`, the machine's `.local`
+  name and each site-local IPv4 or unique-local IPv6 address it has (`HostTls.leafNames`). A
+  corporate name, a public, CGNAT or link-local address is left off: the CA can't vouch for it,
+  and the host still starts. The filter mirrors `LocalNetwork` until kuilt can say what it permits
+  (tractat-us/kuilt#4242).
+- **Kept** as kuilt's PEM in `<data dir>/tls/identity.pem`, owner-only, with `tls/` `rwx------`.
+  On each start the leaf is re-signed, same key and CA, when the names changed or it's within 30
+  days of its end, so every pin holds. A file that doesn't decode is moved to
+  `identity.pem.damaged-<epoch ms>`, never deleted, and a new CA is minted: the log says every
+  device must trust the host again. `--forget-devices` leaves `tls/` alone, since the pin is the
+  host's, not a device's.
+
 ## Future
 
 ### TLS off loopback, with a certificate the host mints
@@ -72,7 +93,8 @@ No domain, no issuing service, nothing that needs the internet. Folds
 into [`setup.md`](../setup.md) and [`try-bee.md`](../try-bee.md) when it lands.
 
 **The host is its own certificate authority.** On first start a `--lan` host mints two keys and
-keeps them in its data dir beside its pairing keys:
+keeps them in its data dir beside its pairing keys, as
+[§ The host's TLS identity](#the-hosts-tls-identity) builds:
 
 - **A host CA**, ECDSA P-256, long-lived, and **name-constrained** to what a LAN host can be:
   `localhost`, `.local`, loopback, and the private ranges (10/8, 172.16/12, 192.168/16,
@@ -140,8 +162,8 @@ peer that isn't loopback. Slice 2 proves which one works on macOS and Linux.
 
 **Slices, in order.** Each is one PR; the guard lands with the behaviour it guards.
 
-1.  **Mint and keep the host's identity.** The CA and leaf in the data dir; the leaf re-signed when
-    addresses change; the name constraint and the 825-day cap tested, on kuilt's API. Check name-constraint support on an iPhone, an Android phone, and a Mac.
+1.  **Mint and keep the host's identity.** Built: [§ The host's TLS identity](#the-hosts-tls-identity).
+    Left: check name-constraint support on an iPhone, an Android phone, and a Mac, with slice 6.
 2.  **Serve TLS off loopback.** A sealed `Listener`: `Loopback` takes no identity and binds only
     a loopback address; `Network` requires a `HostIdentity`. No other plain listener on a network
     address compiles, which is invariant 3's enforcer. The site gate takes the listener's own
