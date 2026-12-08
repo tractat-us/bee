@@ -12,6 +12,9 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import us.tractat.bee.core.BoardId
+import us.tractat.bee.core.HostAddress
+import us.tractat.bee.core.PairingWire
+import us.tractat.bee.mcp.peerHttpClient
 import us.tractat.kuilt.test.assertAll
 import us.tractat.kuilt.websocket.tls.HostCertificateAuthority
 import us.tractat.kuilt.websocket.tls.HostNames
@@ -92,6 +95,23 @@ class ListenerTest {
         assertEquals(host.boardId.value, body)
     }
 
+    /** The page reads the pin over the TLS its browser trusts; loopback and a plain LAN host have none to give. */
+    @Test
+    fun theCaPinIsServedOnTlsAlone() = runBlocking<Unit> {
+        val tls = start("--lan")
+        val pin = HostTlsIdentity.decode(dataDir.resolve(HostTls.DIR).resolve(HostTls.FILE).readBytes()).caPin.encoded
+        val link = HostAddress.parse("https://${lanAddress()}:${tls.port}/?k=${tls.pairing.joinKey.value}&ca=$pin")
+        val served = peerHttpClient(link).use { withTimeout(FENCE) { it.get("${link.http}${PairingWire.CA_PIN_PATH}").bodyAsText() } }
+        val onLoopback = plainClient().use { withTimeout(FENCE) { it.get("http://127.0.0.1:${tls.port}${PairingWire.CA_PIN_PATH}").status } }
+        val plain = start("--lan", "--unencrypted", data = dataDir.resolve("unencrypted"))
+        val unencrypted = plainClient().use { withTimeout(FENCE) { it.get("http://${lanAddress()}:${plain.port}${PairingWire.CA_PIN_PATH}").status } }
+        assertAll(
+            { assertEquals(pin, served) },
+            { assertEquals(HttpStatusCode.NotFound, onLoopback) },
+            { assertEquals(HttpStatusCode.NotFound, unencrypted) },
+        )
+    }
+
     @Test
     fun eachReachHasItsListeners() {
         val identity = mintIdentity(HostNames(listOf("localhost", "alice.local"), listOf(ip("127.0.0.1"), ip("::1"), ip("192.168.1.20"), ip("fd12::1"))))
@@ -110,8 +130,8 @@ class ListenerTest {
         )
     }
 
-    private suspend fun start(vararg flags: String): BeeHost {
-        val config = HostConfig.fromArgs(listOf(*flags, "--port", "0", "--data-dir", dataDir.toString()), Path.of("/nonexistent")) { null }
+    private suspend fun start(vararg flags: String, data: Path = dataDir): BeeHost {
+        val config = HostConfig.fromArgs(listOf(*flags, "--port", "0", "--data-dir", data.toString()), Path.of("/nonexistent")) { null }
         return BeeHost.start(scope, config).also(started::add)
     }
 

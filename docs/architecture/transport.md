@@ -33,8 +33,8 @@ plugin, the scripts that print links, and the docs that teach them.
 **Plain HTTP and `ws://` are loopback's, and `--unencrypted`'s.** A `--lan` host serves TLS on its
 LAN addresses ([§ The host's listeners](#the-hosts-listeners)), and its join links carry the
 CA's pin ([§ Join links](#join-links)), which the bridge dials pinned
-([§ The bridge pins](#the-bridge-pins)); a teammate's Claude and the browser come in slices 5 to
-7. On loopback plain HTTP costs nothing: browsers treat
+([§ The bridge pins](#the-bridge-pins)), as a teammate's Claude does through it
+([§ A teammate's Claude](#a-teammates-claude)); the browser's trust step comes in slice 6. On loopback plain HTTP costs nothing: browsers treat
 `http://localhost` and `http://127.0.0.1` as secure contexts. On the LAN, under `--unencrypted`, it
 costs three things:
 
@@ -57,7 +57,6 @@ Where plain HTTP is assumed today, in the order a request meets it:
 | [`bin/bee-bundle`](../../bin/bee-bundle) | scrape `bee host on http`; print `http://` links and the `claude mcp add` lines; write `BEE_HOST ws://127.0.0.1:<port>` |
 | `DEFAULT_HOST` ([`BeeHostVariable.kt`](../../bee-mcp/src/main/kotlin/us/tractat/bee/mcp/BeeHostVariable.kt)) | `ws://127.0.0.1:8233` |
 | `HttpBridges` ([`HttpBridges.kt`](../../bee-mcp/src/main/kotlin/us/tractat/bee/mcp/HttpBridges.kt)) | the host's own `/mcp` bridge dials `ws://127.0.0.1` |
-| `McpCommand` ([`BringYourClaude.kt`](../../bee-web/src/wasmJsMain/kotlin/us/tractat/bee/web/BringYourClaude.kt)) | a teammate's Claude joins by `claude mcp add --transport http` at the page's origin |
 | the plugin's `board_url` ([`plugin.json`](../../plugins/bee/.claude-plugin/plugin.json)) | defaults to `http://127.0.0.1:8233/mcp` |
 | [`setup.md`](../setup.md), [`try-bee.md`](../try-bee.md), [`plugin.md`](../plugin.md) | teach `http://` links and `/mcp` URLs |
 | e2e (`playwright.config.mjs`, `host.mjs`, the LAN specs) and `brew-release.yml`'s smoke test | `http://` base URLs |
@@ -174,6 +173,27 @@ bridge's and the companion's client from the `HostAddress` they dial:
   `/board-id` alone, which carries no key and no board: the bridge's pin and the browser's check
   trust the host, not the probe.
 
+### A teammate's Claude
+
+A keyed page on a `--lan` host's TLS origin offers no `claude mcp add --transport http` line:
+Claude's and Codex's HTTP clients can't pin, and don't trust the host's CA. `McpCommand.Bridge`
+([`BringYourClaude.kt`](../../bee-web/src/wasmJsMain/kotlin/us/tractat/bee/web/BringYourClaude.kt))
+offers bee's bridge instead:
+
+```
+claude mcp remove --scope user bee >/dev/null 2>&1; claude mcp add --scope user bee --env BEE_HOST='<origin>/?k=<key>&ca=<pin>' --env BEE_SESSION_NAME='<name>' -- bee-mcp
+```
+
+and `codex mcp add bee --env … -- bee-mcp` for Codex, each value one single-quoted shell word.
+
+- **The page reads the pin from the host.** `GET /ca-pin` answers the CA's pin as plain text,
+  open and `no-store`, on a TLS arrival only: 404 on loopback, under `--unencrypted` and on a
+  hosted board (`ListenerTest.theCaPinIsServedOnTlsAlone`). The page fetches it over the TLS its
+  browser already trusts, so the pin it hands on is the one that browser checked.
+- **Elsewhere the lines stay.** Loopback, a hosted board's public `https://` and an
+  `--unencrypted` page keep `McpCommand.of`'s lines (`McpCommandTest`). The plugin's `board_url`
+  stays loopback-only until #145's `bee_join(link)`.
+
 ## Future
 
 ### TLS off loopback, with a certificate the host mints
@@ -263,9 +283,10 @@ bind on macOS and Linux ([§ The host's listeners](#the-hosts-listeners)).
 4.  **The bridge pins.** Built: [§ The bridge pins](#the-bridge-pins). `peerHttpClient` takes the
     `HostAddress` rather than its trust alone, since a pinned client must also name the host it
     dials.
-5.  **A teammate's Claude joins by the bridge.** `McpCommand` stops offering the HTTP MCP line off
-    loopback and offers the bridge instead. The plugin's `board_url` stays loopback-only until
-    #145's `bee_join(link)` lands.
+5.  **A teammate's Claude joins by the bridge.** Built:
+    [§ A teammate's Claude](#a-teammates-claude). Left: the Homebrew formula links `bee-up`,
+    `bee-join` and `bee-session-start-hook`, not `bee-mcp`, so the line's `-- bee-mcp` needs the
+    formula to link the bridge too.
 6.  **The browser's trust page.** `/ca.crt`, `/ca.mobileconfig`, and the page that serves them.
     Needs real-iPhone and Android validation.
 7.  **Docs and e2e.** `setup.md`, `try-bee.md`, `plugin.md` and `bin/bee-bundle`'s help teach the

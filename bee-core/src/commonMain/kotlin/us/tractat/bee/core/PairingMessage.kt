@@ -107,6 +107,13 @@ object PairingWire {
      */
     const val CA_PARAM: String = "ca"
 
+    /**
+     * Where a `--lan` host answers its CA's pin, as [CA_PARAM] carries it, as plain text: open, and
+     * only over TLS. A page reads it over the connection its browser already trusts, to hand a
+     * teammate's Claude a join link the bridge can pin.
+     */
+    const val CA_PIN_PATH: String = "/ca-pin"
+
     /** The query parameter naming a room screen (A7), on the page's URL and the pairing channel. */
     const val SCREEN_PARAM: String = "screen"
 }

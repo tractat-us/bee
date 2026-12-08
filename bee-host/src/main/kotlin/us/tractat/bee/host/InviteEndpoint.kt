@@ -115,6 +115,16 @@ private const val MAX_KEPT_BYTES = 64
  *   mistaken for; 503 when the host couldn't record the use, and so gave no key.
  */
 fun Route.inviteEndpoint(invitation: Invitation, pairing: Pairing, peers: PeerAddress, arrivals: ArrivalAddress) {
+    // A TLS host's CA pin, open like the page itself: it's no secret, and a page reads it over the
+    // TLS its browser already trusts. Not on loopback, under --unencrypted or on a hosted board.
+    get(PairingWire.CA_PIN_PATH) {
+        call.response.header(HttpHeaders.CacheControl, "no-store")
+        if (invitation is Invitation.Open && arrivals.of(call).scheme == Listener.HTTPS) {
+            call.respondText(invitation.tls.caPin.encoded)
+        } else {
+            call.respond(HttpStatusCode.NotFound, "This host's CA pin is served over its TLS listener alone.")
+        }
+    }
     post(InviteLinks.PATH) {
         call.response.header(HttpHeaders.CacheControl, "no-store")
         if (invitation !is Invitation.Public) return@post call.respond(HttpStatusCode.NotFound, "Only a hosted board mints invites: this one's join link is at GET.")
