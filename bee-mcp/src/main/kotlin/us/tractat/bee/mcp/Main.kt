@@ -9,6 +9,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -63,6 +65,7 @@ fun main() {
     peer.start()
     val anotherBoard = CompletableDeferred<AnotherBoard>()
     endOnAnotherBoard(board, pin, http, host, bridgeScope, anotherBoard)
+    sayWhyTheFirstDialFailed(board, host, bridgeScope)
     runBlocking { bridge.announce() }
     logger.info { "bee-mcp ${ProcessHandle.current().pid()} starts as ${identity.current.value}, on $host" }
 
@@ -91,6 +94,17 @@ fun main() {
     logger.info { "bee-mcp ends." }
     // Closed up first: the run file went with ClearControl's use-block, the clients just above.
     if (anotherBoard.isCompleted) exitProcess(EXIT_ANOTHER_BOARD)
+}
+
+/**
+ * The board redials on its own, but a first dial that fails says why, once: in words when the
+ * host's certificate isn't from the CA the join link pins ([explain]), never as a raw throwable.
+ */
+private fun sayWhyTheFirstDialFailed(board: BoardClient, host: HostAddress, scope: CoroutineScope) {
+    scope.launch {
+        val failure = board.lastFailure.filterNotNull().first()
+        logger.warn { "bee-mcp couldn't reach its host at $host; it keeps trying. ${host.explain(failure)}" }
+    }
 }
 
 /**
