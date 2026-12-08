@@ -11,15 +11,20 @@ import kotlinx.serialization.Serializable
  *
  * @param numeric the link at each IPv4 address the host has on the network, the likeliest first:
  *   what a phone opens, since not every phone resolves `.local` names
- * @param named the link at the host's `.local` name, or a hosted board's public URL
+ * @param named the link at the host's `.local` name, or a hosted board's public URL; null when a
+ *   `--lan` host's certificate names no `.local` name, so a link by name would fail its TLS check
  * @param joins where a device that opens the link can join from: the room's network, or anywhere
  *   for a hosted board (bee#145), which any admitted page may ask, and whose answer is its bare
  *   public URL: the page mints the link it shows ([InviteWire], bee#215)
  */
 @Serializable
-data class InviteLinks(val numeric: List<String>, val named: String, val joins: Joins = Joins.OnThisNetwork) {
+data class InviteLinks(val numeric: List<String>, val named: String?, val joins: Joins = Joins.OnThisNetwork) {
+    init {
+        require(numeric.isNotEmpty() || named != null) { "an invite carries at least one link" }
+    }
+
     /** The one link a QR code carries: the first numeric one, else the named one. */
-    val primary: String get() = numeric.firstOrNull() ?: named
+    val primary: String get() = numeric.firstOrNull() ?: checkNotNull(named)
 
     /** Where a device that opens the link can join from. */
     @Serializable

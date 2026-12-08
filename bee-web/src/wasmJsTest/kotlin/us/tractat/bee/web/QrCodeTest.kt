@@ -4,6 +4,7 @@ import us.tractat.kuilt.test.assertAll
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 /**
  * [QrCode] against a reference encoder's output ([QrVectors], from segno), module for module: a
@@ -42,6 +43,16 @@ class QrCodeTest {
             { assertEquals(5, QrCode.of("http://192.168.1.23:8233/?k=Zk3v_9QmT2xLr8bNcY4wHs1aPdE6uJgKoV0iRtXyBfM").version) },
             { assertEquals(10, QrCode.of("x".repeat(213)).version) },
             { assertFailsWith<IllegalArgumentException> { QrCode.of("x".repeat(214)) } },
+        )
+    }
+
+    /** A TLS join link carries the host's pin too, and a phone's name the pane adds: the longest address still fits. */
+    @Test
+    fun aJoinLinkWithItsPinFits() {
+        val link = "https://192.168.100.200:8233/?k=Zk3v_9QmT2xLr8bNcY4wHs1aPdE6uJgKoV0iRtXyBfM&ca=wXj99HtPuQVrT_jSM2wxwfSmlb1p2AuVDpjgJOBM20s"
+        assertAll(
+            { assertTrue(QrCode.of(link).version <= QrCode.MAX_VERSION) },
+            { assertTrue(QrCode.of("$link&name=Somebody+With+A+Long+Name+of+40+chars").version <= QrCode.MAX_VERSION) },
         )
     }
 }

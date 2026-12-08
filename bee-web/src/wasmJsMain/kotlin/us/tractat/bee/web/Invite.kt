@@ -274,7 +274,7 @@ internal class InvitePane(container: Element) {
         val typed = name.value
         if (typed.isBlank()) return display(given)
         val person = InviteWire.nameOrNull(typed) ?: return unshow(NAME_RULE)
-        display(InviteLinks(given.numeric.map { withName(it, person) }, withName(given.named, person), given.joins))
+        display(InviteLinks(given.numeric.map { withName(it, person) }, given.named?.let { withName(it, person) }, given.joins))
     }
 
     /** Shows [links]: the primary one as a code and as text, and the rest in a list. */
@@ -284,7 +284,7 @@ internal class InvitePane(container: Element) {
         code.appendChild(qrSvg(links.primary))
         line.textContent = links.primary
         while (others.firstChild != null) others.removeChild(others.firstChild!!)
-        val rest = (links.numeric + links.named).distinct() - links.primary
+        val rest = (links.numeric + listOfNotNull(links.named)).distinct() - links.primary
         rest.forEach { other -> others.appendChild(element("li", "").also { it.textContent = other }) }
         if (rest.isEmpty()) others.remove() else pane.appendChild(others)
     }
