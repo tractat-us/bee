@@ -2,14 +2,21 @@
 // bridges' installs) and starts a real bee-host from it on a free loopback port, with a throwaway data dir,
 // and global-setup.mjs seeds fixture surfaces onto it through `:bee-host:e2eSeed`.
 //
-// The host's command line (`--port <n> --data-dir <dir> --host-name <name>`) is fixed here, for
-// HostConfig to read.
+// The host's command line (`--port <n> --data-dir <dir>`) is fixed here, for HostConfig to read.
+//
+// Two projects. `chromium` opens pages on loopback, plain HTTP. `lan-tls` runs the tests tagged
+// `@lan` (host.mjs's LAN): pages that open a `--lan` host at this machine's LAN address, over TLS,
+// as a phone in the room would. Its Chromium trusts the run's one host CA by SPKI
+// (`--ignore-certificate-errors-spki-list`), since a browser context can't be given a CA. That
+// skips the CA's name-constraint check; Iain's checks on real devices prove that part
+// (docs/architecture/transport.md). A machine with no LAN address has no `lan-tls` project.
 import { defineConfig, devices } from '@playwright/test';
 import { mkdtempSync, readdirSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { LAN_ADDRESS, NO_LAN } from './host.mjs';
 
 /** A port free on loopback now. The host binds it a moment later. */
 async function freePort() {
@@ -42,6 +49,11 @@ const hasSpecs = readdirSync(here).some((f) => f.endsWith('.spec.mjs'));
 // globalSetup. --no-watch-fs: file watching can miss an edit and leave a stale page bundle
 // (bee#102). CI builds the installs in an earlier step and sets BEE_E2E_PREBUILT=1 to skip it.
 const prebuilt = !!process.env.BEE_E2E_PREBUILT;
+
+// Said once, by the runner, not again by each worker; and as a warning on a GitHub runner.
+if (!LAN_ADDRESS && process.env.TEST_WORKER_INDEX === undefined) {
+  console.warn(process.env.GITHUB_ACTIONS ? `::warning::${NO_LAN}` : NO_LAN);
+}
 const build = prebuilt
   ? ''
   : './gradlew :bee-host:installDist :bee-mcp:installDist :bee-companion:installDist --no-watch-fs --console=plain -q && ';
@@ -67,15 +79,22 @@ export default defineConfig({
     trace: 'retain-on-failure',
   },
   projects: [
-    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+    { name: 'chromium', grepInvert: /@lan/, use: { ...devices['Desktop Chrome'] } },
+    // The workers read the CA's SPKI from the environment global-setup.mjs set before they started:
+    // the config is evaluated again in each worker.
+    ...(LAN_ADDRESS
+      ? [{
+        name: 'lan-tls',
+        grep: /@lan/,
+        use: { ...devices['Desktop Chrome'], launchOptions: { args: [`--ignore-certificate-errors-spki-list=${process.env.BEE_E2E_CA_SPKI}`] } },
+      }]
+      : []),
     // WebKit on demand, one project per run, since a spec's beforeAll owns the shared board:
     // `BEE_E2E_WEBKIT=1 npx playwright test --project=webkit sketch.spec.mjs`. CI installs Chromium only.
-    ...(process.env.BEE_E2E_WEBKIT ? [{ name: 'webkit', use: { ...devices['Desktop Safari'] } }] : []),
+    ...(process.env.BEE_E2E_WEBKIT ? [{ name: 'webkit', grepInvert: /@lan/, use: { ...devices['Desktop Safari'] } }] : []),
   ],
   webServer: hasSpecs ? {
-    // `--host-name bee-lan.test`: bring-your-claude.spec.mjs reaches this shared host by that name,
-    // which the host refuses as a rebinding name otherwise (bee#45).
-    command: `${build}exec bee-host/build/install/bee-host/bin/bee-host --port ${port} --data-dir ${process.env.BEE_E2E_DATA_DIR} --host-name bee-lan.test`,
+    command: `${build}exec bee-host/build/install/bee-host/bin/bee-host --port ${port} --data-dir ${process.env.BEE_E2E_DATA_DIR}`,
     cwd: join(here, '..'),
     url: `${baseURL}/`,
     reuseExistingServer: false,
