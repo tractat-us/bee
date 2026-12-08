@@ -4,17 +4,16 @@
 // tests start one of their own beside the shared host, which isn't on the network. Elsewhere the
 // phone choice says why there is no code, and what to do.
 //
-// The keyed viewer is reached by a LAN name, `bee-lan.test`, which Chromium resolves to 127.0.0.1
-// (as in bring-your-claude.spec.mjs): the page takes itself for a LAN device holding a join link's
-// key. The host sees 127.0.0.1 and asks for no key, so any key will do here.
+// The tests tagged LAN open the host at this machine's LAN address over TLS, as a phone in the room
+// would: there the host sees a device off loopback, which needs the join link's key.
 import { test, expect } from '@playwright/test';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Host, freePort, onlineAs } from './host.mjs';
+import { Host, LAN, freePort } from './host.mjs';
 
-const LAN_NAME = 'bee-lan.test';
-test.use({ launchOptions: { args: [`--host-resolver-rules=MAP ${LAN_NAME} 127.0.0.1`] } });
+/** A TLS join link: `https://<address>:<port>/?k=<key>&ca=<pin>`. */
+const joinLink = (port) => new RegExp(`^https://[^/]+:${port}/\\?k=[A-Za-z0-9_-]+&ca=[A-Za-z0-9_-]+$`);
 
 const toggle = (page) => page.locator('#bar #join-toggle');
 const panel = (page) => page.locator('#join-panel');
@@ -25,7 +24,7 @@ const claude = (page) => page.locator('#bring-claude');
 let host;
 
 test.beforeAll(async () => {
-  host = new Host(await freePort(), mkdtempSync(join(tmpdir(), 'bee-invite-')), ['--lan', '--host-name', LAN_NAME]);
+  host = new Host(await freePort(), mkdtempSync(join(tmpdir(), 'bee-invite-')), ['--lan']);
   await host.start();
 });
 
@@ -47,11 +46,11 @@ function inviteRequests(page) {
   return seen;
 }
 
-test('the owner on loopback opens Join on the phone choice: a QR code of the join link, the link, and Copy', async ({ page, context, request }) => {
+test('the owner on loopback opens Join on the phone choice: a QR code of the join link, the link, and Copy', LAN, async ({ page, context, request }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   const links = await (await request.get(`${host.url}/invite`)).json();
-  const link = links.numeric[0] ?? links.named;
-  expect(link).toMatch(new RegExp(`^http://[^/]+:${host.port}/\\?k=[A-Za-z0-9_-]+$`));
+  const link = links.numeric[0];
+  expect(link).toMatch(joinLink(host.port));
 
   await openBoard(page, `${host.url}/?name=iain`);
   await expect(toggle(page)).toHaveText('Join');
@@ -79,8 +78,9 @@ test('the owner on loopback opens Join on the phone choice: a QR code of the joi
   expect(box.height).toBe(box.width);
   expect((await qr.locator('path').getAttribute('d')).length).toBeGreaterThan(1000);
 
-  // The host's other links, small: its `.local` name among them, never the one the code carries.
-  await expect(page.locator('#invite-others li')).toContainText([links.named]);
+  // The host's other links, small: its `.local` name among them when its certificate carries one,
+  // never the one the code carries.
+  if (links.named) await expect(page.locator('#invite-others li')).toContainText([links.named]);
   await expect(page.locator('#invite-others')).not.toContainText(link);
 
   await page.locator('#invite-copy').click();
@@ -113,9 +113,9 @@ test('the owner on loopback opens Join on the phone choice: a QR code of the joi
 // A link carries no name, so a phone that scans it joins as human:guest. "Name on the phone" puts
 // one in, only when someone types it: blank, the code is the host's link exactly, and the viewer's
 // own name never goes in by itself, since anyone in the room can scan a code on a shared screen.
-test('a name typed for the phone goes into the code, and the page that opens it joins under that name', async ({ page, browser, request }) => {
+test('a name typed for the phone goes into the code, and the page that opens it joins under that name', LAN, async ({ page, browser, request }) => {
   const links = await (await request.get(`${host.url}/invite`)).json();
-  const link = links.numeric[0] ?? links.named;
+  const link = links.numeric[0];
   await openBoard(page, `${host.url}/?name=iain`);
   await toggle(page).click();
   const qr = page.locator('#invite-qr');
@@ -130,7 +130,7 @@ test('a name typed for the phone goes into the code, and the page that opens it 
   const named = `${link}&name=Sam+Lee`;
   await expect(qr).toHaveAttribute('data-text', named);
   await expect(page.locator('#invite-link')).toHaveText(named);
-  await expect(page.locator('#invite-others li')).toContainText([`${links.named}&name=Sam+Lee`]);
+  if (links.named) await expect(page.locator('#invite-others li')).toContainText([`${links.named}&name=Sam+Lee`]);
 
   // A name the board wouldn't take: no code, and why.
   await field.fill('sam:bot');
@@ -148,23 +148,25 @@ test('a name typed for the phone goes into the code, and the page that opens it 
   await expect(field).toHaveValue('');
   await expect(qr).toHaveAttribute('data-text', link);
 
-  // The phone: the code's link as it reads, at the LAN name, which the page takes for a device on the network.
+  // The phone: the code's link as it reads, over TLS at this machine's LAN address.
   await field.fill('Sam Lee');
-  const scanned = new URL(await qr.getAttribute('data-text'));
+  const scanned = await qr.getAttribute('data-text');
   const phonePage = await browser.newPage();
   try {
-    await openBoard(phonePage, `http://${LAN_NAME}:${host.port}${scanned.pathname}${scanned.search}`);
-    await expect(phonePage.locator('#status')).toHaveText(onlineAs('Sam Lee'));
+    await openBoard(phonePage, scanned);
+    await expect(phonePage.locator('#status')).toHaveText('online as Sam Lee');
   } finally {
     await phonePage.close();
   }
 });
 
 // A keyed page asks, since on a hosted board its owner is a keyed page too (bee#145); a LAN host
-// refuses it, even from this machine by the LAN name, so its key goes no further.
-test('a keyed viewer gets no code: the host refuses it the link, and the phone choice sends it to the board\'s computer', async ({ page }) => {
+// refuses it, so its key goes no further.
+test('a keyed viewer gets no code: the host refuses it the link, and the phone choice sends it to the board\'s computer', LAN, async ({ page, request }) => {
+  const link = new URL((await (await request.get(`${host.url}/invite`)).json()).numeric[0]);
+  const key = link.searchParams.get('k');
   const refused = page.waitForResponse((response) => new URL(response.url()).pathname === '/invite');
-  await openBoard(page, `http://${LAN_NAME}:${host.port}/?name=sam&k=e2e-lan-key`);
+  await openBoard(page, `${link.origin}/?name=sam&k=${key}`);
   expect((await refused).status()).toBe(403);
   await toggle(page).click();
   await expect(page.locator('#invite-unreachable')).toHaveText(
@@ -172,7 +174,7 @@ test('a keyed viewer gets no code: the host refuses it the link, and the phone c
   );
   await expect(page.locator('#invite-qr')).toHaveCount(0);
   await page.locator('#join-claude').click();
-  await expect(page.locator('#bring-claude-command')).toContainText('k=e2e-lan-key');
+  await expect(page.locator('#bring-claude-command')).toContainText(`k=${key}`);
 });
 
 test('a room screen gets no Join, and never asks for the link', async ({ page }) => {
@@ -199,10 +201,9 @@ test('on a host without --lan the phone choice says how to restart it, in place 
   await expect(page.locator('#invite-link')).toHaveCount(0);
 });
 
-test('a caller off loopback is refused the link, whatever header it sends', async ({ request }) => {
+test('a caller off loopback is refused the link, whatever header it sends', LAN, async ({ request }) => {
   const links = await (await request.get(`${host.url}/invite`)).json();
   const lan = links.numeric[0];
-  test.skip(lan === undefined, 'This runner has no IPv4 address on a network, so no call can reach the host off loopback.');
   // Dialled at the machine's own LAN address, the TCP peer is that address, not loopback: a
   // header claiming loopback must not stand in for it.
   const key = new URL(lan).searchParams.get('k');
