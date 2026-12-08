@@ -34,7 +34,8 @@ plugin, the scripts that print links, and the docs that teach them.
 LAN addresses ([§ The host's listeners](#the-hosts-listeners)), and its join links carry the
 CA's pin ([§ Join links](#join-links)), which the bridge dials pinned
 ([§ The bridge pins](#the-bridge-pins)), as a teammate's Claude does through it
-([§ A teammate's Claude](#a-teammates-claude)); the browser's trust step comes in slice 6. On loopback plain HTTP costs nothing: browsers treat
+([§ A teammate's Claude](#a-teammates-claude)); a browser on another device trusts the host once, from its
+[trust page](#the-browsers-trust-page). On loopback plain HTTP costs nothing: browsers treat
 `http://localhost` and `http://127.0.0.1` as secure contexts. On the LAN, under `--unencrypted`, it
 costs three things:
 
@@ -194,6 +195,28 @@ and `codex mcp add bee --env … -- bee-mcp` for Codex, each value one single-qu
   `--unencrypted` page keep `McpCommand.of`'s lines (`McpCommandTest`). The plugin's `board_url`
   stays loopback-only until #145's `bee_join(link)`.
 
+### The browser's trust page
+
+A browser can't pin, so it trusts the host's CA once, from routes the host serves on a TLS arrival
+alone ([`TrustPage.kt`](../../bee-host/src/main/kotlin/us/tractat/bee/host/TrustPage.kt)). None is
+served on loopback, under `--unencrypted` or on a hosted board, and none carries a key or board
+state (`TrustPageTest`):
+
+| Route | What it serves |
+|---|---|
+| `/ca.crt` | the CA certificate, DER, `application/x-x509-ca-cert`: what macOS, Android, Windows and Linux import |
+| `/ca.mobileconfig` | an Apple configuration profile whose one `com.apple.security.root` payload holds that DER, `application/x-apple-aspen-config`: what an iPhone installs. Its UUIDs derive from the pin, so a second install replaces the first |
+| `/trust` | a short page with the one download for the visitor's platform, by User-Agent, and its steps from the client table below, then "open your join link again" |
+
+**The host speaks HTTP/1.1 alone.** A browser offers HTTP/2 over TLS, which carries no `Host`
+header, only `:authority`, and the site gate reads `Host`, so every browser call was refused. Netty's
+HTTP/2 is off (`BeeHost.start`), so a browser gets HTTP/1.1 and its `Host`
+(`ListenerTest.aClientThatAsksForHttp2GetsHttp1AndTheBoard`).
+
+The profile puts kuilt's DER bytes in a template; bee reads and builds no certificate. Whether
+each platform honours the CA's name constraint, and the steps as written, wait on Iain's checks on
+an iPhone, an Android phone and a Mac (G5).
+
 ## Future
 
 ### TLS off loopback, with a certificate the host mints
@@ -287,8 +310,8 @@ bind on macOS and Linux ([§ The host's listeners](#the-hosts-listeners)).
     [§ A teammate's Claude](#a-teammates-claude). Left: the Homebrew formula links `bee-up`,
     `bee-join` and `bee-session-start-hook`, not `bee-mcp`, so the line's `-- bee-mcp` needs the
     formula to link the bridge too.
-6.  **The browser's trust page.** `/ca.crt`, `/ca.mobileconfig`, and the page that serves them.
-    Needs real-iPhone and Android validation.
+6.  **The browser's trust page.** Built: [§ The browser's trust page](#the-browsers-trust-page).
+    Left: G5, Iain's real-device checks, then what they found goes in that section.
 7.  **Docs and e2e.** `setup.md`, `try-bee.md`, `plugin.md` and `bin/bee-bundle`'s help teach the
     `https://` links. Today's plain LAN specs move to a TLS `--lan` e2e project beside the
     loopback one. `bee-up` drops its plain-HTTP warning.

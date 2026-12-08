@@ -23,7 +23,11 @@ import us.tractat.kuilt.websocket.tls.LeafLifetime
 import us.tractat.kuilt.websocket.tls.PermittedNames
 import us.tractat.kuilt.websocket.tls.caPinningTrustManager
 import java.net.InetAddress
+import java.net.URI
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
 import java.nio.file.Files
+import javax.net.ssl.SSLContext
 import java.nio.file.Path
 import kotlin.io.path.readBytes
 import kotlin.test.AfterTest
@@ -35,6 +39,7 @@ import kotlin.test.assertNotEquals
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.toJavaDuration
 
 /**
  * The host's listeners on real sockets (`docs/architecture/transport.md` invariant 3): a `--lan`
@@ -75,6 +80,27 @@ class ListenerTest {
         assertAll(
             { assertEquals(host.boardId.value, plain) },
             { assertEquals(host.boardId.value, pinned) },
+        )
+    }
+
+    /**
+     * A browser offers HTTP/2 over TLS, which carries no `Host` header, only `:authority`, so the
+     * site gate would refuse every call it made. The TLS listener offers HTTP/1.1 alone, so a
+     * client that asks for HTTP/2 gets HTTP/1.1, with its `Host`, and the board.
+     */
+    @Test
+    fun aClientThatAsksForHttp2GetsHttp1AndTheBoard() = runBlocking<Unit> {
+        val host = start("--lan")
+        val identity = HostTlsIdentity.decode(dataDir.resolve(HostTls.DIR).resolve(HostTls.FILE).readBytes())
+        val tls = SSLContext.getInstance("TLS").apply { init(null, arrayOf(caPinningTrustManager(identity.caPin, Clock.System)), null) }
+        val response = java.net.http.HttpClient.newBuilder().version(java.net.http.HttpClient.Version.HTTP_2).sslContext(tls).build().use { client ->
+            val request = HttpRequest.newBuilder(URI("https://${lanAddress()}:${host.port}${BoardId.PATH}")).timeout(FENCE.toJavaDuration()).build()
+            client.send(request, HttpResponse.BodyHandlers.ofString())
+        }
+        assertAll(
+            { assertEquals(java.net.http.HttpClient.Version.HTTP_1_1, response.version()) },
+            { assertEquals(200, response.statusCode()) },
+            { assertEquals(host.boardId.value, response.body()) },
         )
     }
 

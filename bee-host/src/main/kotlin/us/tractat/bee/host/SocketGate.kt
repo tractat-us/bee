@@ -220,6 +220,7 @@ fun Application.mountEndpoints(
         }
         pairingEndpoint(PairingPolls(desk, this@mountEndpoints, SecureRandom()), peers)
         inviteEndpoint(invitation, pairing, peers, arrivals)
+        trustPage(invitation, arrivals)
         staticResources("/", "web") { modify { _, call -> call.response.header(BeeHost.CSP_HEADER, BeeHost.PAGE_CSP) } }
     }
     return HostEndpoints(relay, claims)
