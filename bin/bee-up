@@ -185,8 +185,23 @@ if [ "$started" = 1 ]; then
 fi
 echo
 echo "  You, in a browser:   $me"
-join=$(sed -n 's/.*Join link, no code: \(http[^ ]*\).*/\1/p' "$log" | tail -1)
-if [ -n "$join" ]; then
+# This run's join links, one a line: under TLS each is https:// and carries the host's ca= pin.
+run=$(grep -n 'bee host on http' "$log" | tail -1 | cut -d: -f1)
+links=$(tail -n +"${run:-1}" "$log" | sed -n 's/.*Join link, no code: \(http[^ ]*\).*/\1/p')
+join=$(printf '%s\n' "$links" | tail -1)
+if [ -n "$join" ] && [ "${join#https://}" != "$join" ]; then
+    # A phone may not resolve .local names: the first link at an address goes on the clipboard.
+    first=$(printf '%s\n' "$links" | grep -v '^https://[^/]*\.local:' | head -1)
+    [ -n "$first" ] || first=$(printf '%s\n' "$links" | head -1)
+    echo
+    echo "  A coworker joins with one of these links (it admits whoever holds it, across restarts, until bee-up --new-link):"
+    printf '%s\n' "$links" | sed 's/^/      /'
+    echo "  They open it in a browser (add &name=<them>), and run:  bee-join '<link>' --name <them>"
+    echo "  Their Claude joins through bee-join too: the link's ca= is how it knows this host is yours."
+    if command -v pbcopy >/dev/null 2>&1 && printf '%s' "$first" | pbcopy; then
+        echo "  Copied $first to your clipboard."
+    fi
+elif [ -n "$join" ]; then
     key=${join##*\?k=}
     ips=$( (ifconfig 2>/dev/null || ip -4 addr 2>/dev/null) | sed -n 's/.*inet \(addr:\)\{0,1\}\([0-9.]*\).*/\2/p' | grep -v -e '^127\.' -e '^169\.254\.' || true)
     echo
