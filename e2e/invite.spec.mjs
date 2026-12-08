@@ -11,7 +11,7 @@ import { test, expect } from '@playwright/test';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Host, freePort } from './host.mjs';
+import { Host, freePort, onlineAs } from './host.mjs';
 
 const LAN_NAME = 'bee-lan.test';
 test.use({ launchOptions: { args: [`--host-resolver-rules=MAP ${LAN_NAME} 127.0.0.1`] } });
@@ -154,7 +154,7 @@ test('a name typed for the phone goes into the code, and the page that opens it 
   const phonePage = await browser.newPage();
   try {
     await openBoard(phonePage, `http://${LAN_NAME}:${host.port}${scanned.pathname}${scanned.search}`);
-    await expect(phonePage.locator('#status')).toHaveText(/^online as Sam Lee$/);
+    await expect(phonePage.locator('#status')).toHaveText(onlineAs('Sam Lee'));
   } finally {
     await phonePage.close();
   }

@@ -14,7 +14,7 @@ import { test, expect } from '@playwright/test';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Host, freePort } from './host.mjs';
+import { Host, freePort, onlineAs } from './host.mjs';
 
 const HOSTED_NAME = 'bee-hosted.test';
 const OWNER_KEY = 'fake-owner-key-for-e2e-only-00000000000000000';
@@ -128,7 +128,7 @@ test('the owner admits a teammate by code, and the teammate brings their Claude 
   const alex = await device(browser, '203.0.113.21');
   await alex.goto(`${origin}/?name=alex`);
   await admit(owner, alex);
-  await expect(alex.locator('#status')).toHaveText(/^online as alex$/);
+  await expect(alex.locator('#status')).toHaveText(onlineAs('alex'));
 
   const line = await lineOf(alex);
   expect(line.text).toContain('claude mcp add --scope user --transport http bee');
@@ -194,7 +194,7 @@ test('a name typed for the phone goes into the minted link, and the invite asks 
   await expect(jo.locator('#join-name')).toHaveValue('jo');
   await jo.locator('#join-submit').click();
   await boarded(jo);
-  await expect(jo.locator('#status')).toHaveText(/^online as jo$/);
+  await expect(jo.locator('#status')).toHaveText(onlineAs('jo'));
 });
 
 // bee#215: an invite admits whoever opens it, with nobody typing a code, and asks their name.
@@ -222,7 +222,7 @@ test('an invite link admits whoever opens it, under the name they give, and is r
   expect(sam.url(), 'the secret leaves the address bar at once').toBe(`${origin}/?name=sam`);
   await sam.locator('#join-submit').click();
   await boarded(sam);
-  await expect(sam.locator('#status')).toHaveText(/^online as sam$/);
+  await expect(sam.locator('#status')).toHaveText(onlineAs('sam'));
   await expect(owner.locator('#peers')).toContainText('sam');
 
   expect(requests.length, "rig: the page's requests were seen").toBeGreaterThan(0);
@@ -242,7 +242,7 @@ test('an invite link admits whoever opens it, under the name they give, and is r
   await robin.locator('#join-name').fill('robin');
   await robin.locator('#join-name').press('Enter');
   await boarded(robin);
-  await expect(robin.locator('#status')).toHaveText(/^online as robin$/);
+  await expect(robin.locator('#status')).toHaveText(onlineAs('robin'));
   expect((await lineOf(robin)).key).not.toBe(line.key);
 });
 
@@ -275,5 +275,5 @@ test('an invite the board never made says so, and offers pairing by code instead
   await expect(kim.locator('#join-problem')).toHaveText("This invite isn't one this board made.");
   await kim.locator('#join-pair').click();
   await admit(owner, kim);
-  await expect(kim.locator('#status')).toHaveText(/^online as kim$/);
+  await expect(kim.locator('#status')).toHaveText(onlineAs('kim'));
 });
