@@ -81,7 +81,7 @@ fun main(args: Array<String>) {
     val random = SecureRandom().asKotlinRandom()
     val clock = { Clock.System.now() }
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    val http = peerHttpClient()
+    val http = peerHttpClient(host)
     val author = ReplicaId("companion-${Uuid.random()}")
     // The companion's replica starts empty, so it belongs to the first board the host names: both
     // its sockets name that board from then on, its state is kept under it, and a wiped host

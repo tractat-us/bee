@@ -108,7 +108,8 @@ class HttpBridges internal constructor(
 
     private val supervisor = SupervisorJob(scope.coroutineContext[Job])
     private val work = CoroutineScope(scope.coroutineContext + supervisor + Dispatchers.Default)
-    private val http = peerHttpClient()
+    // Every bridge here dials this host on loopback, plain: one client serves them all.
+    private val http = peerHttpClient(HostAddress.parse("ws://127.0.0.1"))
     private val open = ConcurrentHashMap.newKeySet<Session>()
     private val byId = ConcurrentHashMap<String, Session>()
     private val departures = ConcurrentHashMap.newKeySet<Job>()
