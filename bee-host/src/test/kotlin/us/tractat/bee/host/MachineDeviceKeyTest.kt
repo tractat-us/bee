@@ -50,7 +50,7 @@ class MachineDeviceKeyTest {
     private val dir = Files.createTempDirectory("bee-machine-device-")
     private val home = dir.resolve("home")
     private val device = dir.resolve("device")
-    private val http = peerHttpClient()
+    private val http = peerHttpClient(HostAddress.parse("ws://127.0.0.1"))
     private val clock = { Clock.System.now() }
 
     @AfterTest

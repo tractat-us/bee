@@ -13,6 +13,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import us.tractat.bee.core.HostAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.CopyOnWriteArrayList
@@ -46,7 +47,7 @@ class PeerHttpTest {
         routing { webSocket(PATH) { for (frame in incoming) Unit } }
     }.start(wait = false)
     private val proxy = SeverableProxy(runBlocking { server.engine.resolvedConnectors().first().port })
-    private val http = peerHttpClient(interval)
+    private val http = peerHttpClient(HostAddress.parse("ws://127.0.0.1:${proxy.port}"), interval)
 
     @AfterTest
     fun stop() {
