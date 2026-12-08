@@ -28,7 +28,10 @@ export class Host {
   constructor(port, dataDir, flags = [], env = {}) {
     this.port = port;
     this.dataDir = dataDir;
-    this.flags = flags;
+    // A `--lan` host serves TLS off loopback (docs/architecture/transport.md slice 2), and these
+    // specs still dial it in plain HTTP. Until slice 7 moves them to a TLS project, a `--lan` host
+    // here runs `--unencrypted`.
+    this.flags = flags.includes('--lan') && !flags.includes('--unencrypted') ? [...flags, '--unencrypted'] : flags;
     this.env = env;
     this.url = `http://127.0.0.1:${port}`;
     this.process = null;
