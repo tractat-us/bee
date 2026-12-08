@@ -103,7 +103,7 @@ class ListenerTest {
         val link = HostAddress.parse("https://${lanAddress()}:${tls.port}/?k=${tls.pairing.joinKey.value}&ca=$pin")
         val served = peerHttpClient(link).use { withTimeout(FENCE) { it.get("${link.http}${PairingWire.CA_PIN_PATH}").bodyAsText() } }
         val onLoopback = plainClient().use { withTimeout(FENCE) { it.get("http://127.0.0.1:${tls.port}${PairingWire.CA_PIN_PATH}").status } }
-        val plain = start("--lan", "--unencrypted")
+        val plain = start("--lan", "--unencrypted", data = dataDir.resolve("unencrypted"))
         val unencrypted = plainClient().use { withTimeout(FENCE) { it.get("http://${lanAddress()}:${plain.port}${PairingWire.CA_PIN_PATH}").status } }
         assertAll(
             { assertEquals(pin, served) },
@@ -130,8 +130,8 @@ class ListenerTest {
         )
     }
 
-    private suspend fun start(vararg flags: String): BeeHost {
-        val config = HostConfig.fromArgs(listOf(*flags, "--port", "0", "--data-dir", dataDir.toString()), Path.of("/nonexistent")) { null }
+    private suspend fun start(vararg flags: String, data: Path = dataDir): BeeHost {
+        val config = HostConfig.fromArgs(listOf(*flags, "--port", "0", "--data-dir", data.toString()), Path.of("/nonexistent")) { null }
         return BeeHost.start(scope, config).also(started::add)
     }
 
