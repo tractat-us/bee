@@ -57,10 +57,11 @@ class TrustPageTest {
     @Test
     fun theCaDownloadIsTheHostsCa() = host(open) { client ->
         val response = client.visit(CA_PATH)
+        val body = response.bodyAsBytes()
         assertAll(
             { assertEquals(HttpStatusCode.OK, response.status) },
             { assertEquals(ContentType("application", "x-x509-ca-cert"), response.contentType()?.withoutParameters()) },
-            { assertContentEquals(tls.authority.certificate.encoded, response.bodyAsBytes()) },
+            { assertContentEquals(tls.authority.certificate.encoded, body) },
         )
     }
 
