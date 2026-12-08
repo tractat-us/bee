@@ -175,9 +175,10 @@ class InviteEndpointTest {
         val tls = identity(HostNames(listOf("localhost"), listOf(ip(LAPTOP))))
         host(Invitation.Open({ listOf(OTHER_ADDRESS) }, tls)) { client ->
             val response = client.invite(LOOPBACK)
+            val body = response.bodyAsText()
             assertAll(
                 { assertEquals(HttpStatusCode.NotFound, response.status) },
-                { assertFalse(pairing.joinKey.value in response.bodyAsText()) },
+                { assertFalse(pairing.joinKey.value in body) },
             )
         }
     }
