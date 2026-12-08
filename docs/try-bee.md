@@ -82,7 +82,8 @@ board for a new link, then copy a new line from **Join**'s **A Claude**.
     xattr -dr com.apple.quarantine .
     ```
 
-    From the kit's folder, type `./bee-up` wherever this page says `bee-up`.
+    From the kit's folder, type `./bee-up` and `./bee-join` wherever this page says `bee-up` and
+    `bee-join`.
 
 2. Start your board:
 
@@ -92,9 +93,9 @@ board for a new link, then copy a new line from **Join**'s **A Claude**.
 
     It opens the board in your browser, prints a join link and copies it to your clipboard. Send
     that link to anyone you want on the board; they follow [Join someone's board](#join-someones-board).
-    To bring your phone, press **Join** and scan its code. The first time, the phone trusts the
-    board as in [Join someone's board](#join-someones-board) step 1: open the code's address with
-    `/trust` after it.
+    To bring your phone, press **Join** and scan its code. A phone trusts the board once before
+    that, as in [Join someone's board](#join-someones-board) step 1: it opens the code's address
+    with `/trust` after it.
     The first time, macOS asks whether `java` may accept incoming connections. Press **Allow**,
     or nobody else can reach you.
 
