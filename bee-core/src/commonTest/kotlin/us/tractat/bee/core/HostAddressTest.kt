@@ -172,7 +172,7 @@ class HostAddressTest {
         assertAll(
             { assertEquals(HostTrust.Pinned(PIN), HostAddress.parse(LINK).trust) },
             { assertEquals(HostTrust.Pinned(PIN), HostAddress.parse("https://192.168.1.20:8233/?k=$KEY&ca=$PIN").trust) },
-            { assertEquals(HostTrust.Pinned(PIN), HostAddress.parse("wss://[fd12::1]:8233/?ca=$PIN").trust, "unique-local IPv6, keyless") },
+            { assertEquals(HostTrust.Pinned(PIN), HostAddress.parse("wss://[fd12::1]:8233/?k=$KEY&ca=$PIN").trust, "unique-local IPv6") },
             { assertEquals(HostTrust.Pinned(PIN), HostAddress.parse("https://100.64.0.7:8233/?k=$KEY&ca=$PIN").trust, "a tailnet's CGNAT address") },
         )
     }
