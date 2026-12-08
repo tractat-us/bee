@@ -25,14 +25,16 @@ plugin, the scripts that print links, and the docs that teach them.
     Enforcer: `HostAddress.parse`
     ([`HostAddress.kt`](../../bee-core/src/commonMain/kotlin/us/tractat/bee/core/HostAddress.kt)):
     a network address parses only as `Pinned`, and only the page's own address, `ofPage`, trusts
-    its browser (`HostAddressTest`). The bridge dials with that pin from slice 4.
+    its browser (`HostAddressTest`). The bridge and the companion dial through
+    `peerHttpClient(host)`, which pins a `Pinned` host's CA and nothing else (`PinnedDialTest`).
 
 ## Current design
 
 **Plain HTTP and `ws://` are loopback's, and `--unencrypted`'s.** A `--lan` host serves TLS on its
 LAN addresses ([§ The host's listeners](#the-hosts-listeners)), and its join links carry the
-CA's pin ([§ Join links](#join-links)), though its clients don't dial them pinned until slices 4
-to 7. On loopback plain HTTP costs nothing: browsers treat
+CA's pin ([§ Join links](#join-links)), which the bridge dials pinned
+([§ The bridge pins](#the-bridge-pins)); a teammate's Claude and the browser come in slices 5 to
+7. On loopback plain HTTP costs nothing: browsers treat
 `http://localhost` and `http://127.0.0.1` as secure contexts. On the LAN, under `--unencrypted`, it
 costs three things:
 
@@ -52,7 +54,7 @@ Where plain HTTP is assumed today, in the order a request meets it:
 
 | Where | What it assumes |
 |---|---|
-| [`bin/bee-join`](../../bin/bee-join), [`bin/bee-bundle`](../../bin/bee-bundle) | scrape `bee host on http`; print `http://` links and the `claude mcp add` lines; write `BEE_HOST ws://127.0.0.1:<port>` |
+| [`bin/bee-bundle`](../../bin/bee-bundle) | scrape `bee host on http`; print `http://` links and the `claude mcp add` lines; write `BEE_HOST ws://127.0.0.1:<port>` |
 | `DEFAULT_HOST` ([`BeeHostVariable.kt`](../../bee-mcp/src/main/kotlin/us/tractat/bee/mcp/BeeHostVariable.kt)) | `ws://127.0.0.1:8233` |
 | `HttpBridges` ([`HttpBridges.kt`](../../bee-mcp/src/main/kotlin/us/tractat/bee/mcp/HttpBridges.kt)) | the host's own `/mcp` bridge dials `ws://127.0.0.1` |
 | `McpCommand` ([`BringYourClaude.kt`](../../bee-web/src/wasmJsMain/kotlin/us/tractat/bee/web/BringYourClaude.kt)) | a teammate's Claude joins by `claude mcp add --transport http` at the page's origin |
@@ -110,8 +112,10 @@ serves it yet; slice 2 does.
 - **A pinned CIO client names the host it dials.** Ktor's CIO client checks the leaf against
   `serverName`, which defaults to a reverse lookup of an address literal: on a LAN address that's
   whatever the network calls the machine (`mac.localdomain`), not a name the leaf carries. So every
-  pinned client sets `https { serverName = <the dialled host> }`. On loopback the lookup gives
-  `localhost`, which hides this.
+  pinned client sets `https { serverName = <the dialled host> }`, as `peerHttpClient` does from
+  `HostAddress.hostName` (`PinnedDialTest.aPinnedClientNamesTheHostItDials`). On loopback the
+  lookup gives `localhost`, which hides this, and on some networks the lookup gives the address
+  back, which hides it too: a dial test alone doesn't prove it.
 - **Hosted boards and the escape hatch stay plain** behind their listener types, as invariant 3
   says.
 
@@ -143,6 +147,32 @@ host gives
   pin.
 - **The QR still fits.** A pinned link at the longest IPv4 address, with a phone's name, stays
   within the QR code's version 10 (`QrCodeTest.aJoinLinkWithItsPinFits`).
+
+### The bridge pins
+
+`peerHttpClient(host)`
+([`PeerHttp.kt`](../../bee-mcp/src/main/kotlin/us/tractat/bee/mcp/PeerHttp.kt)) builds the
+bridge's and the companion's client from the `HostAddress` they dial:
+
+| `HostTrust` | The client's TLS |
+|---|---|
+| `Pinned(pin)` | kuilt's `caPinningTrustManager` for `CaPin.parse(pin)` alone: no platform store, no fallback |
+| `Public` | the platform's store, for a hosted board behind its proxy |
+| `Loopback` | none: `ws://127.0.0.1`, as `DEFAULT_HOST` and `HttpBridges`' own dial stay |
+| `Browser` | refused: a bridge never dials a page's own address |
+
+- **A wrong pin says so.** A handshake the pin refuses fails with a `CertificateException` among
+  its causes, and `explain` turns it into "The host's certificate isn't from the CA this link's
+  ca= names: ask the board's owner for a fresh join link." The bridge logs its first failed dial
+  that way, the claims link and the companion every failure, and nothing reaches a route
+  (`PinnedDialTest.aWrongPinRefusesTheHost`, `aLeafFromAnotherCaIsRefused`).
+- **A bridge joins by the link alone.** `BridgeJoinLinkTest` starts a `--lan` host, hands a bridge
+  its `https://<LAN address>:<port>/?k=…&ca=…` link, and the bridge syncs the board and commits a
+  claim.
+- **`bin/bee-join` takes the whole link** into `BEE_HOST`. It refuses a plain `http://` link off
+  loopback, saying the board is unencrypted. Its reachability probe is `curl --insecure` on
+  `/board-id` alone, which carries no key and no board: the bridge's pin and the browser's check
+  trust the host, not the probe.
 
 ## Future
 
@@ -230,9 +260,9 @@ bind on macOS and Linux ([§ The host's listeners](#the-hosts-listeners)).
     run it `--unencrypted` until slice 7.
 3.  **Join links carry the pin.** Built: [§ Join links](#join-links). `Invitation` splits TLS
     (`Open`) from `Unencrypted`, so neither carries a nullable identity.
-4.  **The bridge pins.** `bee-mcp` dials `wss://` through the pinning trust manager; `bee-join`
-    passes the whole link through. `DEFAULT_HOST` and the loopback `HttpBridges` stay
-    `ws://127.0.0.1`.
+4.  **The bridge pins.** Built: [§ The bridge pins](#the-bridge-pins). `peerHttpClient` takes the
+    `HostAddress` rather than its trust alone, since a pinned client must also name the host it
+    dials.
 5.  **A teammate's Claude joins by the bridge.** `McpCommand` stops offering the HTTP MCP line off
     loopback and offers the bridge instead. The plugin's `board_url` stays loopback-only until
     #145's `bee_join(link)` lands.
