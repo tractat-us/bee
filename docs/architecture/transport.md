@@ -6,18 +6,20 @@ plugin, the scripts that print links, and the docs that teach them.
 
 ## Invariants
 
-1.  **A host binds loopback alone unless it's started with `--lan`.** Enforcer: the `Reach` enum
-    ([`HostConfig.kt`](../../bee-host/src/main/kotlin/us/tractat/bee/host/HostConfig.kt)), whose
-    `bind` is the only address the server is given.
+1.  **A host binds loopback alone unless it's started with `--lan`.** Enforcer: `listenersFor`
+    ([`Listener.kt`](../../bee-host/src/main/kotlin/us/tractat/bee/host/Listener.kt)), whose
+    listeners are the only sockets the server is given: `Loopback` alone for `Reach.Loopback`.
 2.  **Every call passes the site gate before any route runs.** Its `Host` names the host and the
     port it arrived on, and its `Origin`, if any, is the host's own. Enforcer: `installSiteGate`,
     installed on the application, not on chosen routes
     ([`SiteGate.kt`](../../bee-host/src/main/kotlin/us/tractat/bee/host/SiteGate.kt)).
 3.  **Off loopback, bee speaks only TLS: `https://` and `wss://` (Iain, 2026-11-08: "get entirely
     off http").** Plain HTTP is loopback's alone, by a loopback name. The one escape hatch is
-    [`--unencrypted`](#the-escape-hatch), which bee never suggests. **This doesn't hold yet:** a
-    `--lan` host serves plain HTTP today. Enforcer: not built. It's the sealed listener type in
-    [§ Future, TLS off loopback](#tls-off-loopback-with-a-certificate-the-host-mints).
+    [`--unencrypted`](#the-escape-hatch), which bee never suggests. Enforcer: the sealed
+    `Listener` ([`Listener.kt`](../../bee-host/src/main/kotlin/us/tractat/bee/host/Listener.kt)).
+    A plain listener off loopback is `Unencrypted`, which needs an `UnencryptedConsent` that only
+    `HostConfig.fromArgs` makes (`UnencryptedConsentTest`), or `BehindProxy`, a hosted board's
+    socket behind its platform's TLS.
 4.  **A client that can pin the host's key joins with no trust step.** The bridge and the bee app
     take the pin from the join link. Only a browser, which can't pin, trusts the host once.
     Enforcer: not built. It's the required pin on a TLS network `HostAddress` in
@@ -25,8 +27,11 @@ plugin, the scripts that print links, and the docs that teach them.
 
 ## Current design
 
-**Everything is plain HTTP and `ws://`.** On loopback that costs nothing: browsers treat
-`http://localhost` and `http://127.0.0.1` as secure contexts. On the LAN it costs three things:
+**Plain HTTP and `ws://` are loopback's, and `--unencrypted`'s.** A `--lan` host serves TLS on its
+LAN addresses ([§ The host's listeners](#the-hosts-listeners)), though its join links and its
+clients don't use it until slices 3 to 7. On loopback plain HTTP costs nothing: browsers treat
+`http://localhost` and `http://127.0.0.1` as secure contexts. On the LAN, under `--unencrypted`, it
+costs three things:
 
 - **The wire is readable.** Anyone on the network can read the board, and the join key in every
   `?k=`. `bin/bee-up` says so when it prints the links: "Plain HTTP on your network: don't put on
@@ -44,8 +49,6 @@ Where plain HTTP is assumed today, in the order a request meets it:
 
 | Where | What it assumes |
 |---|---|
-| `BeeHost.start` ([`BeeHost.kt`](../../bee-host/src/main/kotlin/us/tractat/bee/host/BeeHost.kt)) | one plain Netty connector on `config.bind` |
-| `SiteRule.refusal` ([`SiteGate.kt`](../../bee-host/src/main/kotlin/us/tractat/bee/host/SiteGate.kt)) | the page's origin is `http://` and the call's `Host`; the default port is 80 |
 | `inviteEndpoint` ([`InviteEndpoint.kt`](../../bee-host/src/main/kotlin/us/tractat/bee/host/InviteEndpoint.kt)) | join links, and so the invite QR, are `http://<authority>:<port>/?k=…` |
 | host `main` ([`Main.kt`](../../bee-host/src/main/kotlin/us/tractat/bee/host/Main.kt)) | logs `bee host on http://…` and the `http://` join link |
 | [`bin/bee-up`](../../bin/bee-up), [`bin/bee-join`](../../bin/bee-join), [`bin/bee-bundle`](../../bin/bee-bundle) | scrape `bee host on http`; print `http://` links and the `claude mcp add` lines; write `BEE_HOST ws://127.0.0.1:<port>` |
@@ -82,6 +85,37 @@ serves it yet; slice 2 does.
   `identity.pem.damaged-<epoch ms>`, never deleted, and a new CA is minted: the log says every
   device must trust the host again. `--forget-devices` leaves `tls/` alone, since the pin is the
   host's, not a device's.
+
+### The host's listeners
+
+`BeeHost.start` gives its Netty server one connector per `Listener`
+([`Listener.kt`](../../bee-host/src/main/kotlin/us/tractat/bee/host/Listener.kt)), from
+`listenersFor`:
+
+| Reach | Listeners |
+|---|---|
+| loopback (the default) | `Loopback`: plain HTTP on `127.0.0.1` |
+| `--lan` | `Loopback`, and a `Network` for each LAN address the leaf names: TLS through kuilt's `hostTlsConnector`, from the identity `HostTls` keeps |
+| `--lan --unencrypted` | `Unencrypted`: plain HTTP on `0.0.0.0` |
+| `--public-url` | `BehindProxy`: plain HTTP on `0.0.0.0`, dialled only by the platform's TLS proxy |
+
+- **One port for all.** Each listener is its own socket, bound to its own address on the same
+  port, so the owner's URL and the join link share it. `ListenerTest` proves it on macOS and on CI's
+  Linux; Netty's `OptionalSslHandler` isn't needed. With `--port 0` the host finds one port free on
+  every interface first (`sharedPort`).
+- **The site gate takes the listener's scheme.** `ArrivalAddress.DIRECT` reads it from the socket,
+  so a TLS call's own origin is `https://`, its default port 443, and a plain `Origin` on it is
+  refused.
+- **The log and the page say which.** The host logs `bee host on http://127.0.0.1:<port>/ and
+  https://<name>:<port>/`, or `…, unencrypted`. An `--unencrypted` page's status reads `online as
+  <name>, unencrypted`.
+- **A pinned CIO client names the host it dials.** Ktor's CIO client checks the leaf against
+  `serverName`, which defaults to a reverse lookup of an address literal: on a LAN address that's
+  whatever the network calls the machine (`mac.localdomain`), not a name the leaf carries. So every
+  pinned client sets `https { serverName = <the dialled host> }`. On loopback the lookup gives
+  `localhost`, which hides this.
+- **Hosted boards and the escape hatch stay plain** behind their listener types, as invariant 3
+  says.
 
 ## Future
 
@@ -156,20 +190,16 @@ kuilt-nw's TLS-PSK link isn't used: browsers can't speak TLS-PSK, the JDK has no
 Network.framework does PSK over TLS 1.2 alone (tractat-us/kuilt#1560).
 
 **One port, two listeners.** Plain HTTP on `127.0.0.1` and TLS on every other address, both on
-8233, so the owner's URL and the join link name the same port. If the OS won't bind both,
-Netty's `OptionalSslHandler` takes TLS and plain on one socket, and the host refuses plain from any
-peer that isn't loopback. Slice 2 proves which one works on macOS and Linux.
+8233, so the owner's URL and the join link name the same port. Built: separate sockets on one port
+bind on macOS and Linux ([§ The host's listeners](#the-hosts-listeners)).
 
 **Slices, in order.** Each is one PR; the guard lands with the behaviour it guards.
 
 1.  **Mint and keep the host's identity.** Built: [§ The host's TLS identity](#the-hosts-tls-identity).
     Left: check name-constraint support on an iPhone, an Android phone, and a Mac, with slice 6.
-2.  **Serve TLS off loopback.** A sealed `Listener`: `Loopback` takes no identity and binds only
-    a loopback address; `Network` requires a `HostIdentity`. No other plain listener on a network
-    address compiles, which is invariant 3's enforcer. The site gate takes the listener's own
-    scheme, and the default port follows it. The escape hatch is one more variant, `Unencrypted`,
-    needing a value only `HostConfig`'s parse of `--unencrypted` makes; the plain LAN e2e specs
-    run under it until slice 7.
+2.  **Serve TLS off loopback.** Built: [§ The host's listeners](#the-hosts-listeners). A
+    `Network` listener requires kuilt's `HostTlsIdentity`. The e2e specs that start a `--lan` host
+    run it `--unencrypted` until slice 7.
 3.  **Join links carry the pin.** `inviteEndpoint`, the host's log line, the QR (a longer link
     may bump its version) and `bin/bee-up` print `https://…?k=…&ca=…`. `HostAddress` gains a
     sealed trust: `Pinned(pin)` for a network address, `Loopback`, and `Public` for #145. An
