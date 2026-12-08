@@ -13,7 +13,7 @@ import { test, expect } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { request } from 'node:http';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -83,6 +83,8 @@ test.beforeAll(async () => {
 test.afterEach(async ({}, testInfo) => {
   if (testInfo.status === testInfo.expectedStatus) return;
   const log = join(rig.beeHome ?? '/nonexistent', 'host.log');
+  const before = join(rig.beeHome ?? '/nonexistent', 'host-before-restart.log');
+  if (existsSync(before)) await testInfo.attach('host.log before the restart', { path: before, contentType: 'text/plain' });
   if (existsSync(log)) await testInfo.attach('host.log', { path: log, contentType: 'text/plain' });
   if (rig.owner) await testInfo.attach('owner bridge stderr', { body: rig.owner.said(), contentType: 'text/plain' });
   if (rig.teammate) await testInfo.attach('HTTP agent calls', { body: rig.teammate.log.join('\n'), contentType: 'text/plain' });
@@ -277,6 +279,8 @@ test('the demo, beat by beat', async ({ browser }) => {
   await test.step('5. restart: bee-up --stop, bee-up on the same data dir; the board, both pages and both agents come back', async () => {
     const stopped = beeUp(['--stop']);
     expect(stopped).toContain('bee host stopped.');
+    // bee-up truncates host.log on start: keep the first host's, so a failure after the restart shows both.
+    copyFileSync(join(rig.beeHome, 'host.log'), join(rig.beeHome, 'host-before-restart.log'));
     // Both pages saw it go: the restart is real, not a no-op.
     for (const page of [rig.ownerPage, rig.teammatePage]) await expect(page.locator('#status')).toHaveText(/^offline/, { timeout: 15_000 });
 
