@@ -13,8 +13,13 @@ internal data class StatusLine(val text: String, val detail: String) {
     companion object {
         private val KEY = Regex("([?&]${PairingWire.KEY_PARAM}=)[^&\\s\"'\\\\]*")
 
-        fun of(online: Boolean, actor: PeerIdentity, failure: Throwable?): StatusLine = when {
-            online -> StatusLine("online as ${actor.name}", "")
+        /**
+         * The line for a page that is [online] or not, as [actor], after [failure] if any. An
+         * [unencrypted] page, plain HTTP off loopback under `--unencrypted`, says so while online
+         * (`docs/architecture/transport.md` § The escape hatch).
+         */
+        fun of(online: Boolean, actor: PeerIdentity, failure: Throwable?, unencrypted: Boolean): StatusLine = when {
+            online -> StatusLine("online as ${actor.name}${if (unencrypted) ", unencrypted" else ""}", "")
             failure != null -> StatusLine("offline — reconnecting…", withoutKey(failure.message ?: failure::class.simpleName.orEmpty()))
             else -> StatusLine("offline", "")
         }

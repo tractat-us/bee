@@ -405,8 +405,10 @@ private fun startBoard(http: HttpClient, person: String, viewer: Viewer, screen:
         if (access is Access.Keyed && !isLoopbackHost(window.location.hostname)) offerRepair(scope, client)
         reloadOnAnotherBoard(scope, client, pin)
 
+        // Plain HTTP off loopback is only ever an --unencrypted board, and the status says so.
+        val unencrypted = window.location.protocol == "http:" && !isLoopbackHost(window.location.hostname)
         scope.launch {
-            combine(client.online, client.lastFailure) { online, failure -> StatusLine.of(online, actor, failure) }
+            combine(client.online, client.lastFailure) { online, failure -> StatusLine.of(online, actor, failure, unencrypted) }
                 .distinctUntilChanged()
                 .collect { line ->
                     status.textContent = line.text
