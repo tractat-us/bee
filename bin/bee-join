@@ -4,8 +4,8 @@
 #   bee-join '<join link>' [--name <you>] [--no-open]
 #
 # The join link is what the board's owner got from bee-up (or from bee-host --lan): it looks like
-# http://<their machine>:8233/?k=<key>. This checks that you can reach it, opens the board in your
-# browser as <you>, and writes ~/.bee/mcp.json so a Claude session draws on that board.
+# https://<their machine>:8233/?k=<key>&ca=<pin>. This checks that you can reach it, opens the board
+# in your browser as <you>, and writes ~/.bee/mcp.json so a Claude session draws on that board.
 set -euo pipefail
 . "$(dirname "$0")/bee-env"
 
@@ -22,12 +22,21 @@ while [ $# -gt 0 ]; do
 done
 case $link in
     *\?k=?*) ;;
-    *) echo "bee-join: give the join link, http://<host>:<port>/?k=<key>, quoted." >&2; exit 2 ;;
+    *) echo "bee-join: give the join link, https://<host>:<port>/?k=<key>&ca=<pin>, quoted." >&2; exit 2 ;;
 esac
 
 base=${link%%\?*}
 base=${base%/}
-status=$(curl -s -o /dev/null -m 5 -w '%{http_code}' "$base/board-id" || true)
+case $link in
+    https://*) ;;
+    http://127.*|http://localhost:*|http://localhost/*|http://\[::1\]*) ;;
+    *)
+        echo "bee-join: $base is a plain http:// board on the network: it's unencrypted, and bee's bridge joins a board on the network only by its https:// join link. Ask its owner for one." >&2
+        exit 2 ;;
+esac
+# The probe asks /board-id alone, which carries no key and no board, so --insecure costs nothing:
+# the bridge's pin of the link's ca= and the browser's own check are what trust the host, not this.
+status=$(curl -s --insecure -o /dev/null -m 5 -w '%{http_code}' "$base/board-id" || true)
 if [ "$status" != 200 ]; then
     cat >&2 <<EOF
 bee-join: can't reach the board at $base (got ${status:-nothing}).
