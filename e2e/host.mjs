@@ -77,3 +77,12 @@ export class Host {
     });
   }
 }
+
+/**
+ * The status of a page online as [name]. A plain page off loopback says `, unencrypted` too
+ * (StatusLine), and until slice 7 moves these specs to TLS they reach a host by a LAN name or a
+ * stand-in public URL over plain HTTP.
+ */
+export function onlineAs(name) {
+  return new RegExp(`^online as ${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(, unencrypted)?$`);
+}

@@ -23,6 +23,7 @@ name=${USER:-me}
 port=8233
 data_dir=""
 lan=1
+unencrypted=0
 stop=0
 started=0
 reset=""
@@ -32,6 +33,8 @@ while [ $# -gt 0 ]; do
         --port) port=$2; shift 2 ;;
         --data-dir) data_dir=$2; shift 2 ;;
         --local) lan=0; shift ;;
+        # Discouraged, never suggested: plain HTTP on the network (docs/architecture/transport.md).
+        --unencrypted) unencrypted=1; shift ;;
         --no-open) BEE_NO_OPEN=1; shift ;;
         # --forget-devices mints a new link too, so it wins over --new-link.
         --new-link) [ "$reset" = --forget-devices ] || reset=--new-link; shift ;;
@@ -72,7 +75,12 @@ fi
 # The board lives under bee_home like everything else here, so a scratch BEE_HOME shares nothing
 # with ~/.bee. Named in host.args too, so a reset restarts the host on the same dir.
 args=(--port "$port" --data-dir "${data_dir:-$bee_home/host}")
+if [ "$unencrypted" = 1 ] && [ "$lan" = 0 ]; then
+    echo "bee-up: --local and --unencrypted exclude each other: a board on this machine alone is plain HTTP already." >&2
+    exit 2
+fi
 [ "$lan" = 1 ] && args+=(--lan)
+[ "$unencrypted" = 1 ] && args+=(--unencrypted)
 
 # A reset restarts the running host as it was started, on its own port and data dir, whatever
 # this call's other flags say: a reset on the wrong data dir would revoke nothing.
