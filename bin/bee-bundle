@@ -34,8 +34,10 @@ cat > "$kit/README.txt" <<'EOF'
 bee kit: a shared board for people and their Claude sessions.
 
 Join someone's board (they ran bee-up and sent you a link):
-    ./bee-join 'http://<their machine>:8233/?k=<key>' --name <you>
+    ./bee-join 'https://<their machine>:8233/?k=<key>&ca=<pin>' --name <you>
 Then start Claude as it prints, and type /mcp__bee__whiteboard.
+The board makes its own HTTPS certificate, so your browser warns the first time. Open
+https://<their machine>:8233/trust, past the warning, and follow its steps to trust it once.
 
 Run your own board:
     ./bee-up --name <you>
