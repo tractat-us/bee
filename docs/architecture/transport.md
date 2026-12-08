@@ -198,7 +198,8 @@ bind on macOS and Linux ([§ The host's listeners](#the-hosts-listeners)).
 1.  **Mint and keep the host's identity.** Built: [§ The host's TLS identity](#the-hosts-tls-identity).
     Left: check name-constraint support on an iPhone, an Android phone, and a Mac, with slice 6.
 2.  **Serve TLS off loopback.** Built: [§ The host's listeners](#the-hosts-listeners). A
-    `Network` listener requires kuilt's `HostTlsIdentity`. The e2e specs that start a `--lan` host
+    `Network` listener requires kuilt's `HostTlsIdentity`. `bin/bee-up` passes `--unencrypted`
+    through, refused beside `--local`. The e2e specs that start a `--lan` host, the demo's included,
     run it `--unencrypted` until slice 7.
 3.  **Join links carry the pin.** `inviteEndpoint`, the host's log line, the QR (a longer link
     may bump its version) and `bin/bee-up` print `https://…?k=…&ca=…`. `HostAddress` gains a
