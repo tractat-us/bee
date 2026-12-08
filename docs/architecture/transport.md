@@ -22,14 +22,17 @@ plugin, the scripts that print links, and the docs that teach them.
     socket behind its platform's TLS.
 4.  **A client that can pin the host's key joins with no trust step.** The bridge and the bee app
     take the pin from the join link. Only a browser, which can't pin, trusts the host once.
-    Enforcer: not built. It's the required pin on a TLS network `HostAddress` in
-    [§ Future](#tls-off-loopback-with-a-certificate-the-host-mints).
+    Enforcer: `HostAddress.parse`
+    ([`HostAddress.kt`](../../bee-core/src/commonMain/kotlin/us/tractat/bee/core/HostAddress.kt)):
+    a network address parses only as `Pinned`, and only the page's own address, `ofPage`, trusts
+    its browser (`HostAddressTest`). The bridge dials with that pin from slice 4.
 
 ## Current design
 
 **Plain HTTP and `ws://` are loopback's, and `--unencrypted`'s.** A `--lan` host serves TLS on its
-LAN addresses ([§ The host's listeners](#the-hosts-listeners)), though its join links and its
-clients don't use it until slices 3 to 7. On loopback plain HTTP costs nothing: browsers treat
+LAN addresses ([§ The host's listeners](#the-hosts-listeners)), and its join links carry the
+CA's pin ([§ Join links](#join-links)), though its clients don't dial them pinned until slices 4
+to 7. On loopback plain HTTP costs nothing: browsers treat
 `http://localhost` and `http://127.0.0.1` as secure contexts. On the LAN, under `--unencrypted`, it
 costs three things:
 
@@ -49,9 +52,7 @@ Where plain HTTP is assumed today, in the order a request meets it:
 
 | Where | What it assumes |
 |---|---|
-| `inviteEndpoint` ([`InviteEndpoint.kt`](../../bee-host/src/main/kotlin/us/tractat/bee/host/InviteEndpoint.kt)) | join links, and so the invite QR, are `http://<authority>:<port>/?k=…` |
-| host `main` ([`Main.kt`](../../bee-host/src/main/kotlin/us/tractat/bee/host/Main.kt)) | logs `bee host on http://…` and the `http://` join link |
-| [`bin/bee-up`](../../bin/bee-up), [`bin/bee-join`](../../bin/bee-join), [`bin/bee-bundle`](../../bin/bee-bundle) | scrape `bee host on http`; print `http://` links and the `claude mcp add` lines; write `BEE_HOST ws://127.0.0.1:<port>` |
+| [`bin/bee-join`](../../bin/bee-join), [`bin/bee-bundle`](../../bin/bee-bundle) | scrape `bee host on http`; print `http://` links and the `claude mcp add` lines; write `BEE_HOST ws://127.0.0.1:<port>` |
 | `DEFAULT_HOST` ([`BeeHostVariable.kt`](../../bee-mcp/src/main/kotlin/us/tractat/bee/mcp/BeeHostVariable.kt)) | `ws://127.0.0.1:8233` |
 | `HttpBridges` ([`HttpBridges.kt`](../../bee-mcp/src/main/kotlin/us/tractat/bee/mcp/HttpBridges.kt)) | the host's own `/mcp` bridge dials `ws://127.0.0.1` |
 | `McpCommand` ([`BringYourClaude.kt`](../../bee-web/src/wasmJsMain/kotlin/us/tractat/bee/web/BringYourClaude.kt)) | a teammate's Claude joins by `claude mcp add --transport http` at the page's origin |
@@ -59,11 +60,8 @@ Where plain HTTP is assumed today, in the order a request meets it:
 | [`setup.md`](../setup.md), [`try-bee.md`](../try-bee.md), [`plugin.md`](../plugin.md) | teach `http://` links and `/mcp` URLs |
 | e2e (`playwright.config.mjs`, `host.mjs`, the LAN specs) and `brew-release.yml`'s smoke test | `http://` base URLs |
 
-Two pieces are already scheme-agnostic. `HostAddress` parses `https://` and `wss://` and maps
-one to the other
-([`HostAddress.kt`](../../bee-core/src/commonMain/kotlin/us/tractat/bee/core/HostAddress.kt)).
-The page dials its sockets at the scheme and host it was loaded from
-([`Main.kt`](../../bee-web/src/wasmJsMain/kotlin/us/tractat/bee/web/Main.kt)).
+The page is already scheme-agnostic: it dials its sockets at the scheme and host it was loaded
+from ([`Main.kt`](../../bee-web/src/wasmJsMain/kotlin/us/tractat/bee/web/Main.kt)).
 
 ### The host's TLS identity
 
@@ -116,6 +114,35 @@ serves it yet; slice 2 does.
   `localhost`, which hides this.
 - **Hosted boards and the escape hatch stay plain** behind their listener types, as invariant 3
   says.
+
+### Join links
+
+A `--lan` host's join link is `https://<address>:<port>/?k=<key>&ca=<pin>`, where `ca=` is kuilt's
+`CaPin` of the host's CA, base64url and unpadded. `inviteEndpoint`'s `Invitation` says which links a
+host gives
+([`InviteEndpoint.kt`](../../bee-host/src/main/kotlin/us/tractat/bee/host/InviteEndpoint.kt)):
+
+| Invitation | Its links |
+|---|---|
+| `Open(addresses, tls)`, a TLS `--lan` host | `https://…&ca=…`: one at each of this machine's addresses the served leaf names, and one at the leaf's `.local` name when it carries one |
+| `Unencrypted(name, addresses)`, under `--unencrypted` | `http://…?k=…`, no pin, at each address and at the machine's `.local` name |
+| `Closed`, `Public` | none, or a hosted board's minted invite |
+
+- **A link never names what the leaf lacks.** A running host serves the leaf it started with
+  (tractat-us/kuilt#4228), so an address it has gained since is left out and logged once, saying a
+  restart serves it (`InviteEndpointTest.aLinkOffersOnlyAddressesTheServedLeafNames`). With no
+  `.local` name in the leaf, `InviteLinks.named` is null and the page shows the numeric link alone.
+- **The host logs each link** on its own `Join link, no code:` line, and `bin/bee-up` prints them
+  all, copying the first at an address to the clipboard: a phone may not resolve `.local`. It
+  prints its plain-HTTP warning and the `claude mcp add` lines only under `--unencrypted`.
+- **`HostAddress` carries its trust.** `HostTrust` is `Pinned(pin)` for a network address,
+  `Loopback`, `Public` for an `https://` name that's no LAN name (#145), or `Browser` for the page's
+  own address. A plain network address doesn't parse, and says bee joins a board on the network
+  only by its `https://` join link. bee-core is common code, so the pin is a string checked by
+  shape; bee-mcp parses it with kuilt's `CaPin.parse`. The socket URL carries the key, never the
+  pin.
+- **The QR still fits.** A pinned link at the longest IPv4 address, with a phone's name, stays
+  within the QR code's version 10 (`QrCodeTest.aJoinLinkWithItsPinFits`).
 
 ## Future
 
@@ -201,11 +228,8 @@ bind on macOS and Linux ([§ The host's listeners](#the-hosts-listeners)).
     `Network` listener requires kuilt's `HostTlsIdentity`. `bin/bee-up` passes `--unencrypted`
     through, refused beside `--local`. The e2e specs that start a `--lan` host, the demo's included,
     run it `--unencrypted` until slice 7.
-3.  **Join links carry the pin.** `inviteEndpoint`, the host's log line, the QR (a longer link
-    may bump its version) and `bin/bee-up` print `https://…?k=…&ca=…`. `HostAddress` gains a
-    sealed trust: `Pinned(pin)` for a network address, `Loopback`, and `Public` for #145. An
-    `https://` or `wss://` network address with no pin doesn't parse, nor does a plain one,
-    which is invariant 4's enforcer.
+3.  **Join links carry the pin.** Built: [§ Join links](#join-links). `Invitation` splits TLS
+    (`Open`) from `Unencrypted`, so neither carries a nullable identity.
 4.  **The bridge pins.** `bee-mcp` dials `wss://` through the pinning trust manager; `bee-join`
     passes the whole link through. `DEFAULT_HOST` and the loopback `HttpBridges` stay
     `ws://127.0.0.1`.
