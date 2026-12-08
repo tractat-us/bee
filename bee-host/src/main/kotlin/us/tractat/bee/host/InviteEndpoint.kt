@@ -1,5 +1,6 @@
 package us.tractat.bee.host
 
+import io.github.oshai.kotlinlogging.KotlinLogging
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
@@ -19,9 +20,13 @@ import us.tractat.bee.core.MintedInvite
 import us.tractat.bee.core.PairingWire
 import us.tractat.bee.core.Redeemed
 import us.tractat.bee.core.Redemption
+import us.tractat.kuilt.websocket.tls.HostTlsIdentity
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.NetworkInterface
+import java.util.concurrent.ConcurrentHashMap
+
+private val log = KotlinLogging.logger {}
 
 /** Whether the host has a join link to give its owner's page ([inviteEndpoint]), by its [Reach]. */
 sealed interface Invitation {
@@ -29,10 +34,44 @@ sealed interface Invitation {
     data object Closed : Invitation
 
     /**
-     * A host on the network: its join link at its `.local` [name], and at each address [addresses]
-     * names when asked. They are read per call, since a laptop changes networks under a running host.
+     * A `--lan` host serving TLS from [tls] (`docs/architecture/transport.md` slice 3): its join
+     * links are `https://` and carry the CA's pin, `?k=<key>&ca=<pin>`. One is at each of
+     * [addresses] the served leaf names, read per call, since a laptop changes networks under a
+     * running host; and one at the leaf's `.local` name, when it carries one. A link never names
+     * what the leaf lacks, whose handshake would fail ([links]).
      */
-    class Open(val name: String, val addresses: () -> List<String>) : Invitation
+    class Open(val addresses: () -> List<String>, val tls: HostTlsIdentity) : Invitation {
+        private val served: Set<InetAddress> = tls.names.ipAddresses.map { InetAddress.getByAddress(it.address) }.toSet()
+        private val named: String? = tls.names.dnsNames.firstOrNull { it.endsWith(".local") }
+        private val unserved: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+        /** The join links at [port] holding [key]: at the addresses [tls]'s leaf names, and its `.local` name. */
+        fun links(port: Int, key: String): InviteLinks {
+            val link = { authority: String -> "https://$authority:$port/?${PairingWire.KEY_PARAM}=$key&${PairingWire.CA_PARAM}=${tls.caPin.encoded}" }
+            val (numeric, lacking) = addresses().partition { InetAddress.ofLiteral(it) in served }
+            // TODO(kuilt#4228): a running host serves the leaf it started with, so an address it has
+            //  gained since is left out of the links until a restart re-signs the leaf for it.
+            lacking.filter(unserved::add).forEach { address ->
+                log.info { "This host now has the address $address, which its certificate doesn't name: restart it to serve that address too." }
+            }
+            return InviteLinks(numeric = numeric.map(link), named = named?.let(link))
+        }
+
+        /** Whether [links] has any link to give: a host whose leaf names none of its addresses and no name has none. */
+        fun hasLinks(): Boolean = named != null || addresses().any { InetAddress.ofLiteral(it) in served }
+    }
+
+    /**
+     * A `--lan --unencrypted` host: plain `http://` join links, with no pin, at its `.local` [name]
+     * and at each address [addresses] names when asked.
+     */
+    class Unencrypted(val name: String, val addresses: () -> List<String>) : Invitation {
+        /** The join links at [port] holding [key]. */
+        fun links(port: Int, key: String): InviteLinks {
+            val link = { authority: String -> "http://$authority:$port/?${PairingWire.KEY_PARAM}=$key" }
+            return InviteLinks(numeric = addresses().map(link), named = link(name))
+        }
+    }
 
     /**
      * A host behind a proxy ([Reach.Public]), at its public [url]. Its join link's key admits no
@@ -111,18 +150,17 @@ fun Route.inviteEndpoint(invitation: Invitation, pairing: Pairing, peers: PeerAd
     }
     get(InviteLinks.PATH) {
         call.response.header(HttpHeaders.CacheControl, "no-store")
-        val keyed = { "?${PairingWire.KEY_PARAM}=${pairing.joinKey.value}" }
         when (invitation) {
             Invitation.Closed -> call.respond(HttpStatusCode.NotFound, "This host is on this machine alone: start it with --lan to invite others.")
+            is Invitation.Open -> if (invitation.hasLinks()) {
+                call.respondLinks(peers.of(call).local && keyOf(call) == null, NOT_THE_OWNERS_PAGE) { invitation.links(arrivals.of(call).port, pairing.joinKey.value) }
+            } else {
+                call.respond(HttpStatusCode.NotFound, "This host has no address on the network its certificate names: restart it once it's on one.")
+            }
             // The owner's own page on a LAN host holds no key: a keyed page is a viewer's, even one
             // on this machine by the LAN name, and a viewer doesn't pass its key on.
-            is Invitation.Open -> call.respondLinks(
-                peers.of(call).local && keyOf(call) == null,
-                InviteRefusal(InviteRefusal.Reason.NotTheOwnersPage, "Only the board's owner, on the host's own machine, may ask for its join link."),
-            ) {
-                val port = arrivals.of(call).port
-                val link = { authority: String -> "http://$authority:$port/${keyed()}" }
-                InviteLinks(numeric = invitation.addresses().map(link), named = link(invitation.name))
+            is Invitation.Unencrypted -> call.respondLinks(peers.of(call).local && keyOf(call) == null, NOT_THE_OWNERS_PAGE) {
+                invitation.links(arrivals.of(call).port, pairing.joinKey.value)
             }
             is Invitation.Public -> call.respondLinks(pairing.admits(keyOf(call)), InviteRefusal(InviteRefusal.Reason.NotAdmitted, "Only someone already on the board may ask for its link.")) {
                 InviteLinks(numeric = emptyList(), named = invitation.url.page, joins = InviteLinks.Joins.Anywhere)
@@ -141,6 +179,9 @@ private fun statusOf(redeemed: Redeemed): HttpStatusCode = when (redeemed) {
         InviteEnd.BadName -> HttpStatusCode.BadRequest
     }
 }
+
+/** Why a LAN host gives its join link to no one but its owner's own page. */
+private val NOT_THE_OWNERS_PAGE = InviteRefusal(InviteRefusal.Reason.NotTheOwnersPage, "Only the board's owner, on the host's own machine, may ask for its join link.")
 
 /** The key [call] presents in its `?k=`, if any. */
 private fun keyOf(call: ApplicationCall): String? = call.request.queryParameters[PairingWire.KEY_PARAM]?.takeIf { it.isNotEmpty() }

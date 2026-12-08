@@ -7,7 +7,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
-import us.tractat.bee.core.PairingWire
 import java.net.Inet6Address
 import java.nio.file.Path
 import kotlin.system.exitProcess
@@ -40,20 +39,34 @@ fun main(args: Array<String>) {
     logger.info { "bee host on ${servedUrls(host, network)} (data in ${config.dataDir})" }
     when (val reach = config.reach) {
         Reach.Loopback -> {}
-        Reach.Lan -> {
-            val lan = network ?: if (config.unencrypted != null) "http://${lanName()}:${host.port}/" else null
-            if (lan == null) {
-                logger.warn { "This machine has no LAN address to serve TLS on, so no device off it can reach the board. Restart the host once it's on a network." }
-            } else {
-                // The join link's key admits whoever holds the link, across restarts, until --new-link or --forget-devices.
-                val link = "$lan?${PairingWire.KEY_PARAM}=${host.pairing.joinKey.value}"
-                logger.info { "On your network: $lan. A device that opens it pairs with a code. Join link, no code: $link" }
-            }
-        }
+        Reach.Lan -> logJoinLinks(host)
         // A hosted board's log goes to the platform's log store: no key goes in it.
         is Reach.Public -> logger.info { "Served at ${reach.url}, behind its proxy. A device that opens it pairs with a code." }
     }
     runBlocking { awaitCancellation() }
+}
+
+/**
+ * Logs where a device on the network finds the board, and its join links, one a line, which
+ * `bin/bee-up` prints. Under TLS they are `https://` with the CA's pin, at the leaf's `.local` name
+ * and each address it names; under `--unencrypted`, today's one plain link at the machine's name.
+ * The join link's key admits whoever holds the link, across restarts, until `--new-link` or
+ * `--forget-devices`.
+ */
+private fun logJoinLinks(host: BeeHost) {
+    val key = host.pairing.joinKey.value
+    val links = when (val invitation = host.invitation) {
+        is Invitation.Open -> invitation.takeIf { it.hasLinks() }?.links(host.port, key)?.let { listOfNotNull(it.named) + it.numeric }
+        is Invitation.Unencrypted -> listOfNotNull(invitation.links(host.port, key).named)
+        Invitation.Closed, is Invitation.Public -> emptyList()
+    }
+    if (links.isNullOrEmpty()) {
+        logger.warn { "This machine has no LAN address its certificate names, so no device off it can reach the board. Restart the host once it's on a network." }
+        return
+    }
+    val page = links.first().substringBefore('?')
+    logger.info { "On your network: $page. A device that opens it pairs with a code. Join link, no code: ${links.first()}" }
+    links.drop(1).forEach { link -> logger.info { "Join link, no code: $link" } }
 }
 
 /**

@@ -16,13 +16,20 @@ import us.tractat.bee.core.BoardId
 import us.tractat.bee.core.InviteLinks
 import us.tractat.bee.core.InviteWire
 import us.tractat.kuilt.test.assertAll
+import us.tractat.kuilt.websocket.tls.HostCertificateAuthority
+import us.tractat.kuilt.websocket.tls.HostNames
+import us.tractat.kuilt.websocket.tls.HostTlsIdentity
+import us.tractat.kuilt.websocket.tls.LeafLifetime
+import us.tractat.kuilt.websocket.tls.PermittedNames
 import java.net.InetAddress
 import java.security.SecureRandom
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.days
 
 /**
  * The join link at [InviteLinks.PATH], on the host's real endpoints in memory ([mountEndpoints]),
@@ -49,7 +56,7 @@ class InviteEndpointTest {
     }
 
     @Test
-    fun aLoopbackCallerOnALanHostGetsTheJoinLinkAtEachAddressAndItsName() = host(Invitation.Open(LAN_NAME) { listOf(LAPTOP, OTHER_ADDRESS) }) { client ->
+    fun aLoopbackCallerOnAnUnencryptedHostGetsTheJoinLinkAtEachAddressAndItsName() = host(Invitation.Unencrypted(LAN_NAME) { listOf(LAPTOP, OTHER_ADDRESS) }) { client ->
         val response = client.invite(LOOPBACK)
         val links = Json.decodeFromString(InviteLinks.serializer(), response.bodyAsText())
         val key = pairing.joinKey.value
@@ -64,7 +71,7 @@ class InviteEndpointTest {
     }
 
     @Test
-    fun aCallerOffTheMachineIsRefusedAndGetsNoKey() = host(Invitation.Open(LAN_NAME) { listOf(LAPTOP) }) { client ->
+    fun aCallerOffTheMachineIsRefusedAndGetsNoKey() = host(Invitation.Unencrypted(LAN_NAME) { listOf(LAPTOP) }) { client ->
         val response = client.invite(LAN_DEVICE)
         val body = response.bodyAsText()
         assertAll(
@@ -76,7 +83,7 @@ class InviteEndpointTest {
 
     /** A keyed page is a viewer's, even on this machine by the LAN name: the owner's own page holds no key. */
     @Test
-    fun aKeyedCallerOnThisMachineIsRefusedAndGetsNoKey() = host(Invitation.Open(LAN_NAME) { listOf(LAPTOP) }) { client ->
+    fun aKeyedCallerOnThisMachineIsRefusedAndGetsNoKey() = host(Invitation.Unencrypted(LAN_NAME) { listOf(LAPTOP) }) { client ->
         val response = client.get("${InviteLinks.PATH}?k=${pairing.joinKey.value}") {
             header(TEST_PEER, LOOPBACK)
             header(HttpHeaders.Host, "$LOOPBACK:$PORT")
@@ -97,7 +104,7 @@ class InviteEndpointTest {
     /** Minted invites are a hosted board's (bee#215): a LAN or loopback host neither mints nor redeems one. */
     @Test
     fun onlyAHostedBoardMintsOrRedeemsAnInvite() {
-        for (invitation in listOf(Invitation.Open(LAN_NAME) { listOf(LAPTOP) }, Invitation.Closed)) {
+        for (invitation in listOf(Invitation.Unencrypted(LAN_NAME) { listOf(LAPTOP) }, Invitation.Closed)) {
             host(invitation) { client ->
                 val mint = client.post(InviteLinks.PATH) {
                     header(TEST_PEER, LOOPBACK)
@@ -117,13 +124,77 @@ class InviteEndpointTest {
     }
 
     @Test
-    fun aHostWithNoAddressOnTheNetworkStillGivesItsNamedLink() = host(Invitation.Open(LAN_NAME) { emptyList() }) { client ->
+    fun aHostWithNoAddressOnTheNetworkStillGivesItsNamedLink() = host(Invitation.Unencrypted(LAN_NAME) { emptyList() }) { client ->
         val links = Json.decodeFromString(InviteLinks.serializer(), client.invite(LOOPBACK).bodyAsText())
         assertAll(
             { assertEquals(emptyList(), links.numeric) },
             { assertEquals("http://$LAN_NAME:$PORT/?k=${pairing.joinKey.value}", links.primary) },
         )
     }
+
+    @Test
+    fun aLanJoinLinkIsHttpsWithItsPin() {
+        val tls = identity(HostNames(listOf("localhost", LAN_NAME), listOf(ip(LAPTOP))))
+        host(Invitation.Open({ listOf(LAPTOP) }, tls)) { client ->
+            val links = Json.decodeFromString(InviteLinks.serializer(), client.invite(LOOPBACK).bodyAsText())
+            val joined = "?k=${pairing.joinKey.value}&ca=${tls.caPin.encoded}"
+            assertAll(
+                { assertEquals(listOf("https://$LAPTOP:$PORT/$joined"), links.numeric) },
+                { assertEquals("https://$LAN_NAME:$PORT/$joined", links.named) },
+            )
+        }
+    }
+
+    /** Review Focus 1: a running host serves the leaf it started with, so a link never names an address it gained since. */
+    @Test
+    fun aLinkOffersOnlyAddressesTheServedLeafNames() {
+        val tls = identity(HostNames(listOf("localhost"), listOf(ip(LAPTOP))))
+        host(Invitation.Open({ listOf(LAPTOP, OTHER_ADDRESS) }, tls)) { client ->
+            val links = Json.decodeFromString(InviteLinks.serializer(), client.invite(LOOPBACK).bodyAsText())
+            assertAll(
+                { assertEquals(listOf(LAPTOP), links.numeric.map { it.substringAfter("https://").substringBefore(':') }) },
+                { assertFalse(links.numeric.any { OTHER_ADDRESS in it }) },
+            )
+        }
+    }
+
+    @Test
+    fun aLeafWithNoLocalNameHasNoNamedLink() {
+        val tls = identity(HostNames(listOf("localhost"), listOf(ip(LAPTOP))))
+        host(Invitation.Open({ listOf(LAPTOP) }, tls)) { client ->
+            val links = Json.decodeFromString(InviteLinks.serializer(), client.invite(LOOPBACK).bodyAsText())
+            assertAll(
+                { assertNull(links.named) },
+                { assertEquals(links.numeric.single(), links.primary) },
+            )
+        }
+    }
+
+    @Test
+    fun aLeafThatNamesNothingTheHostHasGivesNoLink() {
+        val tls = identity(HostNames(listOf("localhost"), listOf(ip(LAPTOP))))
+        host(Invitation.Open({ listOf(OTHER_ADDRESS) }, tls)) { client ->
+            val response = client.invite(LOOPBACK)
+            assertAll(
+                { assertEquals(HttpStatusCode.NotFound, response.status) },
+                { assertFalse(pairing.joinKey.value in response.bodyAsText()) },
+            )
+        }
+    }
+
+    @Test
+    fun anUnencryptedHostsLinkIsPlainAndUnpinned() = host(Invitation.Unencrypted(LAN_NAME) { listOf(LAPTOP) }) { client ->
+        val links = Json.decodeFromString(InviteLinks.serializer(), client.invite(LOOPBACK).bodyAsText())
+        assertAll(
+            { assertEquals("http://$LAPTOP:$PORT/?k=${pairing.joinKey.value}", links.primary) },
+            { assertFalse((links.numeric + listOfNotNull(links.named)).any { "ca=" in it }) },
+        )
+    }
+
+    private fun identity(names: HostNames): HostTlsIdentity =
+        HostCertificateAuthority.mint("bee host test", PermittedNames.LocalNetwork, 30.days, Clock.System).issue(names, LeafLifetime.Maximum, Clock.System)
+
+    private fun ip(literal: String): InetAddress = InetAddress.ofLiteral(literal)
 
     @Test
     fun lanOrderKeepsIpv4OffLoopbackAndLinkLocalPrivateFirst() {
