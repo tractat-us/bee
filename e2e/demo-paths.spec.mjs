@@ -3,23 +3,24 @@
 //
 // It runs the demo's own way in: the kit `bin/bee-bundle` builds, unzipped, and its `bee-up` with a
 // scratch BEE_HOME, not a raw bee-host. The owner's Claude is the stdio bridge the mcp.json that
-// bee-up writes names; the teammate is a genuine peer off loopback, reaching the host at this
-// machine's own network address with the key from the join link bee-up copied, and their Claude
-// joins over HTTP MCP with the line their page's Join offers under "A Claude" (#122).
+// bee-up writes names; the teammate is a genuine peer off loopback, reaching the host over TLS at
+// this machine's own network address by the join link bee-up copied, key and CA pin, and their
+// Claude joins through bee's bridge with the line their page's Join offers under "A Claude" (#122):
+// the kit's bee-mcp stands in for the one Homebrew installs. Its tests are tagged LAN, so they run
+// in the lan-tls project, whose browser trusts the run's host CA (host.mjs).
 //
 // bee-up copies the join link with `pbcopy`. A stand-in on PATH keeps it off the developer's
 // clipboard and hands it to the test: the teammate opens the link the owner would send.
 import { test, expect } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { request } from 'node:http';
+import { request } from 'node:https';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startAgent } from './agent.mjs';
-import { freePort } from './host.mjs';
-import { startHttpAgent } from './http-agent.mjs';
+import { LAN, freePort, shareTls } from './host.mjs';
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -31,7 +32,7 @@ const rig = {
   beeHome: null,
   dataDir: null,
   port: null,
-  /** The join link bee-up copied: `http://<this machine's address>:<port>/?k=<key>`. */
+  /** The join link bee-up copied: `https://<this machine's address>:<port>/?k=<key>&ca=<pin>`. */
   link: null,
   key: null,
   owner: null,
@@ -39,14 +40,7 @@ const rig = {
   ownerPage: null,
   teammatePage: null,
   contexts: [],
-  /** The HTTP agent's identity before and after the restart, for the #126 test. */
-  httpIdentity: {},
 };
-
-// A `--lan` host serves TLS off loopback (docs/architecture/transport.md slice 2), and this demo
-// still walks the plain-HTTP join link and HTTP MCP line. Until slice 7 moves it to TLS, its host
-// runs `--unencrypted`.
-const UNTIL_TLS = ['--unencrypted'];
 
 /** Runs the kit's bee-up with [args] and returns what it printed. */
 function beeUp(args) {
@@ -73,6 +67,8 @@ test.beforeAll(async () => {
   rig.kit = join(unpacked, zip.split('/').pop().replace(/\.zip$/, ''));
   rig.beeHome = mkdtempSync(join(tmpdir(), 'bee-demo-home-'));
   rig.dataDir = join(rig.beeHome, 'demo');
+  // The host serves the CA this run's browser trusts.
+  shareTls(rig.dataDir);
   rig.port = Number(process.env.BEE_DEMO_PORT ?? await freePort());
   const shims = join(rig.beeHome, 'shims');
   mkdirSync(shims);
@@ -85,11 +81,11 @@ test.afterEach(async ({}, testInfo) => {
   const log = join(rig.beeHome ?? '/nonexistent', 'host.log');
   if (existsSync(log)) await testInfo.attach('host.log', { path: log, contentType: 'text/plain' });
   if (rig.owner) await testInfo.attach('owner bridge stderr', { body: rig.owner.said(), contentType: 'text/plain' });
-  if (rig.teammate) await testInfo.attach('HTTP agent calls', { body: rig.teammate.log.join('\n'), contentType: 'text/plain' });
+  if (rig.teammate) await testInfo.attach('teammate bridge stderr', { body: rig.teammate.said(), contentType: 'text/plain' });
 });
 
 test.afterAll(async () => {
-  await rig.teammate?.end();
+  await rig.teammate?.kill();
   await rig.owner?.kill();
   for (const context of rig.contexts) await context.close().catch(() => {});
   if (rig.beeHome) beeUp(['--stop']);
@@ -167,14 +163,14 @@ const STEP_TEXT = 'Automated checks before human review';
 const POLL = 'reviewer-poll';
 const NEXT = 'next-steps';
 
-test('the demo, beat by beat', async ({ browser }) => {
+test('the demo, beat by beat', LAN, async ({ browser }) => {
   test.setTimeout(240_000);
 
   await test.step('1. owner: bee-up from the kit, the page on localhost, the kit bridge draws a surface', async () => {
-    const out = beeUp(['--name', 'iain', '--data-dir', rig.dataDir, '--port', String(rig.port), '--no-open', ...UNTIL_TLS]);
+    const out = beeUp(['--name', 'iain', '--data-dir', rig.dataDir, '--port', String(rig.port), '--no-open']);
     expect(out).toContain(`bee board is up on port ${rig.port}.`);
     rig.link = clipboard();
-    expect(rig.link, `bee-up copied no join link. It printed:\n${out}`).toMatch(new RegExp(`^http://[0-9.]+:${rig.port}/\\?k=[A-Za-z0-9_-]+$`));
+    expect(rig.link, `bee-up copied no join link. It printed:\n${out}`).toMatch(new RegExp(`^https://[0-9.]+:${rig.port}/\\?k=[A-Za-z0-9_-]+&ca=[A-Za-z0-9_-]+$`));
     rig.key = new URL(rig.link).searchParams.get('k');
 
     // The owner's Claude runs the bridge bee-up's mcp.json names: the kit's, on the kit's runtime.
@@ -201,20 +197,28 @@ test('the demo, beat by beat', async ({ browser }) => {
     await claimsOnline(rig.owner);
   });
 
-  await test.step('2. teammate: opens the join link with its key, off loopback; their Claude joins over HTTP MCP', async () => {
+  await test.step("2. teammate: opens the join link off loopback, over TLS; their Claude joins through bee's bridge", async () => {
     rig.teammatePage = await openPage(browser, `${rig.link}&name=alex`);
     await expect(surface(rig.teammatePage, MAIN)).toContainText('What comes before human review?', { timeout: 15_000 });
 
-    // Join's "A Claude": the line the teammate pastes, with this tab's key and name in its URL.
+    // Join's "A Claude": the line the teammate pastes, which runs bee's bridge on the join link,
+    // the key and the pin, under this tab's name.
     await rig.teammatePage.locator('#bar #join-toggle').click();
     await rig.teammatePage.locator('#join-claude').click();
     const line = await rig.teammatePage.locator('#bring-claude-command').textContent();
-    const mcpUrl = line.match(/--transport http bee '([^']+)'/)?.[1];
-    expect(mcpUrl, `no MCP URL in the line: ${line}`).toBe(`${new URL(rig.link).origin}/mcp?k=${rig.key}&name=alex`);
+    const env = (name) => line.match(new RegExp(`--env ${name}='([^']+)'`))?.[1];
+    const { origin, searchParams } = new URL(rig.link);
+    expect(env('BEE_HOST'), `no BEE_HOST in the line: ${line}`).toBe(`${origin}/?k=${rig.key}&ca=${searchParams.get('ca')}`);
+    expect(env('BEE_SESSION_NAME')).toBe('alex');
+    expect(line).toMatch(/ -- bee-mcp$/);
     await rig.teammatePage.keyboard.press('Escape');
 
-    rig.teammate = await startHttpAgent(mcpUrl);
-    rig.httpIdentity.before = rig.teammate.identity;
+    rig.teammate = await startAgent('alex', {
+      server: {
+        command: join(rig.kit, 'bee-mcp', 'bin', 'bee-mcp'),
+        env: { JAVA_HOME: join(rig.kit, 'runtime'), BEE_HOST: env('BEE_HOST'), BEE_SESSION_NAME: env('BEE_SESSION_NAME') },
+      },
+    });
     expect(rig.teammate.identity).toMatch(/^agent:alex#/);
     await expect(peer(rig.ownerPage, rig.teammate.identity)).toBeVisible({ timeout: 15_000 });
   });
@@ -280,7 +284,7 @@ test('the demo, beat by beat', async ({ browser }) => {
     // Both pages saw it go: the restart is real, not a no-op.
     for (const page of [rig.ownerPage, rig.teammatePage]) await expect(page.locator('#status')).toHaveText(/^offline/, { timeout: 15_000 });
 
-    const out = beeUp(['--name', 'iain', '--data-dir', rig.dataDir, '--port', String(rig.port), '--no-open', ...UNTIL_TLS]);
+    const out = beeUp(['--name', 'iain', '--data-dir', rig.dataDir, '--port', String(rig.port), '--no-open']);
     // The host's own receipt is what pins its restore: the open pages push their copies back at
     // first contact, so the checks on them below pass on a host that restored nothing.
     expect(out).toMatch(/restored as .*: 3 surfaces, [1-9][0-9]* records/);
@@ -295,10 +299,7 @@ test('the demo, beat by beat', async ({ browser }) => {
       await expect(boardCard(page, NEXT, 'doing', 'checks')).toBeVisible({ timeout: 15_000 });
     }
 
-    // The HTTP agent reconnects on its next call: one new session, and it works. Its new bridge
-    // answers before its replica has the board, so the first read can come back empty: read again.
-    await rig.teammate.call('bee_board', {});
-    expect(rig.teammate.sessions).toBe(2);
+    // The teammate's bridge dials the host again by itself, pinned as before, and reads the board.
     await expect.poll(() => rig.teammate.call('bee_board', {}).then((b) => b.open.map((s) => s.surfaceId)), { timeout: 15_000 })
       .toEqual(expect.arrayContaining([MAIN, POLL, NEXT]));
 
@@ -311,7 +312,6 @@ test('the demo, beat by beat', async ({ browser }) => {
     const { record } = await waited;
     expect(record, "the click after the restart reached the owner's agent").toMatchObject({ surfaceId: MAIN, name: 'answer' });
     await rig.owner.call('bee_action_done', { recordId: record.recordId, token: record.token });
-    rig.httpIdentity.after = await rig.teammate.identityNow();
   });
 
   await test.step("6. done: a click on Done reaches the owner's agent, which leaves a summary and shows left", async () => {
@@ -339,7 +339,7 @@ test('the demo, beat by beat', async ({ browser }) => {
   });
 });
 
-test('7. a teammate without the key, or with a wrong one, is refused', async () => {
+test('7. a teammate without the key, or with a wrong one, is refused', LAN, async () => {
   test.skip(!rig.link, 'the demo test did not get as far as a join link');
   const origin = new URL(rig.link).origin;
   const initialize = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'bee-e2e-mallory', version: '0' } } });
@@ -367,13 +367,4 @@ test('7. a teammate without the key, or with a wrong one, is refused', async () 
     socketKey: await socket(`k=${rig.key}`),
   };
   expect(statuses).toEqual({ mcpNoKey: 403, mcpWrongKey: 403, socketNoKey: 403, socketWrongKey: 403, mcpKey: 200, socketKey: 101 });
-});
-
-// #126: an HTTP session comes back from a host restart as itself only on a paired device's own key,
-// or with no key on the host's machine. The teammate joined by the link, whose key everyone holding
-// it shares, so by Iain's ruling on #159 its agent comes back as a new identity, and its cards from
-// before read as left. bee-host's McpHttpRestartTest pins the device-key case.
-test('an agent on the join link comes back from a host restart as a new identity (#126)', async () => {
-  test.skip(!rig.httpIdentity.after, 'the demo test did not get as far as the restart');
-  expect(rig.httpIdentity.after).not.toBe(rig.httpIdentity.before);
 });

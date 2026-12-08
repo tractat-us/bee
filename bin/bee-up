@@ -8,10 +8,11 @@
 # Starts the host in the background (log in ~/.bee/host.log), reachable on your network unless
 # --local, and keeps the board and its keys in ~/.bee/host unless --data-dir says otherwise, so a
 # restart brings back the board, the join link and every paired device. Opens the board in your
-# browser as <you>, writes ~/.bee/mcp.json for your own Claude sessions, and prints the join link
-# to send a coworker, copied to the clipboard on macOS, and the claude mcp add and codex mcp add
-# lines that join a Claude or a Codex over HTTP with nothing installed. Run it again to reprint
-# the links.
+# browser as <you>, writes ~/.bee/mcp.json for your own Claude sessions, and prints the https://
+# join links to send a coworker, the first copied to the clipboard on macOS: each carries the
+# board's key and its CA pin (ca=), which bee-join hands to the bridge. A browser or a phone
+# trusts the board once at /trust. Run it again to reprint the links.
+# Off this machine the board speaks only HTTPS (docs/architecture/transport.md).
 #
 # --new-link restarts the host with a new join link: the old link stops working, and paired
 # devices keep their keys. --forget-devices restarts it forgetting every device, paired or joined
@@ -198,6 +199,7 @@ if [ -n "$join" ] && [ "${join#https://}" != "$join" ]; then
     printf '%s\n' "$links" | sed 's/^/      /'
     echo "  They open it in a browser (add &name=<them>), and run:  bee-join '<link>' --name <them>"
     echo "  Their Claude joins through bee-join too: the link's ca= is how it knows this host is yours."
+    echo "  A browser or a phone trusts this board once: open the link's address with /trust after it."
     if command -v pbcopy >/dev/null 2>&1 && printf '%s' "$first" | pbcopy; then
         echo "  Copied $first to your clipboard."
     fi

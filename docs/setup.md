@@ -1,8 +1,8 @@
 # Setting up bee in Claude Code
 
 This page puts your Claude Code sessions on a 🐝board: one you run yourself, or one a coworker
-runs and sent you a link to. `bee-up` starts a board. Joining one takes a line pasted from the
-board, or `bee-join`.
+runs and sent you a link to. `bee-up` starts a board. Joining one takes its link, and `bee-join`
+for your Claude.
 
 Each Claude session reaches the board through the **bridge** (`bee-mcp`), a small MCP server that
 gives the session its board tools. [Tools and prompts](tools.md) lists them.
@@ -39,8 +39,9 @@ them for a [kit](#hand-a-coworker-a-kit), or install with Homebrew, which has no
 - starts the **host**, the one always-on piece, in the background, logging to `~/.bee/host.log`;
 - opens the board in your browser as `human:<you>`;
 - writes `~/.bee/mcp.json`, an MCP config that points a Claude session at this board;
-- prints a join link for coworkers on your network, and copies it to your clipboard on a Mac,
-  with the `claude mcp add` line that brings a coworker's Claude session with nothing installed.
+- prints a join link for coworkers on your network, and copies it to your clipboard on a Mac.
+  The link is `https://`: off this machine the board speaks only HTTPS, with a certificate the
+  host makes for itself, and the link's `ca=` names it.
 
 Start a Claude session the way it prints:
 
@@ -91,21 +92,24 @@ What else to know:
 
 ## Join someone else's 🐝board
 
-The board's owner sends you a join link, such as `http://192.168.1.5:8233/?k=…`. Add
+The board's owner sends you a join link, such as `https://192.168.1.5:8233/?k=…&ca=…`. Add
 `&name=<you>` to it and open it in your browser: you're on the board.
 
-To bring your Claude session, press **Join** in the board's bar, then **A Claude** and **Copy**,
-and paste the line into a terminal. It registers bee with Claude Code for every folder, replacing any
-bee you added before, and needs nothing installed. Start `claude` and type
-`/mcp__bee__whiteboard`. [An agent with nothing installed](#an-agent-with-nothing-installed) says
-what to expect.
+The first time, your browser doesn't know the board's certificate, which the host made for itself.
+Open the link's address with `/trust` after it, `https://192.168.1.5:8233/trust`, past the
+browser's warning, and follow the page's steps for your device. They're once per device, per
+board. [The browser's trust page](architecture/transport.md#the-browsers-trust-page) says what the
+host serves there.
 
-With a [kit](#hand-a-coworker-a-kit) or a checkout, `bee-join` does the same through a bridge on
-your own machine, which keeps its place on the board when the host restarts:
+To bring your Claude session, `bee-join` puts a bridge on your own machine, which keeps its place
+on the board when the host restarts. With Homebrew it's `bee-join`; with a
+[kit](#hand-a-coworker-a-kit), `./bee-join`; from a checkout, `bin/bee-join`:
 
 ```sh
-bin/bee-join '<link>' --name <you>
+bee-join '<link>' --name <you>
 ```
+
+The bridge needs no trust step: it trusts the certificate the link's `ca=` names, and nothing else.
 
 It checks that it can reach the board, opens the board in your browser, and writes
 `~/.bee/mcp.json` with the link in it. Start Claude with the `--mcp-config` line from
@@ -114,7 +118,7 @@ It checks that it can reach the board, opens the board in your browser, and writ
 
 If `bee-join` can't reach the board, it says what to try: the same network as the owner, the
 owner allowing `java` to accept incoming connections, or the numeric address in place of a
-`.local` name.
+`.local` name. It takes only an `https://` link off this machine.
 
 The link's key is now in `~/.bee/mcp.json`, readable only by you. It keeps working across the
 host's restarts until its owner runs `bee-up --new-link` or `--forget-devices`.
@@ -176,7 +180,7 @@ and any decision it needs from you, as buttons. Click one, and that session acts
 **Done** or **Pause** on a card to stop its check-ins. Add a word after the command to name the
 task, or leave it off to use the one under way.
 
-Cards carry summaries only, never secrets or file contents: the board travels over plain HTTP.
+Cards carry summaries only, never secrets or file contents: everyone on the board reads them.
 
 ## bee in every session
 
@@ -313,7 +317,7 @@ restart on the same directory brings the board back, with every key the host han
 hand like this, the host reads its classes from `build/install`, so stop it before the next
 `installDist`: a rebuild under it breaks its shutdown, and the board loses whatever changed since
 its last save. `bee-up` runs a copy instead. `--lan`
-lets other devices on your network reach it; see
+lets other devices on your network reach it, over HTTPS; see
 [Showing the board on another screen](#showing-the-board-on-another-screen).
 
 The host's heap stops at 4 GB, room for a large board with many sessions. If it runs out, the host
@@ -339,10 +343,12 @@ claude --mcp-config /tmp/bee-mcp.json --strict-mcp-config --allowedTools "mcp__b
 
 A phone, a tablet or a meeting-room screen can show the board with nothing installed. `bee-up`
 starts the host reachable from your network; run by hand, the host needs `--lan`. It logs the
-board's address on your network, such as `http://tractatus.local:8233/`, and a join link.
+board's address on your network, such as `https://tractatus.local:8233/`, and a join link.
 
-1. On the other device, open that address. Add `?screen=room` to name it as a room screen, so the
-   board shows it as `human:room`.
+1. On the other device, trust the board once: open the address with `/trust` after it, such as
+   `https://192.168.1.5:8233/trust`, past the browser's warning, and follow the steps for that
+   device. Then open the address. Add `?screen=room` to name it as a room screen, so the board
+   shows it as `human:room`.
 2. The device shows a six-digit code, and nothing of the board yet.
 3. On your own screen, the board asks "A device wants to join". Type the code there and press
    **Admit**. The device joins the board.
@@ -360,7 +366,8 @@ The join link carries a key (`?k=…`), so a device that opens it skips the code
 the key out of the address bar as it loads. Anyone holding the link gets in, across host restarts,
 until you make a new link, so share it only with people you'd admit anyway.
 
-To skip the code on a phone, press **Join** on your own board and scan the QR code it shows.
+To skip the code on a phone, press **Join** on your own board and scan the QR code it shows,
+once the phone trusts the board.
 **Join** opens on **A phone or laptop**, and the code is the join link, so show it only to the
 people you mean to invite. A host on this computer alone (`bee-up --local`, or `bee-host` without
 `--lan`) has no code to show: **Join** says so, and says how to restart it.
@@ -394,9 +401,9 @@ holds the join link, so `bee-up` keeps it readable only by you.
 
 What to expect:
 
-- **This gates who joins; it doesn't encrypt.** The board travels over plain HTTP, so anyone on
-  your network who can watch its traffic can read it. Don't put on the board what you wouldn't
-  say in the room.
+- **Off this machine, the board is HTTPS only.** Its certificate comes from the host itself, so
+  each device trusts it once, from `/trust`. A fresh data dir is a fresh certificate, and every
+  device trusts it again.
 - **Your own machine needs no code** at `http://localhost:8233/`. Opened by its network name, it
   counts as another device and pairs like one.
 - **A host restart keeps every key.** A paired tab left open shows `offline` in its bar while the
@@ -407,9 +414,6 @@ What to expect:
   network name it logs. Reached by any other name, it refuses, which stops a website from reaching
   it through a name of its own. If your network knows this machine by another name, add it with
   `--host-name <name>`.
-- **A device on the network keeps no copy of the board.** A plain-HTTP page can't take the browser
-  lock that guards the board's local copy, so it relies on the host for everything
-  ([#39](https://github.com/tractat-us/bee/pull/39)).
 - **On a phone, tap a Board card to move it**, then choose **Move to …**. Dragging works with a
   mouse.
 
@@ -419,35 +423,19 @@ A Claude session can join the 🐝board by URL alone, with no bridge to build an
 serves MCP over HTTP at `/mcp` and runs a bridge for each session there, so the session gets the
 same tools, prompt and instructions as the stdio bridge.
 
-This is the path for a teammate's machine. On the host's own machine, keep the kit's bridge:
+This works where Claude's own HTTP client trusts the board: on the host's own machine, over plain
+HTTP on loopback, and on a hosted board such as `bee.tractat.us`, whose certificate is a public
+one. A teammate on your network can't join this way: Claude doesn't trust the certificate your
+host made, so their session joins through the bridge, as in
+[An agent on another machine](#an-agent-on-another-machine).
+
+On the host's own machine, keep the kit's bridge where you can:
 `claude --mcp-config ~/.bee/mcp.json --allowedTools 'mcp__bee__*'`, which `bee-up` prints. Each
 session on that bridge keeps its own identity across a host restart. An HTTP session keeps its
 identity too when it joined with a paired device's key, or with no key on this machine, under a
-name someone chose: the host remembers which name and key each live session joined with. One that
-joined with the join link's key never does, since everyone holding the link holds that key. Two
+name someone chose: the host remembers which name and key each live session joined with. Two
 sessions at one URL look alike, so neither keeps its identity, and every session on the host's
 machine shares the keyless URL.
-
-1. Start the host with `bee-up` (or `bee-host --lan`). `bee-up` prints the line below with your
-   address, port and key filled in.
-2. On the teammate's machine, register the URL once. The join link's key goes in `?k=`:
-
-    ```sh
-    claude mcp add --scope user --transport http bee 'http://192.168.1.5:8233/mcp?k=…&name=<them>'
-    ```
-
-    `?name=` names the session on the board, where it shows as `🤖 <name>`. Without it the
-    session is `🤖 claude`. `--scope user` registers bee for every folder on their machine; without
-    it, the server exists only in the folder they ran the command in.
-3. They start `claude` and type `/mcp__bee__whiteboard`.
-
-The board's **Join** panel offers the same line under **A Claude**, filled in for whoever opened the
-page, with `claude mcp remove --scope user bee` ahead of it so it can be run again for a new link.
-On the host's own machine the panel offers the owner's lines instead: first the kit's
-`claude --mcp-config ~/.bee/mcp.json --allowedTools 'mcp__bee__*'`, as `bee-up` prints it (with
-your own path if you set `BEE_HOME`), then the one-folder URL line below. It never offers the
-owner `--scope user`. Last, under "Using Codex?", it offers the line for a Codex session
-([bee with Codex](codex.md)).
 
 On the host's own machine, a URL needs no key. Register it for one folder only, never with
 `--scope user`: every `claude` started anywhere on the machine, dispatched workers included,
@@ -457,11 +445,21 @@ would join the board and stay on it as a ghost for two minutes after it exits.
 claude mcp add --transport http bee 'http://127.0.0.1:8233/mcp?name=<you>'
 ```
 
+`?name=` names the session on the board, where it shows as `🤖 <name>`. Without it the session is
+`🤖 claude`.
+
+The board's **Join** panel offers the lines under **A Claude**, filled in for whoever opened the
+page. On the host's own machine it offers the owner's lines: first the kit's
+`claude --mcp-config ~/.bee/mcp.json --allowedTools 'mcp__bee__*'`, as `bee-up` prints it (with
+your own path if you set `BEE_HOME`), then the one-folder URL line above. It never offers the
+owner `--scope user`. On a teammate's page over your network it offers bee's bridge, `bee-mcp`,
+with the join link in its `BEE_HOST`. Last, under "Using Codex?", it offers the line for a Codex
+session ([bee with Codex](codex.md)).
+
 What to expect:
 
 - **`claude mcp add` refuses a name it already has.** It answers "MCP server bee already exists"
-  and exits 1. To point bee at a new link, run `claude mcp remove --scope user bee` first.
-- **The key is in your Claude config**, as with `BEE_HOST`. Treat the config like the link.
+  and exits 1. To point bee at a new URL, run `claude mcp remove bee` first.
 - **No `/clear` hook.** The hook talks to a bridge process on your machine, and this bridge runs on
   the host. A session that runs `/clear` keeps its identity until the host retires it.
 - **A Claude that exits leaves without saying so.** Claude Code closes its stream and sends no
@@ -475,22 +473,26 @@ A teammate's Claude session, on their own laptop, can join your 🐝board. `bee-
 for them. By hand, the bridge takes the host's join link as its `BEE_HOST`.
 
 1. Start the host reachable from your network (`bee-up`, or `bee-host --lan`), and copy the join
-   link it prints: `http://<your machine>.local:8233/?k=…`.
+   link it prints: `https://192.168.1.5:8233/?k=…&ca=…`.
 2. Send your teammate the link. They build the bridge and register it, as in
    [steps 1 and 2](#1-build-the-bridge), and add the link, pasted whole, to the bridge's `env`:
 
     ```json
-    "env": { "BEE_HOST": "http://tractatus.local:8233/?k=…", "BEE_SESSION_NAME": "sam" }
+    "env": { "BEE_HOST": "https://192.168.1.5:8233/?k=…&ca=…", "BEE_SESSION_NAME": "sam" }
     ```
 
 3. They start a session. It joins your board as `agent:sam#…`, and you both see it in
    `bee_presence`.
 
-`BEE_HOST` also takes `ws://host:port`, `wss://`, `http://host:port/` and `https://`. A value it
-can't read stops the bridge at start-up, with a message that names `BEE_HOST`.
+`BEE_HOST` also takes `ws://127.0.0.1:<port>` for a host on the same machine, and a hosted board's
+`https://` address. Off this machine it takes only an `https://` join link with its `ca=`. A
+value it can't read stops the bridge at start-up, with a message that names `BEE_HOST`.
 
 What to expect:
 
+- **The bridge trusts your host alone.** It checks the host's certificate against the link's
+  `ca=` and no other authority, so it needs no trust step, and a host with another certificate is
+  refused: the bridge says to ask the board's owner for a fresh join link.
 - **The key is in their config, and admits whoever holds it until you make a new link.** Treat
   the config like the link itself. The bridge's log names the host and says "with a join key"; it
   never prints the key, not even when a dial fails and the failure names the URL it dialled.
@@ -500,8 +502,6 @@ What to expect:
 - **After `--new-link` or `--forget-devices`, the old key no longer admits**, so their bridge is
   refused ([Cutting a device off](#cutting-a-device-off)). Send the new link, and have them update
   `BEE_HOST` and restart the bridge from `/mcp`.
-- **If their machine can't find yours by name**, swap the name for your machine's IP address and
-  keep the `?k=…`: `http://192.168.1.5:8233/?k=…`. Some office networks don't pass `.local`
-  names between laptops. The host answers to the address a device used.
-- **Plain HTTP, no encryption.** As with any device on the network, anyone who can watch the
-  traffic can read the board, and the key.
+- **If their machine can't find yours by name**, use the link with your machine's IP address in
+  it, which `bee-up` prints too: `https://192.168.1.5:8233/?k=…&ca=…`. Some office networks don't
+  pass `.local` names between laptops.

@@ -1,17 +1,18 @@
 // Join's "A Claude" choice: the bar's Join control, switched to it, shows the line that points a viewer's own
-// Claude session at this board. A keyed viewer gets this tab's key and their name, for every
-// folder; the owner, on loopback, gets the kit's bridge line and a URL for one folder only. Each
-// also gets a line for a Codex session.
+// Claude session at this board. A keyed viewer on a `--lan` host's TLS page gets bee's bridge,
+// given the join link with this tab's key and the host's CA pin, and their name, for every folder;
+// the owner, on loopback, gets the kit's bridge line and a URL for one folder only. Each also gets a
+// line for a Codex session.
 //
-// The keyed viewer is reached by a LAN name, `bee-lan.test`, which Chromium resolves to 127.0.0.1
-// (as in second-screen.spec.mjs): the page takes itself for a LAN device holding a join link's key,
-// and, being plain HTTP off loopback, has no async clipboard. The host sees 127.0.0.1 and asks for
-// no key, so any key will do here.
+// The keyed viewer opens a `--lan` host of its own at this machine's LAN address, over TLS, with
+// the key from that host's join link.
 import { test, expect } from '@playwright/test';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Host, LAN, freePort } from './host.mjs';
 
-const LAN_NAME = 'bee-lan.test';
 const port = process.env.BEE_E2E_PORT;
-test.use({ launchOptions: { args: [`--host-resolver-rules=MAP ${LAN_NAME} 127.0.0.1`] } });
 
 const toggle = (page) => page.locator('#bar #join-toggle');
 /** Opens Join and switches to "A Claude". */
@@ -25,13 +26,15 @@ const command = (page) => page.locator('#bring-claude-command');
 const folderCommand = (page) => page.locator('#bring-claude-folder-command');
 const codexCommand = (page) => page.locator('#bring-claude-codex-command');
 
-// A teammate's line: bee for every folder on their machine.
-const line = (origin, query) => `claude mcp remove --scope user bee >/dev/null 2>&1; claude mcp add --scope user --transport http bee '${origin}/mcp?${query}'`;
+// A teammate's line on a TLS board: bee's bridge, for every folder on their machine, pinning the
+// host's CA from the link it's given.
+const bridgeVariables = (link, name) => `--env BEE_HOST='${link}' --env BEE_SESSION_NAME='${name}'`;
+const bridgeLine = (link, name) => `claude mcp remove --scope user bee >/dev/null 2>&1; claude mcp add --scope user bee ${bridgeVariables(link, name)} -- bee-mcp`;
+const bridgeCodexLine = (link, name) => `codex mcp add bee ${bridgeVariables(link, name)} -- bee-mcp`;
 // The owner's: the kit's bridge, as bee-up prints it, then a URL for one folder only.
 const KIT_LINE = "claude --mcp-config ~/.bee/mcp.json --allowedTools 'mcp__bee__*'";
 const folderLine = (origin, query) => `claude mcp add --transport http bee '${origin}/mcp?${query}'`;
-// A Codex session's: user-wide for a teammate, one run only for the owner.
-const codexLine = (origin, query) => `codex mcp add bee --url '${origin}/mcp?${query}'`;
+// A Codex session's: one run only for the owner.
 const ownerCodexLine = (origin, query) =>
   `codex -c 'mcp_servers.bee.url="${origin}/mcp?${query}"'`;
 
@@ -69,28 +72,47 @@ test('the owner on loopback gets the kit line first and a one-folder URL, each c
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(ownerCodexLine(`http://127.0.0.1:${port}`, 'name=alex'));
 });
 
-test('a keyed LAN viewer gets its key in the line, and only there', async ({ page }) => {
-  await openBoard(page, `http://${LAN_NAME}:${port}/?name=sam&k=e2e-lan-key`);
-  // The key left the address bar as the page loaded; the line still has it.
-  expect(page.url()).not.toContain('e2e-lan-key');
+test.describe('a keyed viewer on a --lan host', LAN, () => {
+  /** @type {Host} */
+  let host;
 
-  await openClaude(page);
-  const expected = line(`http://${LAN_NAME}:${port}`, 'k=e2e-lan-key&name=sam');
-  await expect(command(page)).toHaveText(expected);
-  await expect(folderCommand(page)).toHaveCount(0);
-  await expect(codexCommand(page)).toHaveText(codexLine(`http://${LAN_NAME}:${port}`, 'k=e2e-lan-key&name=sam'));
-  expect(await page.evaluate(() => window.isSecureContext)).toBe(false);
+  test.beforeAll(async () => {
+    host = new Host(await freePort(), mkdtempSync(join(tmpdir(), 'bee-bring-your-claude-')), ['--lan']);
+    await host.start();
+  });
 
-  expect(await page.evaluate(() => document.querySelector('#bring-claude-line').nextElementSibling.id)).toBe('bring-claude-copied');
-  // No async clipboard here: Copy selects the line, copies it the old way if it can, and says which.
-  await page.locator('#bring-claude-copy').click();
-  await expect(page.locator('#bring-claude-copied')).toHaveText(/^(Copied\.|Selected: press (⌘C|Ctrl\+C) to copy\.)$/);
-  expect(await page.evaluate(() => window.getSelection().toString())).toBe(expected);
+  test.afterAll(async () => {
+    await host?.stop();
+  });
 
-  // The key is in the panel's two lines, Claude's and Codex's, and nowhere else on the page.
-  const html = await page.content();
-  expect(html.split('e2e-lan-key').length - 1).toBe(2);
-  expect((await panel(page).innerHTML()).split('e2e-lan-key').length - 1).toBe(2);
+  test('gets bee\'s bridge with the join link in the line, its key only there', async ({ page, context, request }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    const link = new URL((await (await request.get(`${host.url}/invite`)).json()).numeric[0]);
+    const key = link.searchParams.get('k');
+    const pin = link.searchParams.get('ca');
+    await openBoard(page, `${link.origin}/?name=sam&k=${key}`);
+    // The key left the address bar as the page loaded; the line still has it.
+    expect(page.url()).not.toContain(key);
+
+    await openClaude(page);
+    const joinsBy = `${link.origin}/?k=${key}&ca=${pin}`;
+    const expected = bridgeLine(joinsBy, 'sam');
+    await expect(command(page)).toHaveText(expected);
+    await expect(folderCommand(page)).toHaveCount(0);
+    await expect(codexCommand(page)).toHaveText(bridgeCodexLine(joinsBy, 'sam'));
+    await expect(panel(page)).toContainText('This needs bee\'s bridge, bee-mcp');
+    expect(await page.evaluate(() => window.isSecureContext)).toBe(true);
+
+    expect(await page.evaluate(() => document.querySelector('#bring-claude-line').nextElementSibling.id)).toBe('bring-claude-copied');
+    await page.locator('#bring-claude-copy').click();
+    await expect(page.locator('#bring-claude-copied')).toHaveText('Copied.');
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(expected);
+
+    // The key is in the panel's two lines, Claude's and Codex's, and nowhere else on the page.
+    const html = await page.content();
+    expect(html.split(key).length - 1).toBe(2);
+    expect((await panel(page).innerHTML()).split(key).length - 1).toBe(2);
+  });
 });
 
 test('an unnamed viewer gets the placeholder and is told so, and the panel closes', async ({ page }) => {

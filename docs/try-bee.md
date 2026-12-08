@@ -7,32 +7,40 @@ bee is one live board that a few people and their Claude sessions share. You tal
 sessions draw on the board, read your clicks back and redraw. The board lives on one laptop, not
 in the cloud, and it outlasts every session that touches it.
 
-There are two ways in. **Joining** someone's board needs nothing installed. **Your own board**
-needs Homebrew, or a zip and an Apple-silicon Mac.
+There are two ways in. **Joining** someone's board in a browser needs nothing installed;
+bringing your Claude along needs bee. **Your own board** needs Homebrew, or a zip and an
+Apple-silicon Mac.
 
 ## Join someone's 🐝board
 
-You need the link the board's owner sent you. It looks like `http://192.168.1.5:8233/?k=…`.
+You need the link the board's owner sent you. It looks like
+`https://192.168.1.5:8233/?k=…&ca=…`.
 
-1. Add your name to the end of the link, `&name=<you>`, and open it in your browser. The board
+1. Trust the board, once per device. The board makes its own HTTPS certificate, so your browser
+   doesn't know it yet. Open the link's address with `/trust` after it, such as
+   `https://192.168.1.5:8233/trust`. The browser warns that the connection isn't private: go
+   past it, through **Show Details** in Safari or **Advanced** in Chrome. The page that opens
+   offers one download for your device and the steps to trust it.
+
+2. Add your name to the end of the link, `&name=<you>`, and open it in your browser. The board
    opens, and shows who else is on it, each name in a colour of its own. Without a name, you
    appear as `guest`.
 
-2. Bring your Claude. Press **Join** in the board's bar, then **A Claude** and **Copy**, and
-   paste the line into a terminal. It looks like this:
+3. Bring your Claude. Install bee, as in [Your own board](#your-own-board) step 1, then join with
+   the whole link, in quotes:
 
     ```sh
-    claude mcp remove --scope user bee >/dev/null 2>&1; claude mcp add --scope user --transport http bee 'http://192.168.1.5:8233/mcp?k=…&name=<you>'
+    bee-join 'https://192.168.1.5:8233/?k=…&ca=…' --name <you>
     ```
 
-    It adds bee to Claude Code for every folder, replacing any bee you added before, so it's safe
-    to run again with a new link. Nothing else gets installed.
-
-3. Start Claude and give it something to draw:
+    Claude needs no trust step: the link's `ca=` tells it which certificate is the board's.
+    `bee-join` checks it can reach the board and prints the line that starts Claude on it:
 
     ```sh
-    claude
+    claude --mcp-config ~/.bee/mcp.json --allowedTools 'mcp__bee__*'
     ```
+
+4. Give it something to draw:
 
     ```text
     /mcp__bee__whiteboard code-review
@@ -45,10 +53,7 @@ You need the link the board's owner sent you. It looks like `http://192.168.1.5:
 
 The link admits whoever holds it, across the owner's restarts, until they make a new one. If the
 board goes offline for a moment, the owner probably restarted it. The page reconnects on its own,
-and so does your session, on its next tool call. A session that joined by the link comes back as
-a new participant, because everyone holding the link holds the same key, so the cards it drew
-before the restart read as muted. A session on a key paired to your own device comes back as
-itself, with its cards still its own.
+and so does your session, as itself, with its cards still its own.
 
 **A link to the hosted board**, `https://bee.tractat.us/#i=…`, asks your name, then lets you in,
 for a day. Hosted bee is a test board for now, and forgets every device each time it restarts,
@@ -77,7 +82,8 @@ board for a new link, then copy a new line from **Join**'s **A Claude**.
     xattr -dr com.apple.quarantine .
     ```
 
-    From the kit's folder, type `./bee-up` wherever this page says `bee-up`.
+    From the kit's folder, type `./bee-up` and `./bee-join` wherever this page says `bee-up` and
+    `bee-join`.
 
 2. Start your board:
 
@@ -87,7 +93,9 @@ board for a new link, then copy a new line from **Join**'s **A Claude**.
 
     It opens the board in your browser, prints a join link and copies it to your clipboard. Send
     that link to anyone you want on the board; they follow [Join someone's board](#join-someones-board).
-    To bring your phone, press **Join** and scan its code.
+    To bring your phone, press **Join** and scan its code. A phone trusts the board once before
+    that, as in [Join someone's board](#join-someones-board) step 1: it opens the code's address
+    with `/trust` after it.
     The first time, macOS asks whether `java` may accept incoming connections. Press **Allow**,
     or nobody else can reach you.
 
@@ -159,7 +167,10 @@ address, and sends the new link. If that fails too, each person runs
 Network → Firewall → Options and allow `java` incoming connections.
 
 **The link has a name like `mylaptop.local` in it.** Use the one with numbers,
-`http://192.168.…:8233/?k=…`. Some networks don't pass `.local` names between laptops.
+`https://192.168.…:8233/?k=…&ca=…`. Some networks don't pass `.local` names between laptops.
+
+**The browser still warns after you trusted the board.** The board's owner started a fresh
+board, with a new certificate. Trust it again from its `/trust` page.
 
 **`bee-up` printed several links with numbers.** It prints one for each network your laptop is
 on, and copies the first. A VPN or Docker adds networks the other laptops can't reach. Send the
@@ -185,11 +196,12 @@ one.
 
 ## Safety
 
-- **Nothing is encrypted.** The 🐝board travels over plain HTTP on your network, so anyone on that
-  network who watches the traffic can read it. Don't put secrets on the board, or anything you
-  wouldn't say out loud in the room.
-- **The link is a key.** Anyone holding it gets onto the board, and so does anyone with the
-  `claude mcp add` command, which contains it. Treat both like a password.
+- **The 🐝board is encrypted on your network.** Every other device reaches it over HTTPS, with a
+  certificate the board's laptop makes for itself, which each device trusts once. On the board's
+  own laptop it stays plain HTTP, which never leaves that machine. Everyone on the board sees
+  everything on it, so don't put secrets there.
+- **The link is a key.** Anyone holding it gets onto the board, and so does anyone with
+  `~/.bee/mcp.json` after `bee-join`, which contains it. Treat both like a password.
 - **Cutting someone off** is one command on the board's laptop:
 
     | To | Run |
@@ -198,8 +210,7 @@ one.
     | Cut off every device and session | `bee-up --forget-devices` |
 
     Either one prints a new link, and the board survives it. Send the new link to the people you
-    still want on the board. To bring their Claude back, they open the new link and paste
-    the line under **Join**'s **A Claude**, which replaces the old one.
+    still want on the board. To bring their Claude back, they run `bee-join` with the new link.
 
 ## Stop or uninstall
 
@@ -210,7 +221,8 @@ rm -rf ~/.bee                        # delete your board, its keys and its logs
 ```
 
 Then run `brew uninstall bee`, or delete the `bee-kit-darwin-arm64` folder. If you only joined
-someone else's board, the `claude mcp remove` line is all you need.
+someone else's board, remove the certificate you trusted for it too: on a Mac, from Keychain
+Access; on an iPhone, its profile, from Settings → General → VPN & Device Management.
 
 ## Going further
 
