@@ -51,16 +51,18 @@ costs three things:
 - **A hosted bee can't sit behind an HTTPS proxy.** The site gate refuses any `Origin` but
   `http://` ([#145](https://github.com/tractat-us/bee/issues/145), § Hosted bee).
 
-Where plain HTTP is assumed today, in the order a request meets it:
+Where plain HTTP remains, on loopback alone:
 
-| Where | What it assumes |
+| Where | What it dials |
 |---|---|
-| [`bin/bee-bundle`](../../bin/bee-bundle) | scrape `bee host on http`; print `http://` links and the `claude mcp add` lines; write `BEE_HOST ws://127.0.0.1:<port>` |
 | `DEFAULT_HOST` ([`BeeHostVariable.kt`](../../bee-mcp/src/main/kotlin/us/tractat/bee/mcp/BeeHostVariable.kt)) | `ws://127.0.0.1:8233` |
 | `HttpBridges` ([`HttpBridges.kt`](../../bee-mcp/src/main/kotlin/us/tractat/bee/mcp/HttpBridges.kt)) | the host's own `/mcp` bridge dials `ws://127.0.0.1` |
-| the plugin's `board_url` ([`plugin.json`](../../plugins/bee/.claude-plugin/plugin.json)) | defaults to `http://127.0.0.1:8233/mcp` |
-| [`setup.md`](../setup.md), [`try-bee.md`](../try-bee.md), [`plugin.md`](../plugin.md) | teach `http://` links and `/mcp` URLs |
-| e2e (`playwright.config.mjs`, `host.mjs`, the LAN specs) and `brew-release.yml`'s smoke test | `http://` base URLs |
+| the plugin's `board_url` ([`plugin.json`](../../plugins/bee/.claude-plugin/plugin.json)) | `http://127.0.0.1:8233/mcp`, and [`plugin.md`](../plugin.md) teaches it for this machine's board alone |
+| e2e's `chromium` project and `brew-release.yml`'s smoke test | `http://127.0.0.1:<port>` |
+
+The guides, [`setup.md`](../setup.md), [`try-bee.md`](../try-bee.md), [`plugin.md`](../plugin.md)
+and [`codex.md`](../codex.md), teach the `https://…&ca=` link, `/trust` for a browser or a phone,
+and `bee-join` for a teammate's Claude. None mentions `--unencrypted`.
 
 The page is already scheme-agnostic: it dials its sockets at the scheme and host it was loaded
 from ([`Main.kt`](../../bee-web/src/wasmJsMain/kotlin/us/tractat/bee/web/Main.kt)).
@@ -68,8 +70,8 @@ from ([`Main.kt`](../../bee-web/src/wasmJsMain/kotlin/us/tractat/bee/web/Main.kt
 ### The host's TLS identity
 
 `HostTls` ([`HostTls.kt`](../../bee-host/src/main/kotlin/us/tractat/bee/host/HostTls.kt)) mints
-and keeps the certificate a `--lan` host will serve off loopback, on kuilt's `tls` package. Nothing
-serves it yet; slice 2 does.
+and keeps the certificate a `--lan` host serves off loopback
+([§ The host's listeners](#the-hosts-listeners)), on kuilt's `tls` package.
 
 - **The CA** is kuilt's `HostCertificateAuthority`, minted once with `PermittedNames.LocalNetwork`
   and a 3650-day life. Its common name, what a phone shows when asked to trust it, is
@@ -217,14 +219,39 @@ The profile puts kuilt's DER bytes in a template; bee reads and builds no certif
 each platform honours the CA's name constraint, and the steps as written, wait on Iain's checks on
 an iPhone, an Android phone and a Mac (G5).
 
-## Future
+### The e2e suite
 
-### TLS off loopback, with a certificate the host mints
+The Playwright suite ([`playwright.config.mjs`](../../e2e/playwright.config.mjs)) has two projects.
+`chromium` opens pages on loopback, over plain HTTP. `lan-tls` runs the tests tagged `@lan`: pages
+that open a `--lan` host at this machine's LAN address over TLS, as a phone in the room would. The
+host sees them arrive off loopback, so they need the join link's key, pair under the real limits,
+and get a secure context: the claims link's device proof ([#282](https://github.com/tractat-us/bee/issues/282)) runs there.
+
+- **One CA a run.** `global-setup.mjs` starts a `--lan` host once to mint an identity, and every
+  `--lan` host in the run copies it into its data dir before it starts
+  ([`host.mjs`](../../e2e/host.mjs)), so one CA serves them all.
+- **Chromium trusts it by SPKI.** A Playwright context can't be given a CA, so the `lan-tls`
+  project launches Chromium with `--ignore-certificate-errors-spki-list`, the CA's SPKI SHA-256 in
+  base64: the `ca=` pin's hash, in standard base64 (Iain, 2026-12-08). That ignores any chain
+  error under the CA, so **it skips the CA's name-constraint check.** The suite proves the wire,
+  the links and the pages over TLS, not that a browser honours the constraint: Iain's checks on
+  real devices (G5) are the proof of that.
+- **Node trusts it by file.** The workers start with `NODE_EXTRA_CA_CERTS` naming the CA, so a
+  spec's `fetch` to a LAN address checks the real chain, name constraints included.
+- **The run needs a site-local IPv4.** With none, the config says so, as a warning on a GitHub
+  runner, and `lan-tls` doesn't run. CI's ubuntu runners have one: `ListenerTest`, which fails
+  rather than skips without one, passes there, and the demo job's join link has always carried a
+  numeric address.
+- **The demo walks it.** `demo-paths.spec.mjs` runs in `lan-tls`: the teammate's page opens the
+  `https://` join link bee-up copied, and their Claude joins through the kit's bridge on the
+  `BEE_HOST` line Join offers.
+
+### Why the host is its own certificate authority
 
 [#73](https://github.com/tractat-us/bee/issues/73). **Iain, 2026-11-08, quoted as said:**
 <!-- vale House.Filler = NO -->"Here I basically want something self-minted."<!-- vale House.Filler = YES -->
-No domain, no issuing service, nothing that needs the internet. Folds
-into [`setup.md`](../setup.md) and [`try-bee.md`](../try-bee.md) when it lands.
+No domain, no issuing service, nothing that needs the internet. Built in seven slices, listed
+below; the sections above say what each built.
 
 **The host is its own certificate authority.** On first start a `--lan` host mints two keys and
 keeps them in its data dir beside its pairing keys, as
@@ -299,8 +326,7 @@ bind on macOS and Linux ([§ The host's listeners](#the-hosts-listeners)).
     Left: check name-constraint support on an iPhone, an Android phone, and a Mac, with slice 6.
 2.  **Serve TLS off loopback.** Built: [§ The host's listeners](#the-hosts-listeners). A
     `Network` listener requires kuilt's `HostTlsIdentity`. `bin/bee-up` passes `--unencrypted`
-    through, refused beside `--local`. The e2e specs that start a `--lan` host, the demo's included,
-    run it `--unencrypted` until slice 7.
+    through, refused beside `--local`.
 3.  **Join links carry the pin.** Built: [§ Join links](#join-links). `Invitation` splits TLS
     (`Open`) from `Unencrypted`, so neither carries a nullable identity.
 4.  **The bridge pins.** Built: [§ The bridge pins](#the-bridge-pins). `peerHttpClient` takes the
@@ -312,9 +338,12 @@ bind on macOS and Linux ([§ The host's listeners](#the-hosts-listeners)).
     formula to link the bridge too.
 6.  **The browser's trust page.** Built: [§ The browser's trust page](#the-browsers-trust-page).
     Left: G5, Iain's real-device checks, then what they found goes in that section.
-7.  **Docs and e2e.** `setup.md`, `try-bee.md`, `plugin.md` and `bin/bee-bundle`'s help teach the
-    `https://` links. Today's plain LAN specs move to a TLS `--lan` e2e project beside the
-    loopback one. `bee-up` drops its plain-HTTP warning.
+7.  **Docs and e2e.** Built: [§ The e2e suite](#the-e2e-suite), and the guides above. The LAN
+    specs moved to the `lan-tls` project off `--unencrypted`: `invite`, `bring-your-claude`,
+    `second-screen` and the demo. `site-gate` and `two-browsers` stay on loopback, since neither
+    opens the board off it. `bee-up` prints its plain-HTTP warning only under the escape hatch,
+    which it labels. Left: the formula linking `bee-mcp` (slice 5), until which the guides teach
+    `bee-join` for a teammate's Claude.
 
 #### The escape hatch
 
@@ -323,6 +352,8 @@ today's plain `http://` and `ws://` on the LAN, with no CA, pin or trust page. A
 as it joins a `--lan` board today; the bridge and the app dial only what they can pin. The page's
 status, the host's join line and `bee-up`'s links all say "unencrypted". It's refused beside
 `--local` and on a hosted board (#145). bee's guides and join flow never suggest it.
+
+## Future
 
 ### Hosted bee gets its certificate from the platform
 
