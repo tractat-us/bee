@@ -5,6 +5,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.headers
 import us.tractat.kuilt.test.assertAll
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
@@ -54,6 +55,21 @@ class SiteRuleTest {
             { assertNotNull(rule.refusal("127.0.0.1:8233", "https://127.0.0.1:8233", loopback), "another scheme") },
             { assertNotNull(rule.refusal("127.0.0.1:8233", "null", loopback), "an opaque origin") },
             { assertNotNull(rule.refusal("127.0.0.1:8233", "", loopback)) },
+        )
+    }
+
+    /** A call over TLS (`docs/architecture/transport.md` slice 2): its own origin is `https://`, and 443 is the port none names. */
+    @Test
+    fun aTlsArrivalTakesAnHttpsOrigin() {
+        val alice = SiteRule(setOf("alice.local"))
+        fun own(host: String, arrival: Arrival) = alice.answer("/", callHeaders(host, null, emptyList()), arrival)
+        val tls = Arrival("192.168.1.20", 8233, "https")
+        assertAll(
+            { assertEquals(SiteAnswer.Own("https://alice.local"), own("alice.local", Arrival("192.168.1.20", 443, "https"))) },
+            { assertEquals(SiteAnswer.Own("https://alice.local:8233"), own("alice.local:8233", tls)) },
+            { assertNull(alice.refusal("alice.local:8233", "https://alice.local:8233", tls)) },
+            { assertNotNull(alice.refusal("alice.local:8233", "http://alice.local:8233", tls), "a plain origin on a TLS arrival") },
+            { assertNotNull(alice.refusal("alice.local", null, Arrival("192.168.1.20", 80, "https")), "no port is 443 over TLS, not 80") },
         )
     }
 
