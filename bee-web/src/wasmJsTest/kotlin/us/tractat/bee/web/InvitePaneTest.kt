@@ -1,6 +1,7 @@
 package us.tractat.bee.web
 
 import kotlinx.browser.document
+import us.tractat.bee.core.InviteLinks
 import us.tractat.bee.core.MintedInvite
 import us.tractat.kuilt.test.assertAll
 import kotlin.test.AfterTest
@@ -66,6 +67,23 @@ class InvitePaneTest {
             { assertEquals(ASKING, link()) },
             { assertEquals(null, coded()) },
         )
+    }
+
+    /** A `--lan` host whose certificate names no `.local` name gives no named link: the numeric one shows alone. */
+    @Test
+    fun aLinkWithNoNameShowsTheNumericAlone() {
+        val lan = document.createElement("div").also { document.body?.appendChild(it) }
+        try {
+            val numeric = "https://192.168.1.20:8233/?k=abc&ca=wXj99HtPuQVrT_jSM2wxwfSmlb1p2AuVDpjgJOBM20s"
+            InvitePane(lan).also { it.answer(PhoneChoice.Scan(InviteSource.Fixed(InviteLinks(numeric = listOf(numeric), named = null)))) }.shown()
+            assertAll(
+                { assertEquals(numeric, lan.querySelector("#invite-link")?.textContent) },
+                { assertEquals(numeric, lan.querySelector("#invite-qr")?.getAttribute("data-text")) },
+                { assertEquals(null, lan.querySelector("#invite-others"), "no other link to list") },
+            )
+        } finally {
+            lan.remove()
+        }
     }
 
     private companion object {

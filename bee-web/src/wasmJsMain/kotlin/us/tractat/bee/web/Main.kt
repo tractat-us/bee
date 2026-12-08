@@ -210,10 +210,11 @@ private fun socketUrl(path: String, query: String): String {
 }
 
 /** The host this page came from, with the page's key if it has one: what the board socket is dialled through. */
-private fun pageHost(access: Access.Admitted): HostAddress = HostAddress.parse(
+private fun pageHost(access: Access.Admitted): HostAddress = HostAddress.ofPage(
+    window.location.origin,
     when (access) {
-        is Access.Keyed -> "${window.location.origin}/?${param(PairingWire.KEY_PARAM, access.key)}"
-        Access.Loopback -> window.location.origin
+        is Access.Keyed -> access.key
+        Access.Loopback -> null
     },
 )
 

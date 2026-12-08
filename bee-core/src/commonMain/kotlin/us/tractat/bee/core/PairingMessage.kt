@@ -101,6 +101,12 @@ object PairingWire {
     /** The query parameter carrying a device key, on the page's URL and on every socket it dials. */
     const val KEY_PARAM: String = "k"
 
+    /**
+     * The query parameter carrying a `--lan` host's CA pin on its `https://` join link: the SHA-256
+     * of the host CA's public key, 43 characters of unpadded base64url (`docs/architecture/transport.md`).
+     */
+    const val CA_PARAM: String = "ca"
+
     /** The query parameter naming a room screen (A7), on the page's URL and the pairing channel. */
     const val SCREEN_PARAM: String = "screen"
 }

@@ -1,6 +1,7 @@
 package us.tractat.bee.host
 
 import us.tractat.bee.mcp.HttpBridges
+import us.tractat.kuilt.websocket.tls.HostTlsIdentity
 import java.net.InetAddress
 import java.nio.file.Path
 import kotlin.time.Duration
@@ -16,8 +17,8 @@ sealed interface Reach {
     /** The public URLs a host with this reach is served at, through its proxy ([SiteRule]). */
     fun publicUrls(): Set<PublicUrl>
 
-    /** Whether a host with this reach has a join link to give its owner's page ([inviteEndpoint]); a hosted one mints each from [invites]. */
-    fun invitation(invites: () -> Invites): Invitation
+    /** Whether a host with this reach has a join link to give its owner's page ([inviteEndpoint]): a `--lan` host's pinned by [tls] when it serves TLS; a hosted one mints each from [invites]. */
+    fun invitation(invites: () -> Invites, tls: HostTlsIdentity?): Invitation
 
     /** Where each call to a host with this reach came from ([mountEndpoints]). */
     fun peers(): PeerAddress
@@ -34,7 +35,7 @@ sealed interface Reach {
 
         override fun publicUrls(): Set<PublicUrl> = emptySet()
 
-        override fun invitation(invites: () -> Invites): Invitation = Invitation.Closed
+        override fun invitation(invites: () -> Invites, tls: HostTlsIdentity?): Invitation = Invitation.Closed
 
         override fun peers(): PeerAddress = PeerAddress.DIRECT
 
@@ -49,7 +50,8 @@ sealed interface Reach {
 
         override fun publicUrls(): Set<PublicUrl> = emptySet()
 
-        override fun invitation(invites: () -> Invites): Invitation = Invitation.Open(lanName(), ::lanAddresses)
+        override fun invitation(invites: () -> Invites, tls: HostTlsIdentity?): Invitation =
+            tls?.let { Invitation.Open(::lanAddresses, it) } ?: Invitation.Unencrypted(lanName(), ::lanAddresses)
 
         override fun peers(): PeerAddress = PeerAddress.DIRECT
 
@@ -79,7 +81,7 @@ sealed interface Reach {
 
         override fun publicUrls(): Set<PublicUrl> = setOf(url)
 
-        override fun invitation(invites: () -> Invites): Invitation = Invitation.Public(url, invites())
+        override fun invitation(invites: () -> Invites, tls: HostTlsIdentity?): Invitation = Invitation.Public(url, invites())
 
         override fun peers(): PeerAddress = client
 

@@ -18,8 +18,8 @@ class BeeHostVariableTest {
 
     @Test
     fun aJoinLinkIsTakenAsPasted() {
-        val host = beeHostFrom("http://tractatus.local:8233/?k=$KEY")
-        assertEquals("ws://tractatus.local:8233/ws/claims?k=$KEY", host.socket("/ws/claims"))
+        val host = beeHostFrom("https://tractatus.local:8233/?k=$KEY&ca=$PIN")
+        assertEquals("wss://tractatus.local:8233/ws/claims?k=$KEY", host.socket("/ws/claims"))
     }
 
     @Test
@@ -34,5 +34,6 @@ class BeeHostVariableTest {
 
     private companion object {
         const val KEY = "s3cr3tJoinKey_0123456789"
+        const val PIN = "wXj99HtPuQVrT_jSM2wxwfSmlb1p2AuVDpjgJOBM20s"
     }
 }

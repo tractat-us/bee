@@ -65,6 +65,8 @@ class BeeHost private constructor(
     val port: Int,
     /** Every socket the host listens on, each on [port] ([listenersFor]). */
     val listeners: List<Listener>,
+    /** The join links the host gives its owner's page, and logs at start. */
+    internal val invitation: Invitation,
     private val core: HostCore,
     /** LAN pairing (§5.7): it mints the keys the board and claims endpoints accept off loopback. */
     val pairing: Pairing,
@@ -222,9 +224,10 @@ class BeeHost private constructor(
             }
             val desk = PairingDesk(pairing, joinRequests, Pairing.DWELL, clock, admitters)
             // A hosted board's invites (#215) sit beside its keys, and only a hosted board keeps any.
-            val invitation = config.reach.invitation { Invites.boot(InviteFile(config.dataDir.resolve(InviteFile.NAME), clock), config.keyReset, clock, secrets, keys) }
+            val tls = tlsIdentity(config)
+            val invitation = config.reach.invitation({ Invites.boot(InviteFile(config.dataDir.resolve(InviteFile.NAME), clock), config.keyReset, clock, secrets, keys) }, tls)
             lateinit var endpoints: HostEndpoints
-            val listeners = listenersFor(config.reach, config.unencrypted, tlsIdentity(config))
+            val listeners = listenersFor(config.reach, config.unencrypted, tls)
             val port = sharedPort(config.port, listeners)
             val server = embeddedServer(Netty, configure = { listeners.forEach { it.connect(this, port) } }) {
                 endpoints = mountEndpoints(stores.boardId, pairing, config.siteRule(), peers, ArrivalAddress.DIRECT, desk, invitation, proofs)
@@ -255,7 +258,7 @@ class BeeHost private constructor(
                 roster.complete(LivePresence(core.board.relay.state, clock, scope) { failure -> rosterLog.warn(failure) { "admitters: the roster missed a board change" } })
                 val decisions = hostOrphanDecisions(scope, core.board.relay, clock).start(scope)
                 val unclaimed = retireUnclaimed(scope, kept, core.voter, config.mcpUnclaimedAfter, clock)
-                return BeeHost(bound, listeners, core, pairing, pairingJob, decisions, bridges, unclaimed, lock, bridgeKey, identity)
+                return BeeHost(bound, listeners, invitation, core, pairing, pairingJob, decisions, bridges, unclaimed, lock, bridgeKey, identity)
             } catch (failure: Throwable) {
                 bridges.close()
                 server.stop(gracePeriodMillis = 0, timeoutMillis = 1_000)
