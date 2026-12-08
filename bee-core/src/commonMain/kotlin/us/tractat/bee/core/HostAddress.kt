@@ -32,6 +32,12 @@ class HostAddress private constructor(private val root: Url, private val key: St
     val http: String get() = root.toString()
 
     /**
+     * The host as dialled, a name or an address literal with no brackets: what a TLS client checks
+     * the host's certificate against, rather than a reverse lookup of the address.
+     */
+    val hostName: String get() = root.host.removeSurrounding("[", "]")
+
+    /**
      * The WebSocket at [path] (`/ws/board`) on this host: `ws://` under `http://`, `wss://` under
      * `https://`, with the key in its `?k=` if this address has one.
      */

@@ -32,6 +32,7 @@ import us.tractat.bee.mcp.awaitAnotherBoard
 import us.tractat.bee.mcp.beeHostFrom
 import us.tractat.bee.mcp.boardNamedOrNull
 import us.tractat.bee.mcp.hostClaims
+import us.tractat.bee.mcp.explain
 import us.tractat.bee.mcp.peerHttpClient
 import us.tractat.kuilt.crdt.ReplicaId
 import java.io.IOException
@@ -81,7 +82,7 @@ fun main(args: Array<String>) {
     val random = SecureRandom().asKotlinRandom()
     val clock = { Clock.System.now() }
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    val http = peerHttpClient()
+    val http = peerHttpClient(host)
     val author = ReplicaId("companion-${Uuid.random()}")
     // The companion's replica starts empty, so it belongs to the first board the host names: both
     // its sockets name that board from then on, its state is kept under it, and a wiped host
@@ -150,7 +151,7 @@ fun main(args: Array<String>) {
         // main is the top of the stack: a cancellation reaching here is a failure like any other.
         // Any failure lands here, a dial's too, whose message can hold the key: both the log and
         // server-stopped show it as the host describes it, never the raw throwable.
-        val described = host.describe(failure)
+        val described = host.explain(failure)
         logger.error { "The companion failed; bee-companion ends. $described" }
         stopReason = "failed: $described"
     }

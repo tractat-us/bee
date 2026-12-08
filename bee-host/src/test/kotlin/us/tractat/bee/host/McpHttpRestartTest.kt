@@ -130,7 +130,7 @@ class McpHttpRestartTest {
     fun aPeerThatSurvivesTheRestartNeverGetsTheResumedIdentityDeparted() = runBlocking {
         val first = startHost()
         val port = first.port
-        val presenter = BridgePeer.onThisMachine(dir.resolve("presenter-device"), HostAddress.parse("ws://127.0.0.1:$port"), "presenter", peerHttpClient(), scope, Random(9), { Clock.System.now() })
+        val presenter = BridgePeer.onThisMachine(dir.resolve("presenter-device"), HostAddress.parse("ws://127.0.0.1:$port"), "presenter", peerHttpClient(HostAddress.parse("ws://127.0.0.1:$port")), scope, Random(9), { Clock.System.now() })
         presenter.start()
         val before = drawAndLearnWho(connect(url(first, "?name=alex")), first, "alex-plan")
         withTimeout(TIMEOUT) { presenter.board.state.first { s -> s.latestPresence().any { it.identity == before && it.claimsNode != null } } }
@@ -303,7 +303,7 @@ class McpHttpRestartTest {
     fun aClientThatComesBackAfterTheLearnerGraceIsStillItself() = runBlocking {
         val first = startHost()
         val port = first.port
-        val presenter = BridgePeer.onThisMachine(dir.resolve("presenter-device"), HostAddress.parse("ws://127.0.0.1:$port"), "presenter", peerHttpClient(), scope, Random(11), { Clock.System.now() })
+        val presenter = BridgePeer.onThisMachine(dir.resolve("presenter-device"), HostAddress.parse("ws://127.0.0.1:$port"), "presenter", peerHttpClient(HostAddress.parse("ws://127.0.0.1:$port")), scope, Random(11), { Clock.System.now() })
         presenter.start()
         val before = drawAndLearnWho(connect(url(first, "?name=alex")), first, "alex-plan")
         withTimeout(TIMEOUT) { presenter.board.state.first { s -> s.latestPresence().any { it.identity == before && it.claimsNode != null } } }
