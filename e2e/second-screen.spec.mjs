@@ -1,28 +1,35 @@
 // A second screen pairs and joins (Task 10, spike 7; spec §5.7).
 //
-// The "remote" page is reached by a name that isn't loopback, `bee-lan.test`, which Chromium
-// resolves to 127.0.0.1 (--host-resolver-rules). So the page takes itself for a LAN device and
-// pairs, while the host is never bound off loopback: no test here opens the laptop to the network.
-// The flip side is that the host sees every one of these sockets arrive from 127.0.0.1, which
-// needs no key, so whether the host refuses a keyless LAN socket is LanKeyGateTest's to prove,
-// not this suite's. What this suite proves is the page: it shows a code and nothing of the board
-// until a person on the laptop types that code, and then joins with the key it was given.
+// The "remote" page opens a `--lan` host at this machine's LAN address, over TLS, as a phone in
+// the room would, so the host sees a device off loopback, which needs a key. The page shows a code
+// and nothing of the board until a person on the laptop, on loopback, types that code, and then
+// joins with the key it was given.
 import { test, expect, devices, webkit } from '@playwright/test';
 import { existsSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Host, freePort, onlineAs } from './host.mjs';
-
-const LAN_NAME = 'bee-lan.test';
+import { Host, LAN, LAN_ADDRESS, freePort } from './host.mjs';
 
 // The tests pair devices and read the seeded fixtures back, so this spec runs a seeded host of its
-// own, and it names itself `bee-lan.test`, which the host refuses as a rebinding name otherwise
-// (bee#45). Its own host also keeps its pairing requests off every other spec's board (bee#74).
-const host = new Host(await freePort(), mkdtempSync(join(tmpdir(), 'bee-second-screen-')), ['--host-name', LAN_NAME]);
-test.use({
-  baseURL: host.url,
-  launchOptions: { args: [`--host-resolver-rules=MAP ${LAN_NAME} 127.0.0.1`] },
-});
+// own, which also keeps its pairing requests off every other spec's board (bee#74).
+//
+// Every remote page here comes from this machine's one LAN address, which the host limits as it
+// would a phone (Pairing): one pairing at a time, one per COOLDOWN, and a fifth of the hour's
+// budget. So the host allows 100 join requests an hour, 20 from one address, and each pairing
+// waits out the last one's cooldown ([pairingTurn]).
+const host = new Host(await freePort(), mkdtempSync(join(tmpdir(), 'bee-second-screen-')), ['--lan', '--join-requests-per-hour', '100']);
+test.use({ baseURL: host.url });
+
+/** Pairing.COOLDOWN, and a margin. */
+const COOLDOWN_MS = 10_500;
+let lastPairing = 0;
+
+/** Waits until this machine's LAN address may open a pairing again, and marks it opened now. */
+async function pairingTurn() {
+  const wait = lastPairing + COOLDOWN_MS - Date.now();
+  if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+  lastPairing = Date.now();
+}
 
 let contexts = [];
 
@@ -42,7 +49,7 @@ test.afterEach(async () => {
 });
 
 /**
- * Opens the page as a room screen named `screen`, reached by the LAN name, logging every socket it
+ * Opens the page as a room screen named `screen`, at the LAN address, logging every socket it
  * opens and every request it makes.
  */
 async function openRemote(browser, screen) {
@@ -53,7 +60,8 @@ async function openRemote(browser, screen) {
   const requests = [];
   page.on('websocket', (ws) => sockets.push(new URL(ws.url())));
   page.on('request', (r) => requests.push({ url: new URL(r.url()), method: r.method(), accept: r.headers()['accept'] }));
-  await page.goto(`http://${LAN_NAME}:${host.port}/?screen=${screen}`);
+  await pairingTurn();
+  await page.goto(host.lanUrl(`/?screen=${screen}`));
   return { page, sockets, requests };
 }
 
@@ -103,10 +111,10 @@ async function admit(laptop, remote, screen) {
   const joining = request(laptop, screen);
   await joining.locator('a2ui-basic-textfield input').fill(shown);
   await joining.getByRole('button', { name: 'Admit' }).click();
-  await expect(remote.page.locator('#status')).toHaveText(onlineAs(screen), { timeout: 15_000 });
+  await expect(remote.page.locator('#status')).toHaveText(`online as ${screen}`, { timeout: 15_000 });
 }
 
-test('keyless remote page shows a code and no board', async ({ browser }) => {
+test('keyless remote page shows a code and no board', LAN, async ({ browser }) => {
   const laptop = await openLaptop(browser);
   const remote = await openRemote(browser, 'room-a');
 
@@ -115,7 +123,7 @@ test('keyless remote page shows a code and no board', async ({ browser }) => {
   await expect(remote.page.locator('#pairing-prompt')).toHaveText('Enter this code on the board to join');
   // The laptop's board asks for the code, and names the device, without showing the code.
   await expect(request(laptop, 'room-a')).toContainText('enter the code it shows', { timeout: 10_000 });
-  await expect(request(laptop, 'room-a')).toContainText('From 127.0.0.1');
+  await expect(request(laptop, 'room-a')).toContainText(`From ${LAN_ADDRESS}`);
   expect(await laptop.locator('body').innerText()).not.toContain(shown);
 
   // Nothing of the board reached the remote page: no surface, no record, no status, and no
@@ -128,12 +136,15 @@ test('keyless remote page shows a code and no board', async ({ browser }) => {
   expect(pairing.map((r) => r.method), 'one pairing opened, never reopened').toEqual(['POST']);
   await expect.poll(() => remote.requests.filter((r) => r.url.pathname === '/pair/poll').length, { timeout: 10_000 }).toBeGreaterThan(1);
   for (const r of remote.requests) expect(r.accept ?? '').not.toContain('text/event-stream');
+
+  // Admitted, so its pairing holds no place a later test needs: one address has one waiting at a time.
+  await admit(laptop, remote, 'room-a');
 });
 
 // bee#209: a TLS-inspecting proxy at work held the pairing stream back until it ended, so the page
 // waited for ever. Here every event stream the page might open is held the same way, sent nothing:
 // the page still shows its code and is admitted, since it pairs by plain requests.
-test('a page whose event streams are held back still pairs', async ({ browser }) => {
+test('a page whose event streams are held back still pairs', LAN, async ({ browser }) => {
   const laptop = await openLaptop(browser);
   const context = await browser.newContext();
   contexts.push(context);
@@ -141,7 +152,8 @@ test('a page whose event streams are held back still pairs', async ({ browser })
     route.request().headers()['accept']?.includes('text/event-stream') ? new Promise(() => {}) : route.continue(),
   );
   const page = await context.newPage();
-  await page.goto(`http://${LAN_NAME}:${host.port}/?screen=room-held`);
+  await pairingTurn();
+  await page.goto(host.lanUrl('/?screen=room-held'));
 
   await admit(laptop, { page }, 'room-held');
 });
@@ -149,7 +161,7 @@ test('a page whose event streams are held back still pairs', async ({ browser })
 // A TLS-inspecting proxy may answer with a page of its own, a 200 that isn't the host's. The page
 // says it couldn't get a code, rather than freeze. Then, polls answered that way are asked again,
 // and the pairing still completes once the host's own answers get through.
-test('a proxy page in place of the host answer is a failed request, not a frozen page', async ({ browser }) => {
+test('a proxy page in place of the host answer is a failed request, not a frozen page', LAN, async ({ browser }) => {
   const laptop = await openLaptop(browser);
   const context = await browser.newContext();
   contexts.push(context);
@@ -158,9 +170,10 @@ test('a proxy page in place of the host answer is a failed request, not a frozen
   let interstitials = 2;
   await context.route(/\/pair\/poll$/, (route) => (interstitials-- > 0 ? route.fulfill(proxyPage) : route.continue()));
   const page = await context.newPage();
-  await page.goto(`http://${LAN_NAME}:${host.port}/?screen=room-proxy`);
+  await page.goto(host.lanUrl('/?screen=room-proxy'));
 
   await expect(page.locator('#pairing-prompt')).toHaveText("Couldn't get a code from the host.", { timeout: 15_000 });
+  await pairingTurn();
   await page.locator('#pairing-again').click();
   await admit(laptop, { page }, 'room-proxy');
   expect(interstitials, 'rig: polls met the proxy page first').toBeLessThan(0);
@@ -169,7 +182,7 @@ test('a proxy page in place of the host answer is a failed request, not a frozen
 // bee#212: someone joining from elsewhere sends the code by chat, so copying it is the main thing
 // they do with it. One click selects the whole code, the copy is the six digits alone, and pasted
 // into the join request it admits. The paste event reads what the clipboard really holds.
-test('one click selects the code, and a copy is its six digits alone', async ({ browser }) => {
+test('one click selects the code, and a copy is its six digits alone', LAN, async ({ browser }) => {
   const laptop = await openLaptop(browser);
   const remote = await openRemote(browser, 'room-copy');
   await expect(code(remote.page)).toHaveText(/^[0-9]{6}$/, { timeout: 15_000 });
@@ -188,28 +201,22 @@ test('one click selects the code, and a copy is its six digits alone', async ({ 
   await laptop.keyboard.press('ControlOrMeta+V');
   expect(await pasted).toBe(shown);
   await joining.getByRole('button', { name: 'Admit' }).click();
-  await expect(remote.page.locator('#status')).toHaveText(onlineAs('room-copy'), { timeout: 15_000 });
+  await expect(remote.page.locator('#status')).toHaveText('online as room-copy', { timeout: 15_000 });
 });
 
 // A phone's WebKit sends no mouse events for a tap on an element nothing listens to, so
 // `user-select: all` alone selects nothing there (bee#212). Chromium selects either way, and the
-// host-resolver flag above is Chromium's, so this test drives WebKit itself and reaches the LAN
-// name through a route. CI installs Chromium only, so it runs wherever WebKit is installed.
-test('one tap on a phone selects the code', async ({ browser }) => {
+// project's CA trust is a Chromium flag, so this test drives WebKit itself, which takes the host's
+// certificate unchecked. CI installs Chromium only, so it runs wherever WebKit is installed.
+test('one tap on a phone selects the code', LAN, async ({ browser }) => {
   test.skip(!existsSync(webkit.executablePath()), 'WebKit is not installed');
   const laptop = await openLaptop(browser);
   const phone = await webkit.launch();
   try {
-    const context = await phone.newContext({ ...devices['iPhone 15'] });
-    await context.route(`http://${LAN_NAME}:${host.port}/**`, async (route) => {
-      // The host still sees the name the page used, as it would from a LAN device.
-      const url = new URL(route.request().url());
-      const headers = { ...route.request().headers(), host: url.host };
-      url.hostname = '127.0.0.1';
-      await route.fulfill({ response: await route.fetch({ url: url.toString(), headers }) });
-    });
+    const context = await phone.newContext({ ...devices['iPhone 15'], ignoreHTTPSErrors: true });
     const page = await context.newPage();
-    await page.goto(`http://${LAN_NAME}:${host.port}/?screen=room-tap`);
+    await pairingTurn();
+    await page.goto(host.lanUrl('/?screen=room-tap'));
     await expect(code(page)).toHaveText(/^[0-9]{6}$/, { timeout: 15_000 });
     const shown = await code(page).textContent();
 
@@ -227,7 +234,7 @@ test('one tap on a phone selects the code', async ({ browser }) => {
 });
 
 // A code typed or pasted with spaces in and around it still admits (bee#212).
-test('a code entered with spaces admits', async ({ browser }) => {
+test('a code entered with spaces admits', LAN, async ({ browser }) => {
   const laptop = await openLaptop(browser);
   const remote = await openRemote(browser, 'room-spaced');
   await expect(code(remote.page)).toHaveText(/^[0-9]{6}$/, { timeout: 15_000 });
@@ -236,10 +243,10 @@ test('a code entered with spaces admits', async ({ browser }) => {
   const joining = request(laptop, 'room-spaced');
   await joining.locator('a2ui-basic-textfield input').fill(` ${shown.slice(0, 3)} ${shown.slice(3)} `);
   await joining.getByRole('button', { name: 'Admit' }).click();
-  await expect(remote.page.locator('#status')).toHaveText(onlineAs('room-spaced'), { timeout: 15_000 });
+  await expect(remote.page.locator('#status')).toHaveText('online as room-spaced', { timeout: 15_000 });
 });
 
-test('typing the code on the laptop admits the remote page', async ({ browser }) => {
+test('typing the code on the laptop admits the remote page', LAN, async ({ browser }) => {
   const laptop = await openLaptop(browser);
   const remote = await openRemote(browser, 'room-b');
 
@@ -250,7 +257,7 @@ test('typing the code on the laptop admits the remote page', async ({ browser })
   await expect(request(laptop, 'room-b')).toHaveCount(0, { timeout: 10_000 });
 });
 
-test('page reached by a non-localhost name connects back to that name', async ({ browser }) => {
+test('page reached at the LAN address connects back to it, over TLS', LAN, async ({ browser }) => {
   const laptop = await openLaptop(browser);
   const remote = await openRemote(browser, 'room-c');
 
@@ -258,8 +265,8 @@ test('page reached by a non-localhost name connects back to that name', async ({
   const board = remote.sockets.filter((url) => url.pathname === '/ws/board');
   expect(board.length).toBeGreaterThan(0);
   for (const url of remote.sockets) {
-    expect(url.hostname).toBe(LAN_NAME);
-    expect(url.protocol).toBe('ws:');
+    expect(url.hostname).toBe(LAN_ADDRESS);
+    expect(url.protocol).toBe('wss:');
   }
   // The board socket carries the key pairing gave the page.
   for (const url of board) expect(url.searchParams.get('k')).toMatch(/^[A-Za-z0-9_-]{43}$/);
@@ -268,7 +275,7 @@ test('page reached by a non-localhost name connects back to that name', async ({
 // A person's page opens a claims link, to propose its person's answers to orphan decisions; a
 // screen's page opens none (spec §6.4, A7). This pins that: a screen never dials /ws/claims or
 // proposes a claim.
-test('a screen peer never proposes a claim', async ({ browser }) => {
+test('a screen peer never proposes a claim', LAN, async ({ browser }) => {
   const laptop = await openLaptop(browser);
   const remote = await openRemote(browser, 'room-d');
   await admit(laptop, remote, 'room-d');
@@ -286,7 +293,7 @@ test('a screen peer never proposes a claim', async ({ browser }) => {
 // §5.7: "The code itself is never written to the board". Live typing syncs a bound field as it is
 // typed, so the join request's code field must stay on the page that types it: the code leaves
 // that page only inside the admit record.
-test('a code typed but not yet admitted stays on the page that typed it', async ({ browser }) => {
+test('a code typed but not yet admitted stays on the page that typed it', LAN, async ({ browser }) => {
   const typist = await openTappedLaptop(browser, 'iain');
   const watcher = await openTappedLaptop(browser, 'sam');
   const remote = await openRemote(browser, 'room-e');
@@ -304,7 +311,7 @@ test('a code typed but not yet admitted stays on the page that typed it', async 
   // The control: Admit sends the code inside the record, from the typing page's own data model,
   // and the watcher's tap sees it arrive.
   await joining.getByRole('button', { name: 'Admit' }).click();
-  await expect(remote.page.locator('#status')).toHaveText(onlineAs('room-e'), { timeout: 15_000 });
+  await expect(remote.page.locator('#status')).toHaveText('online as room-e', { timeout: 15_000 });
   await expect.poll(() => carrying(watcher.frames.down, shown), { timeout: 5_000 }).toBeGreaterThan(0);
 
   expect(upBeforeAdmit, 'frames the typing page sent with the code in them, before Admit').toBe(0);
@@ -314,12 +321,9 @@ test('a code typed but not yet admitted stays on the page that typed it', async 
 
 // A person's page opens a claims link, to propose its person's answers to orphan decisions (spec
 // §6.4). Reached over the LAN, it carries the same key and board as the board socket, or a LAN host
-// would refuse it.
-//
-// Off until #282: since #280 a claims link proves a device key, which a browser signs with
-// WebCrypto, and a page on http://bee-lan.test is not a secure context, so it has none. Turn this
-// back on when --lan is served over TLS.
-test.fixme("a person's page dials /ws/claims with its key and board", async ({ browser }) => {
+// would refuse it. Since #280 a claims link proves a device key, which a browser signs with
+// WebCrypto, so this needs the secure context TLS gives a LAN page (#282).
+test("a person's page dials /ws/claims with its key and board", LAN, async ({ browser }) => {
   const laptop = await openLaptop(browser);
   const remote = await openRemote(browser, 'room-h');
   await admit(laptop, remote, 'room-h');
@@ -330,13 +334,13 @@ test.fixme("a person's page dials /ws/claims with its key and board", async ({ b
   const person = await context.newPage();
   const sockets = [];
   person.on('websocket', (ws) => sockets.push(new URL(ws.url())));
-  await person.goto(`http://${LAN_NAME}:${host.port}/?name=ada&k=${key}`);
-  await expect(person.locator('#status')).toHaveText(onlineAs('ada'), { timeout: 15_000 });
+  await person.goto(host.lanUrl(`/?name=ada&k=${key}`));
+  await expect(person.locator('#status')).toHaveText('online as ada', { timeout: 15_000 });
   await expect.poll(() => sockets.filter((url) => url.pathname === '/ws/claims').length, { timeout: 10_000 }).toBeGreaterThan(0);
 
   const board = sockets.find((url) => url.pathname === '/ws/board');
   for (const claims of sockets.filter((url) => url.pathname === '/ws/claims')) {
-    expect(claims.hostname).toBe(LAN_NAME);
+    expect(claims.hostname).toBe(LAN_ADDRESS);
     expect(claims.searchParams.get('k')).toBe(key);
     expect(claims.searchParams.get('board')).toMatch(/.+/);
     expect(claims.searchParams.get('board')).toBe(board.searchParams.get('board'));
@@ -345,7 +349,7 @@ test.fixme("a person's page dials /ws/claims with its key and board", async ({ b
 
 // A join link's key goes from the address bar into this tab's storage, then leaves the address
 // bar, so a screenshot, a shared screen or a copied URL doesn't carry it on.
-test("a join link's key leaves the address bar once the page holds it", async ({ browser }) => {
+test("a join link's key leaves the address bar once the page holds it", LAN, async ({ browser }) => {
   const laptop = await openLaptop(browser);
   const remote = await openRemote(browser, 'room-f');
   await admit(laptop, remote, 'room-f');
@@ -354,8 +358,8 @@ test("a join link's key leaves the address bar once the page holds it", async ({
   const context = await browser.newContext();
   contexts.push(context);
   const linked = await context.newPage();
-  await linked.goto(`http://${LAN_NAME}:${host.port}/?screen=room-g&k=${key}`);
-  await expect(linked.locator('#status')).toHaveText(onlineAs('room-g'), { timeout: 15_000 });
+  await linked.goto(host.lanUrl(`/?screen=room-g&k=${key}`));
+  await expect(linked.locator('#status')).toHaveText('online as room-g', { timeout: 15_000 });
   const search = await linked.evaluate(() => location.search);
   const kept = await linked.evaluate(() => sessionStorage.getItem('bee.lan.key'));
 
