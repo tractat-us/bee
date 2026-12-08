@@ -43,6 +43,11 @@ const rig = {
   httpIdentity: {},
 };
 
+// A `--lan` host serves TLS off loopback (docs/architecture/transport.md slice 2), and this demo
+// still walks the plain-HTTP join link and HTTP MCP line. Until slice 7 moves it to TLS, its host
+// runs `--unencrypted`.
+const UNTIL_TLS = ['--unencrypted'];
+
 /** Runs the kit's bee-up with [args] and returns what it printed. */
 function beeUp(args) {
   const shims = join(rig.beeHome, 'shims');
@@ -166,7 +171,7 @@ test('the demo, beat by beat', async ({ browser }) => {
   test.setTimeout(240_000);
 
   await test.step('1. owner: bee-up from the kit, the page on localhost, the kit bridge draws a surface', async () => {
-    const out = beeUp(['--name', 'iain', '--data-dir', rig.dataDir, '--port', String(rig.port), '--no-open']);
+    const out = beeUp(['--name', 'iain', '--data-dir', rig.dataDir, '--port', String(rig.port), '--no-open', ...UNTIL_TLS]);
     expect(out).toContain(`bee board is up on port ${rig.port}.`);
     rig.link = clipboard();
     expect(rig.link, `bee-up copied no join link. It printed:\n${out}`).toMatch(new RegExp(`^http://[0-9.]+:${rig.port}/\\?k=[A-Za-z0-9_-]+$`));
@@ -275,7 +280,7 @@ test('the demo, beat by beat', async ({ browser }) => {
     // Both pages saw it go: the restart is real, not a no-op.
     for (const page of [rig.ownerPage, rig.teammatePage]) await expect(page.locator('#status')).toHaveText(/^offline/, { timeout: 15_000 });
 
-    const out = beeUp(['--name', 'iain', '--data-dir', rig.dataDir, '--port', String(rig.port), '--no-open']);
+    const out = beeUp(['--name', 'iain', '--data-dir', rig.dataDir, '--port', String(rig.port), '--no-open', ...UNTIL_TLS]);
     // The host's own receipt is what pins its restore: the open pages push their copies back at
     // first contact, so the checks on them below pass on a host that restored nothing.
     expect(out).toMatch(/restored as .*: 3 surfaces, [1-9][0-9]* records/);

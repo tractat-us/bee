@@ -12,16 +12,22 @@ import io.ktor.server.response.respond
 import io.ktor.util.AttributeKey
 import java.net.InetAddress
 
-/** The host's own end of a call's connection: the address and port the dialler reached. */
-data class Arrival(val address: String, val port: Int)
+/**
+ * The host's own end of a call's connection: the address and port the dialler reached, and the
+ * [scheme] it spoke there, `http` or `https` ([Listener.scheme]).
+ */
+data class Arrival(val address: String, val port: Int, val scheme: String)
 
 /** Where a call arrived, at the host's end. */
 fun interface ArrivalAddress {
     fun of(call: ApplicationCall): Arrival
 
     companion object {
-        /** The TCP socket's local end, never a header: a header is whatever the dialler says it is. */
-        val DIRECT: ArrivalAddress = ArrivalAddress { Arrival(it.request.local.localAddress, it.request.local.localPort) }
+        /**
+         * The TCP socket's local end, and whether it spoke TLS, never a header: a header is
+         * whatever the dialler says it is.
+         */
+        val DIRECT: ArrivalAddress = ArrivalAddress { Arrival(it.request.local.localAddress, it.request.local.localPort, it.request.local.scheme) }
     }
 }
 
@@ -34,7 +40,7 @@ fun interface ArrivalAddress {
  *   Or its `Host` is a [PublicUrl]'s authority in [publicUrls], on whatever port it arrived: a
  *   TLS-terminating proxy dials the host on a port of its own (bee#145).
  * - its `Origin`, if it has one, is the host's own: the public URL's origin for a public `Host`,
- *   else `http://` and the call's `Host`. A page from any other site, or from another port on
+ *   else the scheme the call arrived over, `http://` or `https://`, and the call's `Host`. A page from any other site, or from another port on
  *   this machine, has another origin, and a browser always says so on a WebSocket. The JVM bridge
  *   sends no `Origin`, so a missing one passes.
  * - its Fetch Metadata, if it has any, says what the call's path allows (bee#54). A page loading
@@ -90,7 +96,7 @@ class SiteRule(names: Set<String>, private val publicUrls: Set<PublicUrl> = empt
 
     /**
      * The origin of the host's own page, for a call whose `Host` is in [headers] and that arrived at
-     * [arrival]: a [PublicUrl]'s origin, or `http://` and the name the call used. Null when the host
+     * [arrival]: a [PublicUrl]'s origin, or the arrival's scheme and the name the call used. Null when the host
      * doesn't go by that name there. It is only ever one of the names this rule was given, or the
      * address the call arrived at, so a relaying server can't choose it.
      */
@@ -107,15 +113,15 @@ class SiteRule(names: Set<String>, private val publicUrls: Set<PublicUrl> = empt
 
     /**
      * The origin of the host's own page when a call names it [named] and arrives at [arrival]: a
-     * public URL's, on any port the proxy dialled, else `http://` and [named] when the host goes by
-     * it there; null when it doesn't.
+     * public URL's, on any port the proxy dialled, else the arrival's scheme and [named] when the
+     * host goes by it there, its default port the scheme's; null when it doesn't.
      */
     private fun originFor(named: Authority, arrival: Arrival): String? =
         publicUrls.firstOrNull { named.name == it.host && named.portOr(PublicUrl.defaultPort(it.scheme)) == it.port }?.origin
-            ?: "http://${named.spelled}".takeIf { answersTo(named, arrival) }
+            ?: "${arrival.scheme}://${named.spelled(PublicUrl.defaultPort(arrival.scheme))}".takeIf { answersTo(named, arrival) }
 
     private fun answersTo(named: Authority, arrival: Arrival): Boolean =
-        named.portOr(HTTP_PORT) == arrival.port && (named.name in names || sameAddress(named.name, arrival.address))
+        named.portOr(PublicUrl.defaultPort(arrival.scheme)) == arrival.port && (named.name in names || sameAddress(named.name, arrival.address))
 
     private companion object {
         /** The page's own paths, the only ones another site may navigate to: what `staticResources("/", "web")` serves as `index.html`. */
@@ -125,7 +131,6 @@ class SiteRule(names: Set<String>, private val publicUrls: Set<PublicUrl> = empt
         const val FETCH_SITE = "Sec-Fetch-Site"
         const val FETCH_MODE = "Sec-Fetch-Mode"
         const val FETCH_DEST = "Sec-Fetch-Dest"
-        const val HTTP_PORT = 80
         const val MAX_PORT = 65_535
     }
 
@@ -136,8 +141,8 @@ class SiteRule(names: Set<String>, private val publicUrls: Set<PublicUrl> = empt
     private data class Authority(val name: String, val port: Int?) {
         fun portOr(default: Int): Int = port ?: default
 
-        /** As a browser writes it for `http://`: no port when it is the default. */
-        val spelled: String get() = if (portOr(HTTP_PORT) == HTTP_PORT) name else "$name:$port"
+        /** As a browser writes it in an origin: no port when it is the scheme's [default]. */
+        fun spelled(default: Int): String = if (portOr(default) == default) name else "$name:$port"
     }
 
     /** [raw] as `name[:port]` or `[v6][:port]`, or null if it is neither. */

@@ -273,7 +273,7 @@ class LanKeyGateTest {
         val TEST_PEERS = PeerAddress { call -> Caller.byPeer(requireNotNull(call.request.headers[TEST_PEER]) { "rig: no $TEST_PEER header" }) }
 
         /** A loopback peer reaches the laptop at loopback; any other, at its LAN address. */
-        fun arrivalOf(peer: String) = Arrival(if (isLoopback(peer)) "127.0.0.1" else LAPTOP, PORT)
+        fun arrivalOf(peer: String) = Arrival(if (isLoopback(peer)) "127.0.0.1" else LAPTOP, PORT, "http")
 
         val TEST_ARRIVALS = ArrivalAddress { call -> arrivalOf(TEST_PEERS.of(call).address) }
     }

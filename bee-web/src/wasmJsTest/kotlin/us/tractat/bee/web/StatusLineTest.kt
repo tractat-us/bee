@@ -17,7 +17,7 @@ class StatusLineTest {
 
     @Test
     fun aSocketFailureReadsAsReconnectingNotAsAnEvent() {
-        val line = StatusLine.of(online = false, actor = alex, failure = socketFailure)
+        val line = StatusLine.of(online = false, actor = alex, failure = socketFailure, unencrypted = false)
 
         assertAll(
             { assertEquals("offline — reconnecting…", line.text) },
@@ -29,12 +29,22 @@ class StatusLineTest {
 
     @Test
     fun onlineNamesWhoAndKeepsNoDetail() {
-        assertEquals(StatusLine("online as alex", ""), StatusLine.of(online = true, actor = alex, failure = socketFailure))
+        assertEquals(StatusLine("online as alex", ""), StatusLine.of(online = true, actor = alex, failure = socketFailure, unencrypted = false))
     }
 
     @Test
     fun onlineShowsAPersonsNameAloneNotTheirPersona() {
         val person = alex.copy(person = PersonaId.parse("persona:z4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi")!!)
-        assertEquals("online as alex", StatusLine.of(online = true, actor = person, failure = null).text)
+        assertEquals("online as alex", StatusLine.of(online = true, actor = person, failure = null, unencrypted = false).text)
+    }
+
+    @Test
+    fun aPlainPageOffLoopbackSaysUnencrypted() {
+        assertEquals("online as alex, unencrypted", StatusLine.of(online = true, actor = alex, failure = null, unencrypted = true).text)
+    }
+
+    @Test
+    fun aTlsPageSaysNothingMore() {
+        assertEquals(StatusLine("online as alex", ""), StatusLine.of(online = true, actor = alex, failure = null, unencrypted = false))
     }
 }

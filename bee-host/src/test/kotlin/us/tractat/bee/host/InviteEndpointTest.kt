@@ -144,7 +144,7 @@ class InviteEndpointTest {
 
         val TEST_PEERS = PeerAddress { call -> Caller.byPeer(requireNotNull(call.request.headers[TEST_PEER]) { "rig: no $TEST_PEER header" }) }
 
-        fun arrivalOf(peer: String) = Arrival(if (isLoopback(peer)) LOOPBACK else LAPTOP, PORT)
+        fun arrivalOf(peer: String) = Arrival(if (isLoopback(peer)) LOOPBACK else LAPTOP, PORT, "http")
 
         val TEST_ARRIVALS = ArrivalAddress { call -> arrivalOf(TEST_PEERS.of(call).address) }
     }

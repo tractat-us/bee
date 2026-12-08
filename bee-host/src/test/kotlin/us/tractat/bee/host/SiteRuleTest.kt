@@ -5,15 +5,16 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.headers
 import us.tractat.kuilt.test.assertAll
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 /** [SiteRule]'s reading of `Host`, `Origin` (bee#45) and, by path, Fetch Metadata (bee#54). Its place in front of every route is [SiteGateTest]'s. */
 class SiteRuleTest {
     private val rule = SiteRule(setOf("Tractatus.local"))
-    private val loopback = Arrival("127.0.0.1", 8233)
-    private val loopbackV6 = Arrival("0:0:0:0:0:0:0:1", 8233)
-    private val lan = Arrival("192.168.1.5", 8233)
+    private val loopback = Arrival("127.0.0.1", 8233, "http")
+    private val loopbackV6 = Arrival("0:0:0:0:0:0:0:1", 8233, "http")
+    private val lan = Arrival("192.168.1.5", 8233, "http")
 
     @Test
     fun theHostsOwnNamesPass() {
@@ -23,7 +24,7 @@ class SiteRuleTest {
             { assertNull(rule.refusal("[::1]:8233", "http://[::1]:8233", loopbackV6), "IPv6, bracketed") },
             { assertNull(rule.refusal("tractatus.local:8233", "http://tractatus.local:8233", lan), "a name given in another case") },
             { assertNull(rule.refusal("192.168.1.5:8233", "http://192.168.1.5:8233", lan)) },
-            { assertNull(rule.refusal("localhost", "http://localhost", Arrival("127.0.0.1", 80)), "the default port, left out") },
+            { assertNull(rule.refusal("localhost", "http://localhost", Arrival("127.0.0.1", 80, "http")), "the default port, left out") },
         )
     }
 
@@ -37,10 +38,10 @@ class SiteRuleTest {
             { assertNotNull(rule.refusal("127.0.0.1:8234", null, loopback), "another port") },
             { assertNotNull(rule.refusal("localhost", null, loopback), "no port is port 80") },
             { assertNotNull(rule.refusal("192.168.1.5:8233", null, loopback), "an address the call didn't arrive at") },
-            { assertNotNull(rule.refusal("tractatus.local:8233", null, Arrival("192.168.1.5", 9000))) },
+            { assertNotNull(rule.refusal("tractatus.local:8233", null, Arrival("192.168.1.5", 9000, "http"))) },
             { assertNotNull(rule.refusal("::1:8233", null, loopbackV6), "IPv6 without brackets") },
             { assertNotNull(rule.refusal("localhost:8233:1", null, loopback)) },
-            { assertNotNull(rule.refusal("localhost:0", null, Arrival("127.0.0.1", 0))) },
+            { assertNotNull(rule.refusal("localhost:0", null, Arrival("127.0.0.1", 0, "http"))) },
             { assertNotNull(SiteRule(emptySet()).refusal("tractatus.local:8233", null, lan),"a name not given") },
         )
     }
@@ -57,6 +58,21 @@ class SiteRuleTest {
         )
     }
 
+    /** A call over TLS (`docs/architecture/transport.md` slice 2): its own origin is `https://`, and 443 is the port none names. */
+    @Test
+    fun aTlsArrivalTakesAnHttpsOrigin() {
+        val alice = SiteRule(setOf("alice.local"))
+        fun own(host: String, arrival: Arrival) = alice.answer("/", callHeaders(host, null, emptyList()), arrival)
+        val tls = Arrival("192.168.1.20", 8233, "https")
+        assertAll(
+            { assertEquals(SiteAnswer.Own("https://alice.local"), own("alice.local", Arrival("192.168.1.20", 443, "https"))) },
+            { assertEquals(SiteAnswer.Own("https://alice.local:8233"), own("alice.local:8233", tls)) },
+            { assertNull(alice.refusal("alice.local:8233", "https://alice.local:8233", tls)) },
+            { assertNotNull(alice.refusal("alice.local:8233", "http://alice.local:8233", tls), "a plain origin on a TLS arrival") },
+            { assertNotNull(alice.refusal("alice.local", null, Arrival("192.168.1.20", 80, "https")), "no port is 443 over TLS, not 80") },
+        )
+    }
+
     /**
      * bee#145: behind a TLS-terminating proxy, a browser names the public host with no port and
      * sends its `https://` origin, whatever port the proxy dialled the host on.
@@ -64,10 +80,10 @@ class SiteRuleTest {
     @Test
     fun thePublicUrlPassesOnAnyArrivalPortWithItsOwnOrigin() {
         val public = SiteRule(emptySet(), setOf(PublicUrl.parse("https://bee.tractat.us/")))
-        val proxied = Arrival("172.19.0.2", 8233)
+        val proxied = Arrival("172.19.0.2", 8233, "http")
         assertAll(
             { assertNull(public.refusal("bee.tractat.us", "https://bee.tractat.us", proxied)) },
-            { assertNull(public.refusal("bee.tractat.us", "https://bee.tractat.us", Arrival("172.19.0.2", 9999)), "any port the proxy dials") },
+            { assertNull(public.refusal("bee.tractat.us", "https://bee.tractat.us", Arrival("172.19.0.2", 9999, "http")), "any port the proxy dials") },
             { assertNull(public.refusal("bee.tractat.us", null, proxied), "no Origin: the bridge") },
             { assertNull(public.refusal("172.19.0.2:8233", null, proxied), "the address it arrived on: Fly's health check") },
             { assertNull(public.refusal("localhost:8233", "http://localhost:8233", loopback), "localhost, as before") },
