@@ -61,7 +61,7 @@ class PinnedDialTest {
     @Test
     fun aWrongPinRefusesTheHost() = runBlocking<Unit> {
         val port = serve(authority().issue(leafNames(), LeafLifetime.Maximum, Clock.System))
-        val link = linkTo(port, authority().caPin.encoded)
+        val link = linkTo(port, authority().pin.encoded)
         val failure = peerHttpClient(link).use { client -> assertFailsWith<Exception> { withTimeout(FENCE) { client.askBoardId(link) } } }
         assertAll(
             { assertEquals(PIN_REFUSAL, pinRefusal(link, failure), link.describe(failure)) },
@@ -80,7 +80,7 @@ class PinnedDialTest {
             setKeyEntry(ALIAS, signer.leafPrivateKey, PASSWORD, arrayOf(signer.leafCertificate, pinned.certificate))
         }
         val port = serve { sslConnector(forged, ALIAS, { PASSWORD }, { PASSWORD }) { host = LAN; port = 0 } }
-        val link = linkTo(port, pinned.caPin.encoded)
+        val link = linkTo(port, pinned.pin.encoded)
         val failure = peerHttpClient(link).use { client -> assertFailsWith<Exception> { withTimeout(FENCE) { client.askBoardId(link) } } }
         assertAll(
             { assertEquals(PIN_REFUSAL, pinRefusal(link, failure), link.describe(failure)) },
@@ -98,7 +98,7 @@ class PinnedDialTest {
         val failure = IllegalStateException("Connection refused")
         val loopback = HostAddress.parse("ws://127.0.0.1:8233")
         assertAll(
-            { assertEquals(null, pinRefusal(linkTo(8233, authority().caPin.encoded), failure)) },
+            { assertEquals(null, pinRefusal(linkTo(8233, authority().pin.encoded), failure)) },
             { assertEquals(loopback.describe(failure), loopback.explain(failure)) },
         )
     }
