@@ -1,5 +1,6 @@
 package us.tractat.bee.mcp
 
+import io.ktor.client.engine.cio.CIOEngineConfig
 import io.ktor.server.engine.EmbeddedServer
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.engine.sslConnector
@@ -86,6 +87,18 @@ class PinnedDialTest {
             { assertEquals(PIN_REFUSAL, pinRefusal(link, failure), link.describe(failure)) },
             { assertEquals(0, served.get(), "no request reached the host") },
         )
+    }
+
+    /**
+     * CIO's default `serverName` is a reverse lookup of an address literal, which on some networks
+     * gives a name the leaf doesn't carry (`mac.localdomain`), and the handshake fails. Whether it
+     * does depends on the network this runs on, so the client's own setting is what's checked.
+     */
+    @Test
+    fun aPinnedClientNamesTheHostItDials() {
+        val names = listOf("https://$LAN:8233/?k=$KEY&ca=${authority().pin.encoded}", "https://[fd12::1]:8233/?k=$KEY&ca=${authority().pin.encoded}")
+            .map { link -> peerHttpClient(HostAddress.parse(link)).use { (it.engine.config as CIOEngineConfig).https.serverName } }
+        assertEquals(listOf(LAN, "fd12::1"), names)
     }
 
     @Test
