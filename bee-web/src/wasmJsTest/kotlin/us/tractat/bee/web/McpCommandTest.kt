@@ -14,6 +14,10 @@ import kotlin.test.assertIs
 class McpCommandTest {
     private val origin = "http://192.168.1.20:8233"
 
+    private companion object {
+        const val PIN = "wXj99HtPuQVrT_jSM2wxwfSmlb1p2AuVDpjgJOBM20s"
+    }
+
     @Test
     fun aKeyedViewerGetsTheKeyAndTheirName() {
         assertEquals(
@@ -110,6 +114,44 @@ class McpCommandTest {
                     McpCommand.Owner("http://127.0.0.1:8233", name).folderLine,
                 )
             },
+        )
+    }
+
+    /** On a `--lan` host's TLS page a teammate's Claude joins by bee's bridge, which pins the host's CA: no HTTP line. */
+    @Test
+    fun offLoopbackTheLineIsTheBridge() {
+        val command = McpCommand.Bridge("https://192.168.1.20:8233", "s3cr3t", PIN, Viewer.Named("alex"))
+        val host = "'https://192.168.1.20:8233/?k=s3cr3t&ca=$PIN'"
+        assertAll(
+            {
+                assertEquals(
+                    "claude mcp remove --scope user bee >/dev/null 2>&1; claude mcp add --scope user bee --env BEE_HOST=$host --env BEE_SESSION_NAME='alex' -- bee-mcp",
+                    command.line,
+                )
+            },
+            { assertEquals("codex mcp add bee --env BEE_HOST=$host --env BEE_SESSION_NAME='alex' -- bee-mcp", command.codexLine) },
+            { assertFalse("--transport http" in command.line + command.codexLine) },
+        )
+    }
+
+    @Test
+    fun onlyAKeyedTlsLanPageJoinsByTheBridge() {
+        assertAll(
+            { assertEquals(true, McpCommand.joinsByBridge("https://192.168.1.20:8233"), "a LAN address") },
+            { assertEquals(true, McpCommand.joinsByBridge("https://alice.local:8233"), "a .local name") },
+            { assertEquals(true, McpCommand.joinsByBridge("https://[fd12::1]:8233"), "unique-local IPv6") },
+            { assertEquals(false, McpCommand.joinsByBridge("https://bee.tractat.us"), "a hosted board") },
+            { assertEquals(false, McpCommand.joinsByBridge("http://192.168.1.20:8233"), "an --unencrypted page") },
+            { assertEquals(false, McpCommand.joinsByBridge("http://127.0.0.1:8233"), "loopback") },
+        )
+    }
+
+    @Test
+    fun aNameWithAQuoteStaysOneWord() {
+        val line = McpCommand.Bridge("https://192.168.1.20:8233", "a+b", PIN, Viewer.Named("o'brien; \$(x)")).line
+        assertAll(
+            { assertEquals(true, "BEE_SESSION_NAME='o'\\''brien; \$(x)' -- bee-mcp" in line, line) },
+            { assertEquals(true, "?k=a%2Bb&ca=$PIN'" in line, line) },
         )
     }
 

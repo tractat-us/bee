@@ -5,6 +5,8 @@ import kotlinx.browser.window
 import org.w3c.dom.Element
 import org.w3c.dom.HTMLElement
 import org.w3c.dom.Node
+import us.tractat.bee.core.HostAddress
+import us.tractat.bee.core.PairingWire
 
 /** Who views this page: a person `?name=` names, or one the page can't name. */
 internal sealed interface Viewer {
@@ -51,6 +53,24 @@ internal sealed interface McpCommand {
     }
 
     /**
+     * A viewer holding [key] on a `--lan` host's TLS page: bee's own bridge, `bee-mcp` (#148),
+     * given the join link with the host's CA [pin], which it pins
+     * (`docs/architecture/transport.md` invariant 4). Claude's and Codex's own HTTP clients can't
+     * pin, and don't trust the host's CA, so no `--transport http` line is offered here.
+     * `--scope user`, and the quiet removal first, as for [Teammate]; Codex's `mcp add` replaces.
+     */
+    class Bridge(origin: String, key: String, pin: String, override val viewer: Viewer) : McpCommand {
+        private val variables = listOf(
+            "BEE_HOST" to "$origin/?${PairingWire.KEY_PARAM}=${encodeURIComponent(key)}&${PairingWire.CA_PARAM}=${encodeURIComponent(pin)}",
+            "BEE_SESSION_NAME" to nameOf(viewer),
+        ).joinToString(" ") { (name, value) -> "--env $name=${singleQuoted(value)}" }
+
+        override val line = "$REMOVE_EARLIER claude mcp add --scope user bee $variables -- $BRIDGE"
+
+        override val codexLine = "codex mcp add bee $variables -- $BRIDGE"
+    }
+
+    /**
      * The board's owner, on the host's own machine, where the page needs no key. Their session
      * starts on the kit's stdio bridge, with the [line] `bee-up` printed: each session there keeps
      * its identity across a host restart, where HTTP sessions at one keyless URL look alike, so
@@ -85,12 +105,37 @@ internal sealed interface McpCommand {
         /** The line `bee-up` prints for the owner's own session, at the default `BEE_HOME`. */
         const val KIT_LINE = "claude --mcp-config ~/.bee/mcp.json --allowedTools 'mcp__bee__*'"
 
+        /** bee's stdio bridge, as `brew install tractat-us/tap/bee` puts it on the `PATH`. */
+        const val BRIDGE = "bee-mcp"
+
         /** Drops an earlier `bee` entry, saying nothing whether or not there was one. */
         private const val REMOVE_EARLIER = "claude mcp remove --scope user bee >/dev/null 2>&1;"
 
+        /**
+         * The line for a page on [origin] with no CA pin to give: the owner's on loopback, or a
+         * teammate's by URL, on a hosted board or an `--unencrypted` one. A keyed page that
+         * [joinsByBridge] offers [Bridge] instead, once it has the host's pin.
+         */
         fun of(origin: String, access: Access.Admitted, viewer: Viewer): McpCommand = when (access) {
             is Access.Keyed -> Teammate(origin, access.key, viewer)
             Access.Loopback -> Owner(origin, viewer)
+        }
+
+        /**
+         * Whether a keyed page on [origin] is a `--lan` host's TLS page, whose teammate's Claude
+         * joins by [Bridge]: `https://` at a LAN name or address. A hosted board's `https://` is
+         * public, and keeps the URL line.
+         */
+        fun joinsByBridge(origin: String): Boolean =
+            origin.startsWith("https://") && HostAddress.isLanHost(origin.removePrefix("https://").substringBefore('/').let(::hostOf))
+
+        /** The host part of an authority, `host:port` or `[v6]:port`. */
+        private fun hostOf(authority: String): String =
+            if (authority.startsWith("[")) authority.substringBefore(']') + "]" else authority.substringBefore(':')
+
+        private fun nameOf(viewer: Viewer): String = when (viewer) {
+            is Viewer.Named -> viewer.name
+            Viewer.Unnamed -> PLACEHOLDER
         }
 
         /** bee-host's endpoint on [origin], with [params] and the viewer's name, as one quoted shell word. */
@@ -99,11 +144,7 @@ internal sealed interface McpCommand {
 
         /** bee-host's endpoint on [origin], with [params] and the viewer's name. */
         private fun url(origin: String, params: List<Pair<String, String>>, viewer: Viewer): String {
-            val name = when (viewer) {
-                is Viewer.Named -> viewer.name
-                Viewer.Unnamed -> PLACEHOLDER
-            }
-            val query = (params + ("name" to name)).joinToString("&") { (param, value) -> "$param=${encodeURIComponent(value)}" }
+            val query = (params + ("name" to nameOf(viewer))).joinToString("&") { (param, value) -> "$param=${encodeURIComponent(value)}" }
             return "$origin$PATH?$query"
         }
 
@@ -138,7 +179,8 @@ internal class ClaudePane(container: Element, private val command: McpCommand) {
 
     init {
         when (command) {
-            is McpCommand.Teammate -> teammate(command)
+            is McpCommand.Teammate -> teammate(command.line)
+            is McpCommand.Bridge -> bridge(command)
             is McpCommand.Owner -> owner(command)
         }
         codex(command)
@@ -157,9 +199,9 @@ internal class ClaudePane(container: Element, private val command: McpCommand) {
     }
 
     /** A teammate's machine: the one line that adds bee for every folder, then start `claude` anywhere. */
-    private fun teammate(command: McpCommand.Teammate) {
+    private fun teammate(line: String) {
         pane.appendChild(element("p", "").also { it.textContent = "In a terminal, run this. It replaces any earlier bee entry. This line holds your key: don't share it." })
-        pane.appendChild(lineRow(command.line, PRIMARY))
+        pane.appendChild(lineRow(line, PRIMARY))
         pane.appendChild(copied)
         pane.appendChild(
             then(
@@ -170,6 +212,20 @@ internal class ClaudePane(container: Element, private val command: McpCommand) {
                 document.createTextNode("."),
             ),
         )
+    }
+
+    /** A teammate on a TLS board: the same, through bee's bridge, which they install first. */
+    private fun bridge(command: McpCommand.Bridge) {
+        pane.appendChild(
+            element("p", "bring-claude-install").also {
+                it.appendChild(document.createTextNode("This needs bee's bridge, "))
+                it.appendChild(element("code", "").also { code -> code.textContent = McpCommand.BRIDGE })
+                it.appendChild(document.createTextNode(": install it once with "))
+                it.appendChild(element("code", "").also { code -> code.textContent = INSTALL })
+                it.appendChild(document.createTextNode("."))
+            },
+        )
+        teammate(command.line)
     }
 
     /** The board's own machine: the kit's line starts the session; a URL for one folder is the other way. */
@@ -231,6 +287,9 @@ internal class ClaudePane(container: Element, private val command: McpCommand) {
 
     private companion object {
         const val PANE_ID = "bring-claude"
+
+        // bee's Homebrew tap, which installs the bridge with the kit (#148).
+        const val INSTALL = "brew install tractat-us/tap/bee"
 
         /** The line the panel offers first. */
         val PRIMARY = LineIds("bring-claude-line", "bring-claude-command", "bring-claude-copy")

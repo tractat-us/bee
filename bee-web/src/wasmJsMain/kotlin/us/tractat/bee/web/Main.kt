@@ -388,9 +388,22 @@ private fun startBoard(http: HttpClient, person: String, viewer: Viewer, screen:
         // A room screen brings no one, and its key is the room's own: it gets no Join, and never
         // asks for a join link.
         if (!screen) {
-            val join = Join(shell, McpCommand.of(window.location.origin, access, viewer))
-            chrome.addToHint(join.opener())
-            askPhoneChoice(query, join::phone)
+            val join = { command: McpCommand ->
+                Join(shell, command).also {
+                    chrome.addToHint(it.opener())
+                    askPhoneChoice(query, it::phone)
+                }
+            }
+            val origin = window.location.origin
+            // On a --lan host's TLS page a teammate's Claude joins by the bridge, which pins the
+            // host's CA: the page reads the pin over the TLS its browser already trusts.
+            if (access is Access.Keyed && McpCommand.joinsByBridge(origin)) {
+                fetchText(PairingWire.CA_PIN_PATH) { pin, _ ->
+                    join(pin?.trim()?.takeIf { it.isNotEmpty() }?.let { McpCommand.Bridge(origin, access.key, it, viewer) } ?: McpCommand.of(origin, access, viewer))
+                }
+            } else {
+                join(McpCommand.of(origin, access, viewer))
+            }
         }
         val answering = if (screen) {
             OrphanAnswering.Refused
