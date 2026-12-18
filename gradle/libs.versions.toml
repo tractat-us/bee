@@ -4,7 +4,7 @@ kotlin = "2.4.21"
 # Ktor runs ahead of kuilt (3.5.2) until tractat-us/kuilt#3150: 3.6 sends a WebSocket's last
 # frame, such as the host's 1009, before the connection closes (KTOR-9987 Netty, KTOR-10035
 # WebSockets; bee#58). ktor-bom aligns kuilt's Ktor modules to this version.
-ktor = "3.6.2"
+ktor = "3.6.3"
 kotlinx-coroutines = "1.11.0"
 kotlinx-serialization = "1.13.0"
 atomicfu = "0.33.0"
