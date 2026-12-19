@@ -9,7 +9,7 @@ kotlinx-coroutines = "1.11.0"
 kotlinx-serialization = "1.13.0"
 atomicfu = "0.33.0"
 kotlinLogging = "8.0.7"
-logback = "1.6.8"
+logback = "1.6.10"
 # kuilt dev build 0.7.0-dev.2234, kuilt commit 0a02f73aaf (protocol 17): bee tracks kuilt's dev
 # builds, not its releases. Each bee link proves its device's own key to get into a room (bee#280,
 # #291) and BeePolicy admits it on ThisRoom terms. Every room factory and clusterClient takes an
