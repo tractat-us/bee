@@ -4,7 +4,7 @@
 # The image does no Gradle work, so the build context stays small and no credential reaches Fly's
 # builder. Operations: docs/deploy.md.
 #
-# The JDK matches ci.yml's setup-java (25.0.5.1+2, Temurin); 25.0.5.1 fixes Java4Shell, CVE-2026-114938.
+# The JDK matches .github/actions/setup-jdk (25.0.5.1+2, Temurin); 25.0.5.1 fixes Java4Shell, CVE-2026-114938.
 FROM eclipse-temurin:25.0.5.1_2-jre-jammy
 
 # The host runs as `bee`, never root. Fly mounts the bee_data volume at /data owned by root, so the
